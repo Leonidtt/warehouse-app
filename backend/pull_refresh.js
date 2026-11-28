@@ -1,4 +1,4 @@
-/* Pull-to-refresh and two-sided edge navigation. */
+/* App updates, pull-to-refresh and two-sided edge navigation. */
 (function () {
   'use strict';
   const PULL_SCREENS=new Set(['screen-main','screen-take','screen-platforms','screen-th','screen-rooms','screen-settings']);
@@ -7,6 +7,53 @@
   const pullOffset=delta=>72*(1-Math.exp(-Math.max(0,delta-AXIS_START)/69));
 
   function install(){
+    const tg=window.Telegram?.WebApp;
+    const currentVersion=document.querySelector('meta[name="warehouse-app-version"]')?.content;
+    const updateButton=document.getElementById('app-update-notice');
+    let versionRequest=null,lastCheck=-Infinity;
+
+    function serverVersion(){
+      if(!versionRequest){
+        versionRequest=fetch('/app/version',{cache:'no-store',credentials:'same-origin'}).then(async response=>{
+          if(!response.ok)throw Error('Сервер недоступен');
+          const data=await response.json();
+          if(typeof data.version!=='string'||!data.version)throw Error('Не удалось проверить версию');
+          updateButton?.classList.toggle('hidden',!currentVersion||data.version===currentVersion);
+          return data.version;
+        }).finally(()=>{versionRequest=null});
+      }
+      return versionRequest;
+    }
+
+    function applyUpdate(version){
+      if(!currentVersion||version===currentVersion)return false;
+      const url=new URL(location.href);
+      url.searchParams.set('build',version);
+      location.replace(url.href);
+      return true;
+    }
+
+    window.warehouseAppUpdate=async()=>{
+      if(!applyUpdate(await serverVersion()))showToast('Установлена актуальная сборка');
+    };
+    if(updateButton)updateButton.onclick=async()=>{
+      updateButton.disabled=true;
+      try{await window.warehouseAppUpdate()}
+      catch(error){notify(error.message)}
+      finally{updateButton.disabled=false}
+    };
+
+    function checkForUpdate(){
+      if(document.hidden||performance.now()-lastCheck<2000)return;
+      lastCheck=performance.now();
+      serverVersion().catch(()=>{});
+    }
+    document.addEventListener('visibilitychange',checkForUpdate);
+    window.addEventListener('pageshow',checkForUpdate);
+    window.addEventListener('focus',checkForUpdate);
+    if(tg?.initData)tg.onEvent?.('activated',checkForUpdate);
+    checkForUpdate();
+
     if(!('ontouchstart' in window)&&!navigator.maxTouchPoints)return;
     const style=document.createElement('style');
     style.textContent=`
@@ -33,13 +80,11 @@
     backHint.setAttribute('aria-hidden','true');
     backHint.textContent='‹';
     document.body.append(backHint);
-    const tg=window.Telegram?.WebApp;
     if(tg?.initData&&typeof tg.disableVerticalSwipes==='function'){
       try{tg.disableVerticalSwipes()}catch(error){}
     }
 
     let gesture=null,frame=0,refreshing=false;
-    let currentVersion=document.querySelector('meta[name="warehouse-app-version"]')?.content||'';
     const blocked=()=>!!document.querySelector('.modal-overlay:not(.hidden):not([inert]),dialog[open]');
     const editing=target=>!!target?.closest?.('input,textarea,select,[contenteditable="true"],[role="textbox"],.bottom-nav,.floating-bar,.modal-content');
     const pageTop=()=>window.scrollY<3;
@@ -94,14 +139,6 @@
       try{tg?.HapticFeedback?.impactOccurred('light')}catch(error){}
     }
 
-    async function serverVersion(){
-      const response=await fetch('/app/version',{cache:'no-store',credentials:'same-origin'});
-      if(!response.ok)throw Error('Сервер недоступен');
-      const data=await response.json();
-      if(typeof data.version!=='string'||!data.version)throw Error('Не удалось проверить версию');
-      return data.version;
-    }
-    if(!currentVersion)serverVersion().then(version=>{currentVersion=version}).catch(()=>{});
     async function refresh(g){
       refreshing=true;
       ring(g.anchor,g.amount);
@@ -109,12 +146,8 @@
       ring(g.anchor,PULL_TRIGGER);
       wheel.style.removeProperty('transform');
       try{
-        const [version]=await Promise.all([serverVersion(),api('/api/me')]);
-        if(currentVersion&&version!==currentVersion){
-          location.reload();
-          return;
-        }
-        currentVersion=version;
+        if(applyUpdate(await serverVersion()))return;
+        await api('/api/me');
         const jobs=[loadItems(),loadLocations(),loadDashboard17({force:true}),loadMyBookings()];
         if(g.screenId==='screen-platforms')jobs.push(syncGoogle('кц',{silent:true}));
         if(g.screenId==='screen-th')jobs.push(syncGoogle('тх мск',{silent:true}));
