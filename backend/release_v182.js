@@ -195,7 +195,9 @@ function installRelease182(){
     const groupDelivery=vessel&&(bring||deliveryFields.length>0);
     const label=bring?'Нужно привезти':statusLabels[row.state];
     const status=el('span','r182-event-status r182-status-'+row.state,label);
-    header.append(title);
+    const mark=el('span','beta-row-icon r182-event-glyph');
+    mark.append(icon(vessel?'ship':'pin'));
+    header.append(mark,title);
     if(!bring&&!groupDelivery)header.append(status);
     card.append(header);
 
@@ -236,7 +238,9 @@ function installRelease182(){
     }
     if(key==='vessel' && currentUser?.role!=='employee'){
       const equipment=button('',()=>showLinked17(key,row.name),'r182-event-link');
-      equipment.append(el('span','','Оборудование теплохода'),icon('right'));
+      const mark=el('span','beta-row-icon');
+      mark.append(icon('box'));
+      equipment.append(mark,el('span','r182-event-link-label','Оборудование теплохода'),icon('right'));
       card.append(equipment);
     }
     return card;

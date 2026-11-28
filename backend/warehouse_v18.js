@@ -42,13 +42,17 @@ function installV18(openRoleMenu){
   const settings=$('screen-settings'),settings_header=settings.querySelector('.sticky-header'),site=$('web-login-btn');site.textContent='Сайт';const oldAction=main.querySelector('.header-actions');oldAction.classList.add('hidden');
   const byAction=action=>[...settings.querySelectorAll('button')].find(b=>b.getAttribute('onclick')===action);
   const groups=document.createElement('div');groups.className='v18-settings-layout';
-  function group(title,entries,owner=false){
+  function group(title,sectionIcon,entries,owner=false){
     const wrap=document.createElement('details');
     wrap.name='warehouse-settings';
     wrap.className='v18-settings-group beta-setting-details'+(owner?' owner-only hidden':'');
     const heading=document.createElement('summary');
     heading.className='v18-section-label';
-    heading.append(document.createTextNode(title));
+    const mark=document.createElement('span');
+    mark.className='beta-row-icon';
+    mark.dataset.sectionIcon=sectionIcon;
+    mark.innerHTML=ico(sectionIcon);
+    heading.append(mark,document.createTextNode(title));
     heading.insertAdjacentHTML('beforeend',ico('right'));
     const list=document.createElement('div');
     list.className='v18-settings-list';
@@ -65,12 +69,12 @@ function installV18(openRoleMenu){
     return list;
   }
   const action=(attr,label,k)=>[byAction(attr),label,k];
-  group('Приложение',[[site,'Сайт','web'],[btn('',showSessions),'Активные сеансы сайта','user'],[btn('',showAccent),'Акцентный цвет','sun'],[btn('',showChangelog),'Что нового в v18.5.2','file']]);
-  group('Управление',[action('showUsers()','Пользователи','user'),action("showExtra('categories')",'Категории','grid'),[btn('',showBulk),'Массовое редактирование','edit'],action("showExtra('archive')",'Архив и восстановление','archive'),[btn('',showTemplates),'Шаблоны товаров','file']]);
-  const roomsInput=$('new-location-name').closest('.input-group');group('Помещения',[[roomsInput],[byAction('createLocation()'),'Добавить помещение','plus'],[$('locations-list')]]);
-  group('Учёт и аналитика',[action("showExtra('finance')",'Финансы','chart'),action("showExtra('purchases')",'Закупки','take'),[btn('',showUsage),'Использование техники','chart'],action('showInventory()','Инвентаризация','scan'),action("showExtra('inventorylog')",'История инвентаризаций','clock')]);
-  group('Экспорт и печать',[[ $('export-stock-btn'),'Выгрузить склад в Excel','file'],[btn('',()=>downloadFile('/api/v18/history.xlsx','history.xlsx')),'История в Excel','file'],[$('export-qr-btn'),'Печать QR-этикеток','scan'],[$('consumable-labels-btn'),'QR-этикетки расходников','scan'],[btn('',configureLabels),'Размер этикетки','settings']]);
-  const maintenance=group('Обслуживание',[[$('owner-terminal-btn'),'Терминал','web'],action("showExtra('audit')",'Журнал администратора','clock'),[btn('',sendOwnerBackup182),'Скачать резервную копию базы','file'],[btn('',()=>{if(confirm('Очистить настройки этого браузера?')){Object.keys(localStorage).filter(k=>k.startsWith('warehouse_main_')).forEach(k=>localStorage.removeItem(k));location.reload()}}),'Сбросить настройки браузера','refresh']],true);
+  group('Приложение','settings',[[site,'Сайт','web'],[btn('',showSessions),'Активные сеансы сайта','user'],[btn('',showAccent),'Акцентный цвет','sun'],[btn('',showChangelog),'Что нового в v18.5.2','file']]);
+  group('Управление','user',[action('showUsers()','Пользователи','user'),action("showExtra('categories')",'Категории','grid'),[btn('',showBulk),'Массовое редактирование','edit'],action("showExtra('archive')",'Архив и восстановление','archive'),[btn('',showTemplates),'Шаблоны товаров','file']]);
+  const roomsInput=$('new-location-name').closest('.input-group');group('Помещения','box',[[roomsInput],[byAction('createLocation()'),'Добавить помещение','plus'],[$('locations-list')]]);
+  group('Учёт и аналитика','chart',[action("showExtra('finance')",'Финансы','chart'),action("showExtra('purchases')",'Закупки','take'),[btn('',showUsage),'Использование техники','chart'],action('showInventory()','Инвентаризация','scan'),action("showExtra('inventorylog')",'История инвентаризаций','clock')]);
+  group('Экспорт и печать','file',[[ $('export-stock-btn'),'Выгрузить склад в Excel','file'],[btn('',()=>downloadFile('/api/v18/history.xlsx','history.xlsx')),'История в Excel','file'],[$('export-qr-btn'),'Печать QR-этикеток','scan'],[$('consumable-labels-btn'),'QR-этикетки расходников','scan'],[btn('',configureLabels),'Размер этикетки','settings']]);
+  const maintenance=group('Обслуживание','refresh',[[$('owner-terminal-btn'),'Терминал','web'],action("showExtra('audit')",'Журнал администратора','clock'),[btn('',sendOwnerBackup182),'Скачать резервную копию базы','file'],[btn('',()=>{if(confirm('Очистить настройки этого браузера?')){Object.keys(localStorage).filter(k=>k.startsWith('warehouse_main_')).forEach(k=>localStorage.removeItem(k));location.reload()}}),'Сбросить настройки браузера','refresh']],true);
   maintenance.id='beta-maintenance-settings';
   const footer=document.createElement('p');footer.className='v18-muted';footer.style.textAlign='center';footer.textContent='Склад Бета v18.5.9';settings.replaceChildren(settings_header,groups,footer);
   $('user-info').onclick=()=>{
