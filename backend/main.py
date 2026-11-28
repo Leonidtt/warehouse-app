@@ -34,7 +34,7 @@ from datetime import date
 from pathlib import Path
 from warehouse_v18 import label_font, register_v18
 from release_v182 import label_image, label_resolution, labels_pdf_bytes, prepare_migration, register_release
-from release_v184 import effective_user, is_standalone_flash, register_184
+from release_v184 import active_checkout_rows, effective_user, held_camera_count, is_standalone_flash, register_184
 from release_v185 import register_185, deny_blocked
 from flash_lifecycle import (
     standalone_flash,flash_budget,flash_number,ensure_flash_tables,
@@ -47,6 +47,9 @@ from snapshot_export import register_snapshot_export
 from telegram_app_bot import init_telegram_onboarding, queue_telegram_onboarding, register_telegram_app_bot
 from return_reminders import PLANS, init_return_reminders, queue_return_reminder, register_return_reminders
 from pwa_assets import render_icon_png
+from delivery_schedule import can_view_delivery_schedule, init_delivery_schedule, register_delivery_schedule
+from frame_stock import register_frames, register_materials
+from stock_room_views import ensure_equipment_location, list_stock_rooms, normalize_location, stock_room_detail
 
 import urllib3
 urllib3.disable_warnings()
@@ -65,7 +68,7 @@ except ValueError:
 
 SPREADSHEET_ID = os.environ.get("SPREADSHEET_ID", "").strip()
 
-APP_VERSION = "18.5.16"
+APP_VERSION = "18.5.17"
 app = FastAPI(title="Склад", version=APP_VERSION)
 
 async def notify_admin_about_error(error_text: str, user_info: str = "Неизвестно"):
@@ -465,6 +468,17 @@ class BuyoutAmounts(BaseModel):
     remaining: Optional[Decimal] = Field(default=None, ge=0, max_digits=12, decimal_places=2)
 
 
+class BuyoutSetupRequest(BaseModel):
+    buyer: str = Field(min_length=1, max_length=200)
+    total: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    remaining: Optional[Decimal] = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+
+
+class BuyoutPaymentRequest(BaseModel):
+    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    request_id: str = Field(min_length=16, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
+
+
 class ItemUpdate(BaseModel):
     code: Optional[str] = None
     name: str; kind: str; min_stock: int; price: float; kit_body: str; kit_lens: str; kit_flash: str; kit_acc: str; kit_add: str; budget_tag: str; serial_number: str; buyout_status: str; category: str = ""; price_body: float = 0; price_lens: float = 0; price_flash: float = 0; price_acc: float = 0; price_add: float = 0
@@ -484,7 +498,9 @@ class LogErrorRequest(BaseModel):
     error: str
 
 @app.get("/api/me")
-def get_me(x_init_data: Optional[str] = Header(None)): return get_user(x_init_data)
+def get_me(x_init_data: Optional[str] = Header(None)):
+    user = get_user(x_init_data)
+    return {**user, "can_view_delivery_schedule": can_view_delivery_schedule(user)}
 
 @app.post("/api/log_error")
 async def log_error(req: LogErrorRequest, x_init_data: Optional[str] = Header(None)):
@@ -761,54 +777,42 @@ def list_locations(x_init_data: Optional[str] = Header(None)):
 def locations_view(x_init_data: Optional[str] = Header(None)):
     check_admin(x_init_data)
     with contextmanager_session() as conn:
-        rows = conn.execute("""SELECT l.id, l.name, l.type,
-            COALESCE(SUM(CASE WHEN i.code IS NOT NULL THEN s.quantity ELSE 0 END),0) AS count,
-            COALESCE(SUM(CASE WHEN i.kind='equipment' THEN s.quantity ELSE 0 END),0) AS equipment_count,
-            COALESCE(SUM(CASE WHEN i.kind='consumable' THEN s.quantity ELSE 0 END),0) AS consumable_count
-            FROM locations l LEFT JOIN stock s ON s.location_id=l.id AND s.quantity>0
-            LEFT JOIN items i ON i.code=s.item_code AND i.is_archived=0
-            GROUP BY l.id,l.name,l.type ORDER BY l.id""").fetchall()
-        return [dict(row) for row in rows]
+        return list_stock_rooms(conn)
 
 @app.get("/api/room_detail/{location_id}")
 def room_detail(location_id: int, x_init_data: Optional[str] = Header(None)):
-    check_admin(x_init_data); is_admin = True
-    conn = get_conn(x_init_data); location = conn.execute("SELECT name FROM locations WHERE id = ?", (location_id,)).fetchone()
-    if not location: conn.close(); raise HTTPException(404, "Комната не найдена")
-    items = conn.execute("SELECT s.item_code, s.quantity, i.quantity_many FROM stock s JOIN items i ON i.code = s.item_code WHERE s.location_id = ? AND (s.quantity > 0 OR i.quantity_many=1) AND i.is_archived = 0", (location_id,)).fetchall()
-    checkouts = conn.execute("SELECT c.item_code, u.full_name, c.taken_for FROM checkouts c LEFT JOIN users u ON u.tg_id = c.user_id WHERE c.location_id = ? AND c.returned_at IS NULL", (location_id,)).fetchall()
-    item_details = {i["code"]: dict(i) for i in conn.execute("SELECT code, name, category, serial_number, needs_repair, price, budget_tag, buyout_status FROM items").fetchall()}
-    conn.close()
-    
-    result_items = []
-    for item in items:
-        detail = item_details.get(item["item_code"], {})
-        data = {"code": item["item_code"], "name": detail.get("name", "—"), "category": detail.get("category", ""), "quantity": item["quantity"], "quantity_many": bool(item["quantity_many"]), "serial_number": detail.get("serial_number", ""), "needs_repair": detail.get("needs_repair", 0), "budget_tag": detail.get("budget_tag", ""), "buyout_status": detail.get("buyout_status", ""), "is_on_hand": False}
-        if is_admin: data["price"] = detail.get("price", 0)
-        result_items.append(data)
-        
-    for c in checkouts:
-        detail = item_details.get(c["item_code"], {})
-        holder_name = c["full_name"] or c["taken_for"] or "—"
-        data = {"code": c["item_code"], "name": detail.get("name", "—"), "category": detail.get("category", ""), "quantity": 0, "serial_number": detail.get("serial_number", ""), "needs_repair": detail.get("needs_repair", 0), "budget_tag": detail.get("budget_tag", ""), "buyout_status": detail.get("buyout_status", ""), "is_on_hand": True, "holder": holder_name}
-        if is_admin: data["price"] = detail.get("price", 0)
-        result_items.append(data)
-        
-    return {"location_name": location["name"], "items": result_items}
+    check_admin(x_init_data)
+    with contextmanager_session() as conn:
+        result = stock_room_detail(conn, location_id)
+    if result is None:
+        raise HTTPException(404, "Комната не найдена")
+    return result
 
 @app.post("/api/locations")
 def create_location(req: LocationCreate, x_init_data: Optional[str] = Header(None)):
-    check_admin(x_init_data); conn = get_conn(x_init_data)
-    try: conn.execute("INSERT INTO locations (name) VALUES (?)", (req.name.strip(),)); conn.commit()
-    except sqlite3.IntegrityError: conn.close(); raise HTTPException(400, "Такая комната уже есть")
-    conn.close(); return {"status": "ok"}
+    check_admin(x_init_data)
+    with transaction() as conn:
+        name=req.name.strip()
+        if normalize_location(name)=='техника':
+            raise HTTPException(409,"Помещение «Техника» создаётся и защищается автоматически")
+        try: conn.execute("INSERT INTO locations (name) VALUES (?)", (name,))
+        except sqlite3.IntegrityError: raise HTTPException(400, "Такая комната уже есть")
+    return {"status": "ok"}
 
 @app.post("/api/locations/update")
 def update_location(req: LocationUpdate, x_init_data: Optional[str] = Header(None)):
-    check_admin(x_init_data); conn = get_conn(x_init_data)
-    try: conn.execute("UPDATE locations SET name = ? WHERE id = ?", (req.name.strip(), req.id)); conn.commit()
-    except Exception as e: conn.close(); raise HTTPException(400, str(e))
-    conn.close(); return {"status": "ok"}
+    check_admin(x_init_data)
+    with transaction() as conn:
+        old=conn.execute("SELECT name FROM locations WHERE id=?",(req.id,)).fetchone()
+        if not old: raise HTTPException(404,"Помещение не найдено")
+        new_name=req.name.strip()
+        if normalize_location(old["name"])=='техника' and normalize_location(new_name)!='техника':
+            raise HTTPException(409,"«Техника» закреплён за оборудованием и не может быть переименован")
+        if normalize_location(new_name)=='техника' and normalize_location(old["name"])!='техника':
+            raise HTTPException(409,"Имя «Техника» зарезервировано для оборудования")
+        try: conn.execute("UPDATE locations SET name=? WHERE id=?",(new_name,req.id))
+        except sqlite3.IntegrityError: raise HTTPException(400,"Такая комната уже есть")
+    return {"status": "ok"}
 
 @app.get("/api/stats")
 def get_stats(x_init_data: Optional[str] = Header(None)):
@@ -841,7 +845,7 @@ def get_low_stock(x_init_data: Optional[str] = Header(None)):
         SELECT i.code, i.name, i.min_stock, COALESCE(SUM(s.quantity), 0) as total_qty
         FROM items i
         LEFT JOIN stock s ON i.code = s.item_code
-        WHERE i.kind = 'consumable' AND i.min_stock > 0 AND i.is_archived = 0
+        WHERE i.kind = 'consumable' AND i.quantity_many = 0 AND i.min_stock > 0 AND i.is_archived = 0
         GROUP BY i.code
         HAVING total_qty <= i.min_stock
     """).fetchall()
@@ -871,7 +875,7 @@ def list_items(x_init_data: Optional[str] = Header(None)):
     stock_map={}; holder_map={}
     for row in conn.execute("SELECT s.item_code,s.location_id,l.name AS location_name,s.quantity FROM stock s JOIN locations l ON l.id=s.location_id JOIN items i ON i.code=s.item_code WHERE s.quantity>0 OR i.quantity_many=1"):
         v=dict(row); key=v.pop("item_code"); stock_map.setdefault(key,[]).append(v)
-    for row in conn.execute("SELECT c.item_code,c.id,c.user_id,u.full_name,c.taken_at,c.taken_for,c.giver_id,g.full_name AS giver_name FROM checkouts c LEFT JOIN users u ON u.tg_id=c.user_id LEFT JOIN users g ON g.tg_id=c.giver_id WHERE c.returned_at IS NULL"):
+    for row in active_checkout_rows(conn):
         v=dict(row); key=v.pop("item_code"); holder_map.setdefault(key,[]).append(v)
     for it in items:
         stocks=stock_map.get(it['code'],[]); holders=holder_map.get(it['code'],[])
@@ -881,7 +885,8 @@ def list_items(x_init_data: Optional[str] = Header(None)):
         
         item_data = {"code": it["code"], "name": it["name"], "kind": it["kind"], "min_stock": it["min_stock"], "needs_repair": it["needs_repair"], "kit_body": it["kit_body"], "kit_lens": it["kit_lens"], "kit_flash": it["kit_flash"], "kit_acc": it["kit_acc"], "kit_add": it["kit_add"], "budget_tag": it["budget_tag"], "serial_number": it["serial_number"], "buyout_status": it["buyout_status"], "category": it["category"], "total": total, "created_at": c_at, "quantity_many": bool(it["quantity_many"]), "is_low": not it["quantity_many"] and total <= it["min_stock"] and it["min_stock"] > 0 and it["kind"] == "consumable", "stocks": [dict(s) for s in stocks], "holders": [dict(h) for h in holders]}
         
-        item_data.update({"has_photo":bool(it["has_photo"]),"site":it["site"],"vessel":it["vessel"],"unit":it["unit"]})
+        item_data.update({"has_photo":bool(it["has_photo"]),"site":it["site"],"vessel":it["vessel"],"unit":it["unit"],
+                          "held_camera_count": held_camera_count(it) if it["kind"] == "equipment" else 0})
         if is_admin: 
             item_data["price"] = it["price"]
             item_data["price_body"] = it["price_body"]
@@ -903,7 +908,7 @@ def get_item(code: str, x_init_data: Optional[str] = Header(None)):
         WHERE i.code=? AND i.is_archived=0
     """, (code,)).fetchone()
     if not item: conn.close(); raise HTTPException(404, "Товар не найден")
-    stocks = conn.execute("SELECT s.location_id, l.name AS location_name, s.quantity FROM stock s JOIN locations l ON l.id = s.location_id WHERE s.item_code = ? AND (s.quantity > 0 OR ?)", (code,item["quantity_many"])).fetchall()
+    stocks = conn.execute("SELECT s.location_id, l.name AS location_name, s.quantity FROM stock s JOIN locations l ON l.id = s.location_id WHERE s.item_code = ? AND (s.quantity > 0 OR ?)", (code, item["quantity_many"])).fetchall()
     holders = conn.execute("""
         SELECT c.id, c.user_id, u.full_name, c.taken_at, c.taken_for, c.giver_id, g.full_name as giver_name, reminder.plan AS return_plan, handoff.handed_at
         FROM checkouts c 
@@ -914,16 +919,26 @@ def get_item(code: str, x_init_data: Optional[str] = Header(None)):
         WHERE c.item_code = ? AND c.returned_at IS NULL
     """, (code,)).fetchall()
     buyout = None
-    if is_admin and str(item["buyout_status"] or "").strip():
-        buyout = conn.execute(
-            "SELECT total_cents,remaining_cents FROM equipment_buyout_amounts WHERE item_code=?", (code,)
-        ).fetchone()
+    payments = []
+    if is_admin:
+        if str(item["buyout_status"] or "").strip():
+            buyout = conn.execute(
+                "SELECT total_cents,remaining_cents FROM equipment_buyout_amounts WHERE item_code=?", (code,)
+            ).fetchone()
+        payments = conn.execute("""
+            SELECT p.id,p.amount_cents,p.created_at,p.user_id,
+                   COALESCE(NULLIF(TRIM(u.full_name),''),'Администратор') AS admin_name
+            FROM equipment_buyout_payments p
+            LEFT JOIN users u ON u.tg_id=p.user_id
+            WHERE p.item_code=? ORDER BY p.id DESC
+        """, (code,)).fetchall()
     conn.close()
     
     c_at = item["created_at"] if "created_at" in item.keys() else ""
     
     result = {"code": item["code"], "name": item["name"], "kind": item["kind"], "min_stock": item["min_stock"], "needs_repair": item["needs_repair"], "kit_body": item["kit_body"], "kit_lens": item["kit_lens"], "kit_flash": item["kit_flash"], "kit_acc": item["kit_acc"], "kit_add": item["kit_add"], "budget_tag": item["budget_tag"], "serial_number": item["serial_number"], "buyout_status": item["buyout_status"], "category": item["category"], "created_at": c_at, "unit": item["unit"], "quantity_many": bool(item["quantity_many"]), "stocks": [dict(s) for s in stocks], "holders": [dict(h, return_plan=PLANS.get(h["return_plan"])) for h in holders]}
     
+    result["has_photo"] = bool(item["photo"])
     if is_admin: 
         result["price"] = item["price"]
         result["price_body"] = item["price_body"]
@@ -938,7 +953,104 @@ def get_item(code: str, x_init_data: Optional[str] = Header(None)):
                 "remaining": buyout["remaining_cents"] / 100,
                 "paid": (buyout["total_cents"] - buyout["remaining_cents"]) / 100,
             }
+        result["buyout_payments"] = [
+            {"id": p["id"], "amount": p["amount_cents"] / 100,
+             "created_at": p["created_at"], "admin_name": p["admin_name"]}
+            for p in payments
+        ]
     return result
+
+@app.get('/api/buyout-sheet')
+def buyout_sheet(x_init_data: Optional[str] = Header(None)):
+    check_admin(x_init_data)
+    with contextmanager_session() as conn:
+        items = conn.execute("""
+            SELECT CASE WHEN a.reason='buyout' THEN a.buyer_name ELSE i.buyout_status END AS buyer,
+                   COALESCE(a.old_code,i.code) AS code, COALESCE(a.old_name,i.name) AS name,
+                   i.kit_body,i.kit_flash,i.budget_tag,b.total_cents,b.remaining_cents
+            FROM items i LEFT JOIN equipment_buyout_amounts b ON b.item_code=i.code
+            LEFT JOIN equipment_archive_details a ON a.item_code=i.code
+            WHERE i.kind='equipment' AND (
+                (i.is_archived=0 AND TRIM(COALESCE(i.buyout_status,''))<>'') OR a.reason='buyout'
+            ) ORDER BY buyer,code
+        """).fetchall()
+
+    def rubles(cents):
+        return '' if cents is None else f'{cents // 100}.{cents % 100:02d}'
+
+    rows = [['Покупатель','Модель','Бюджет','Сумма','Остаток']]
+    rows.extend([row['buyer'], f"{row['kit_body'] or row['kit_flash'] or row['name']} · {row['code']}",
+                 row['budget_tag'], rubles(row['total_cents']), rubles(row['remaining_cents'])] for row in items)
+    return {'snapshot': {'title': 'Выкуп оборудования', 'rows': rows,
+                         'synced_at': datetime.now().astimezone().isoformat()}}
+
+@app.post("/api/items/{code}/buyout")
+def setup_buyout(code: str, req: BuyoutSetupRequest,
+                 x_init_data: Optional[str] = Header(None)):
+    actor = check_admin(x_init_data)
+    buyer = " ".join(req.buyer.split())
+    if not buyer:
+        raise HTTPException(400, "Укажите получателя выкупа")
+    remaining = req.total if req.remaining is None else req.remaining
+    if remaining > req.total:
+        raise HTTPException(400, "Остаток не может быть больше суммы выкупа")
+    with transaction() as conn:
+        item = active_item(conn, code)
+        if item["kind"] != "equipment":
+            raise HTTPException(409, "Выкуп доступен только для оборудования")
+        if conn.execute("SELECT 1 FROM equipment_buyout_amounts WHERE item_code=?", (code,)).fetchone():
+            raise HTTPException(409, "Выкуп уже оформлен. Откройте карточку заново")
+        if conn.execute("SELECT 1 FROM equipment_buyout_payments WHERE item_code=? LIMIT 1", (code,)).fetchone():
+            raise HTTPException(409, "История платежей уже существует")
+        conn.execute("UPDATE items SET buyout_status=? WHERE code=?", (buyer, code))
+        conn.execute(
+            "INSERT INTO equipment_buyout_amounts(item_code,total_cents,remaining_cents) VALUES(?,?,?)",
+            (code, int(req.total * 100), int(remaining * 100))
+        )
+        audit(conn, actor, "Выкуп оформлен",
+              f"{item['name']} ({code}): {buyer}; сумма {req.total} ₽; остаток {remaining} ₽")
+    return {"status": "ok"}
+
+
+@app.post("/api/items/{code}/buyout/payments")
+def add_buyout_payment(code: str, req: BuyoutPaymentRequest,
+                       x_init_data: Optional[str] = Header(None)):
+    actor = check_admin(x_init_data)
+    cents = int(req.amount * 100)
+    with transaction() as conn:
+        item = active_item(conn, code)
+        if item["kind"] != "equipment" or not str(item["buyout_status"] or "").strip():
+            raise HTTPException(409, "Техника не оформлена на выкуп")
+        amounts = conn.execute("""
+            SELECT remaining_cents FROM equipment_buyout_amounts WHERE item_code=?
+        """, (code,)).fetchone()
+        if not amounts:
+            raise HTTPException(409, "Сначала укажите полную сумму выкупа в карточке")
+        earlier = conn.execute("""
+            SELECT item_code,amount_cents,user_id FROM equipment_buyout_payments
+            WHERE request_id=?
+        """, (req.request_id,)).fetchone()
+        if earlier:
+            if (earlier["item_code"], earlier["amount_cents"], earlier["user_id"]) != (
+                    code, cents, actor["tg_id"]):
+                raise HTTPException(409, "Идентификатор платежа уже использован")
+            return {"status": "ok", "already_saved": True,
+                    "remaining": amounts["remaining_cents"] / 100}
+        if cents > amounts["remaining_cents"]:
+            raise HTTPException(409, "Платёж больше оставшейся суммы выкупа")
+        conn.execute("""
+            UPDATE equipment_buyout_amounts
+            SET remaining_cents=remaining_cents-? WHERE item_code=?
+        """, (cents, code))
+        conn.execute("""
+            INSERT INTO equipment_buyout_payments(item_code,amount_cents,user_id,request_id)
+            VALUES(?,?,?,?)
+        """, (code, cents, actor["tg_id"], req.request_id))
+        remaining = amounts["remaining_cents"] - cents
+        audit(conn, actor, "Платёж выкупа",
+              f"{item['name']} ({code}): +{req.amount} ₽, осталось {remaining / 100:.2f} ₽")
+    return {"status": "ok", "already_saved": False, "remaining": remaining / 100}
+
 
 @app.post("/api/items/{code}/update")
 def update_item(code: str, req: ItemUpdate, x_init_data: Optional[str] = Header(None)):
@@ -979,7 +1091,7 @@ def update_item(code: str, req: ItemUpdate, x_init_data: Optional[str] = Header(
             if conn.execute("SELECT 1 FROM items WHERE code=?", (new_code,)).fetchone():
                 raise HTTPException(409, "Этот код уже используется")
             for table in ("stock", "bookings", "comments", "checkouts", "movements", "writeoffs",
-                          "lost_items", "receipts", "consumable_returns", "equipment_buyout_amounts"):
+                          "lost_items", "receipts", "consumable_returns", "equipment_buyout_amounts", "equipment_buyout_payments"):
                 conn.execute(f"UPDATE {table} SET item_code=? WHERE item_code=?", (new_code, code))
             for table in ("item_metadata", "repair_records"):
                 conn.execute(f"UPDATE {table} SET code=? WHERE code=?", (new_code, code))
@@ -1002,6 +1114,15 @@ def update_item(code: str, req: ItemUpdate, x_init_data: Optional[str] = Header(
         previous_amounts = conn.execute(
             "SELECT total_cents, remaining_cents FROM equipment_buyout_amounts WHERE item_code=?", (new_code,)
         ).fetchone()
+        if conn.execute("SELECT 1 FROM equipment_buyout_payments WHERE item_code=? LIMIT 1", (new_code,)).fetchone():
+            if req.buyout_status.strip() != str(existing["buyout_status"] or "").strip():
+                raise HTTPException(409, "После первого платежа нельзя менять получателя выкупа")
+            if req.buyout is not None:
+                if buyout_total is None or previous_amounts is None:
+                    raise HTTPException(409, "Нельзя удалить сумму выкупа с записанными платежами")
+                amounts = (int(buyout_total * 100), int(buyout_remaining * 100))
+                if amounts != tuple(previous_amounts):
+                    raise HTTPException(409, "После первого платежа остаток меняется только через «Внести выкуп»")
         if req.kind == "consumable":
             req.kit_body=req.kit_lens=req.kit_flash=req.kit_acc=req.kit_add=req.serial_number=req.buyout_status=""
             req.price_body=req.price_lens=req.price_flash=req.price_acc=req.price_add=0
@@ -1117,7 +1238,9 @@ async def create_item(code: str = Form(""), name: str = Form(...), kind: str = F
             raise HTTPException(400, "У оборудования должен быть уникальный код на каждую единицу")
 
     with transaction() as conn:
-        if location_id == 0:
+        if kind == "equipment" and location_id == 0:
+            location_id = ensure_equipment_location(conn)
+        elif location_id == 0:
             location = conn.execute("SELECT id FROM locations ORDER BY id LIMIT 1").fetchone()
             location_id = location["id"] if location else 1
         valid_location(conn, location_id)
@@ -1550,7 +1673,8 @@ def settings_history(section: str, x_init_data: Optional[str] = Header(None)):
     if section == "additions":
         actions = ("Создание товара", "Пополнение")
     elif section == "buyouts":
-        actions = ("Выкуп внесён", "Выкуп изменён", "Выкуп снят", "Сумма выкупа изменена", "Сумма выкупа снята")
+        actions = ("Выкуп внесён", "Выкуп изменён", "Выкуп снят", "Сумма выкупа изменена", "Сумма выкупа снята",
+                   "Выкуп оформлен", "Платёж выкупа")
     else:
         raise HTTPException(404, "Раздел истории не найден")
     placeholders = ", ".join("?" for _ in actions)
@@ -1964,6 +2088,21 @@ def repair_photo_download(repair_id:int,x_init_data:Optional[str]=Header(None)):
     if not row: raise HTTPException(404,'Фото отсутствует')
     return StreamingResponse(io.BytesIO(base64.b64decode(row[0])),media_type='image/jpeg')
 
+with transaction() as conn:
+    ensure_equipment_location(conn)
+    init_delivery_schedule(conn)
+    conn.execute("""CREATE TABLE IF NOT EXISTS equipment_buyout_payments (
+        id INTEGER PRIMARY KEY,
+        item_code TEXT NOT NULL,
+        amount_cents INTEGER NOT NULL CHECK(amount_cents > 0),
+        user_id INTEGER NOT NULL,
+        request_id TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )""")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_buyout_payments_item ON equipment_buyout_payments(item_code)")
+register_delivery_schedule(app, get_user, transaction, audit, contextmanager_session)
+register_frames(app, check_admin, transaction, audit)
+register_materials(app, check_admin, transaction, audit)
 register_v18(app, get_user, check_admin, transaction, active_item, audit, web_digest, WEB_COOKIE, _checkout_one, get_history)
 register_owner_backup(app, DB_PATH, BOT_TOKEN, get_user)
 register_snapshot_export(app, DB_PATH)
@@ -2024,10 +2163,10 @@ def register_main_asset(filename, media_type):
     app.add_api_route("/" + filename, asset, methods=["GET"], include_in_schema=False)
 
 
-register_main_asset("catalog_refinements.js", "text/javascript")
-register_main_asset("flash_lifecycle_ui.js", "text/javascript")
-register_main_asset("flash_lifecycle_ui.css", "text/css")
-for filename in ("catalog_refinements.css", "beta_appearance.css", "beta_refined_ui.css"):
+for filename in ("catalog_refinements.js", "flash_lifecycle_ui.js", "delivery_schedule.js", "beta_reference_design.js"):
+    register_main_asset(filename, "text/javascript")
+for filename in ("catalog_refinements.css", "beta_appearance.css", "beta_refined_ui.css",
+                 "flash_lifecycle_ui.css", "delivery_schedule.css", "beta_reference_design.css"):
     register_main_asset(filename, "text/css")
 
 

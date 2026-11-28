@@ -52,7 +52,19 @@ def component_counts(row):
 def laptop_count(row):
     category = str(row['category'] or '').strip().casefold()
     name = str(row['name'] or '').strip().casefold()
-    return int(category in ('ноутбук', 'ноутбуки') or bool(re.match(r'^ноутбук\b', name)))
+    return int(bool(re.search(r'ноутбук|л[эе]птоп|макбук|macbook|laptop', category)
+                    or re.match(r'^(ноутбук|л[эе]птоп|макбук|macbook|apple macbook|thinkpad|lenovo thinkpad|dell latitude)\b', name)))
+
+
+def held_camera_count(row):
+    return component_counts(row)[0]
+
+
+def active_checkout_rows(conn):
+    return conn.execute("""SELECT c.item_code,c.id,c.user_id,u.full_name,c.taken_at,c.taken_for,
+        c.giver_id,g.full_name AS giver_name FROM checkouts c
+        LEFT JOIN users u ON u.tg_id=c.user_id LEFT JOIN users g ON g.tg_id=c.giver_id
+        WHERE c.returned_at IS NULL""")
 
 
 def buyout_name(value):
