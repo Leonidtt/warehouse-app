@@ -1084,7 +1084,6 @@ body .screen :is(.v18-settings-group > summary,.r191-history-extra > summary,.bu
 #screen-main.r191-reference-home .v18-quick > button.hidden + button,
 #screen-main.r191-reference-home .v18-quick:has(> .r191-scan-action.hidden) > .r191-take-action{grid-column:1/-1}
 #screen-main.r191-reference-home .v18-quick > .r191-scan-action svg{width:18px;height:18px}
-#screen-main.r191-reference-home .r1859-prices-dot{display:none}
 #screen-main.r191-reference-home .r1856-count{
  flex:none;min-width:2ch;text-align:right;font-variant-numeric:tabular-nums;
 }
@@ -1196,6 +1195,12 @@ body .modal-overlay .beta-app-sheet > .beta-app-sheet-header:first-child .beta-s
 .beta-entry-card button + .meta{margin:var(--beta-control-gap) 0 0}
 #screen-register{padding-top:max(48px,env(safe-area-inset-top))}
 
+#users-sort{
+ min-height:var(--beta-tap-size);margin:0 0 var(--beta-control-gap);padding:8px 12px;
+ border-color:var(--beta-edge);border-radius:var(--beta-control-radius);
+ background:var(--beta-panel-raised);color:var(--text);font-size:15px;
+}
+#users-sort:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 #users-list{
  display:grid;gap:var(--beta-control-gap);
 }
@@ -1223,8 +1228,13 @@ body .modal-overlay .beta-app-sheet > .beta-app-sheet-header:first-child .beta-s
  color:var(--text);font-size:12px;font-weight:600;text-align:center;white-space:normal;
 }
 #screen-users .r185-user-controls button.danger{color:var(--danger)}
-#screen-users .r185-user-controls .r184-admin-dot::after{display:none}
 #screen-users .r185-user-controls button:last-child:nth-child(odd){grid-column:1/-1}
+
+.r184-admin-dot.r184-admin-inline::after{
+ position:static;display:inline-block;margin-inline-start:6px;
+ vertical-align:middle;box-shadow:none;
+}
+.beta-supply-section.r184-admin-dot::after{inset-inline-end:0}
 
 /* Consumables use the same inset groups and action rows as Home. */
 .beta-supply-content{display:grid;gap:var(--beta-section-gap);min-width:0}

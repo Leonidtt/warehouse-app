@@ -346,7 +346,7 @@ function installRelease182(){
   cons.replaceChildren(cMain,cExtra);
   const footer=el('div','r182-form-footer');
   const save=$('save-item-btn');
-  const print=button('Создать и печатать QR',()=>saveNewItem(true),'ok hidden');
+  const print=button('Создать и печатать QR',()=>saveNewItem(true),'ok r184-admin-dot hidden');
   print.id='save-item-print-btn';
   footer.append(save,print);
   body.append(footer);

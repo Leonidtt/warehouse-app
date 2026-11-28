@@ -186,20 +186,20 @@
         @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .calendar-grid17{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0;text-align:center}.calendar-grid17 button{font-size:12px;padding:8px 2px;margin:0;box-shadow:none}.calendar-grid17 span{font-size:12px;color:var(--text-muted)}
 </style>
-    <link rel="stylesheet" href="/warehouse-v18.css?v=20261128-main-promotion">
-    <script src="/warehouse-v18.js?v=20261128-main-promotion"></script>
+    <link rel="stylesheet" href="/warehouse-v18.css?v=20261128-admin-markers">
+    <script src="/warehouse-v18.js?v=20261128-admin-markers"></script>
     <link rel="stylesheet" href="/release-v182.css?v=20261128-main-promotion">
-    <script src="/release-v182.js?v=20261128-staff-warehouse"></script>
+    <script src="/release-v182.js?v=20261128-admin-markers"></script>
     <link rel="stylesheet" href="/release-v183.css">
     <script src="/release-v183.js?v=20261128-labels"></script>
     <link rel="stylesheet" href="/release-v184.css?v=20261128-main-promotion">
-    <script src="/release-v184.js?v=20261128-main-promotion"></script>
+    <script src="/release-v184.js?v=20261128-admin-markers"></script>
     <link rel="stylesheet" href="/release-v185.css?v=20261128-main-promotion">
     <script src="/release-v185.js?v=20261128-staff-warehouse"></script>
     <link rel="stylesheet" href="/delivery_schedule.css?v=20261128-main-promotion">
-    <script src="/delivery_schedule.js?v=20261128-main-promotion"></script>
+    <script src="/delivery_schedule.js?v=20261128-admin-markers"></script>
     <link rel="stylesheet" href="/catalog_refinements.css?v=20261128-main-promotion">
-    <script src="/catalog_refinements.js?v=20261128-main-promotion"></script>
+    <script src="/catalog_refinements.js?v=20261128-admin-markers"></script>
 <script src="/beta_reference_design.js?v=20261128-staff-warehouse"></script>
 <style>
 .screen .card{padding:10px;border-radius:12px;margin-bottom:6px;box-shadow:none}
@@ -317,8 +317,8 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
     <script src="/flash_lifecycle_ui.js?v=20261128-main-promotion"></script>
     <link rel="stylesheet" href="/beta_appearance.css?v=1">
     <link rel="stylesheet" href="/beta_refined_ui.css?v=20261128-main-promotion">
-<link rel="stylesheet" href="/beta_reference_design.css?v=20261128-staff-warehouse">
-<script src="/frame-stock.js?v=20261128-staff-warehouse" defer></script>
+<link rel="stylesheet" href="/beta_reference_design.css?v=20261128-admin-markers">
+<script src="/frame-stock.js?v=20261128-admin-markers" defer></script>
 </head>
 <body>
 
@@ -380,14 +380,14 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 <div class="input-group"><label>Общая стоимость</label><input id="add-price-eq" type="number" min="0" step="0.01" placeholder="0" value="0"></div>
             </div>
 
-            <button class="ok" id="save-item-btn" onclick="saveNewItem()" style="margin-top:20px;">Сохранить</button>
+            <button class="ok r184-admin-dot" id="save-item-btn" onclick="saveNewItem()" style="margin-top:20px;">Сохранить</button>
         </div>
     </div>
 
     <!-- Панель массовых действий в комнате -->
     <div id="batch-actions" class="floating-bar">
         <div class="floating-btn-group">
-            <button class="ok" onclick="showBatchMoveForm()">Переместить</button>
+            <button class="ok r184-admin-dot" onclick="showBatchMoveForm()">Переместить</button>
             <button class="secondary" onclick="deselectAllInRoom()">Снять</button>
         </div>
         <div>
@@ -593,6 +593,10 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             <div class="sticky-title">Пользователи</div>
             <div style="width: 80px;"></div>
         </div>
+        <select id="users-sort" aria-label="Сортировка пользователей" onchange="sortUserCards()">
+            <option value="role">По ролям</option>
+            <option value="name">По имени</option>
+        </select>
         <div id="users-list"></div>
     </div>
 
@@ -618,7 +622,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         <div class="sticky-header">
             <button class="sticky-back" onclick="goBack()">← Назад</button>
             <div class="sticky-title" id="room-title">Комната</div>
-            <button id="room-select-all" type="button" class="secondary" onclick="selectAllInRoom()">Выбрать все</button>
+            <button id="room-select-all" type="button" class="secondary r184-admin-dot" onclick="selectAllInRoom()">Выбрать все</button>
         </div>
         <div id="room-view-controls" class="beta-list-controls hidden" role="group" aria-label="Поиск и фильтры помещения">
             <div class="search-wrapper" id="room-search-wrapper">
@@ -735,7 +739,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             </div>
             <button class="secondary" onclick="startInventoryScan()">📷 Сканировать товар</button><button class="secondary" onclick="inventoryManual17()">Ввести количество вручную</button>
             <div id="inv-scanned-list" style="margin-top:20px;"></div>
-            <div id="inv-progress" class="card"></div><button class="ok" id="inv-finish-btn" onclick="finishInventory()">Завершить инвентаризацию</button>
+            <div id="inv-progress" class="card"></div><button class="ok r184-admin-dot" id="inv-finish-btn" onclick="finishInventory()">Завершить инвентаризацию</button>
         </div>
     </div>
 
@@ -780,7 +784,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             <div id="edit-consumable-fields" class="hidden">
                 <div class="input-group"><label>Мин. остаток</label><input id="edit-min-stock" type="number"></div>
             </div>
-            <button class="ok" onclick="saveEditItem()">Сохранить изменения</button>
+            <button class="ok r184-admin-dot" onclick="saveEditItem()">Сохранить изменения</button>
             <button class="danger" onclick="deleteItemFromEdit()" style="margin-top:20px;" id="delete-item-btn">🗑 В архив</button>
         </div>
     </div>
@@ -874,7 +878,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         </div>
         <div class="buyout-sheet-toolbar">
             <span id="buyout-sheet-status" class="meta" role="status"></span>
-            <button class="secondary compact" id="buyout-sheet-refresh" type="button" onclick="loadBuyoutSheet(true)">Обновить</button>
+            <button class="secondary compact r184-admin-dot" id="buyout-sheet-refresh" type="button" onclick="loadBuyoutSheet(true)">Обновить</button>
         </div>
         <div class="buyout-sheet-list hidden" id="buyout-sheet-list" role="region" aria-label="Выкуп оборудования"></div>
     </section>
@@ -1244,7 +1248,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             addLocation.value = locations.some(location => String(location.id) === selected) ? selected : '';
             document.getElementById("filter-location").innerHTML = `<option value="">Все комнаты</option>` + locations.map(l => `<option value="${l.id}">${escapeOwnerText(l.name)}</option>`).join("");
             const list = document.getElementById("locations-list"); 
-            if (list) list.innerHTML = locations.map(l => `<div class="card" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; padding:12px;"><a class="r194-open-room" href="#" onclick="if(currentUser?.role==='admin')openRoom(${l.id}, ${jsArg17(l.name)});return false"><b>${escapeOwnerText(l.name)}</b></a><button class="secondary" style="width:auto; padding:8px 12px; margin:0; font-size:12px;" onclick="renameLocation(${l.id}, ${jsArg17(l.name)})">✏️</button></div>`).join("");
+            if (list) list.innerHTML = locations.map(l => `<div class="card" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; padding:12px;"><a class="r194-open-room" href="#" onclick="if(currentUser?.role==='admin')openRoom(${l.id}, ${jsArg17(l.name)});return false"><b>${escapeOwnerText(l.name)}</b></a><button class="secondary r184-admin-dot" aria-label="Переименовать помещение" style="width:auto; padding:8px 12px; margin:0; font-size:12px;" onclick="renameLocation(${l.id}, ${jsArg17(l.name)})">✏️</button></div>`).join("");
             const invSelect = document.getElementById("inv-location");
             if (invSelect) invSelect.innerHTML = locations.map(l => `<option value="${l.id}">${escapeOwnerText(l.name)}</option>`).join("");
         }
@@ -1258,11 +1262,28 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
         }
 
+        function visibleUserRole(user) {
+            if (user.is_owner) return 'Главный администратор';
+            return {admin: 'Администратор', employee: 'Сотрудник', guest: 'Гость'}[user.role] || '';
+        }
+
+        function sortUserCards() {
+            const list = $('users-list');
+            const byRole = $('users-sort').value === 'role';
+            const cards = [...list.querySelectorAll('.r185-user-card')];
+            cards.sort((first, second) => {
+                const roleOrder = byRole ? Number(first.dataset.roleOrder) - Number(second.dataset.roleOrder) : 0;
+                return roleOrder || first.dataset.sortName.localeCompare(second.dataset.sortName, 'ru', {sensitivity: 'base'});
+            });
+            list.append(...cards);
+        }
+
         async function loadUsers() {
             const list = document.getElementById("users-list");
             list.innerHTML = "<p>Загрузка...</p>";
             try {
                 const users = await api("/api/users");
+                const roleOrder = {admin: 1, employee: 2, guest: 3};
                 list.replaceChildren();
                 if(currentUser.is_owner){const block=document.createElement('button');block.className='secondary r184-admin-dot r185-block-entry';block.textContent='Блокировка по Telegram ID';block.onclick=()=>showBlocked185().catch(e=>notify(e.message));list.append(block);}
                 for (const u of users) {
@@ -1272,15 +1293,21 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     const isOwner = u.is_owner === true;
                     const card = document.createElement('div');
                     card.className = 'card r185-user-card';
+                    card.dataset.roleOrder = isOwner ? 0 : (roleOrder[u.role] ?? roleOrder.employee);
+                    card.dataset.sortName = u.full_name || '';
                     const info = document.createElement('button');
                     info.type='button';
                     info.className='r185-user-info';
                     info.addEventListener('click',()=>userCard17(u));
                     const name = document.createElement('b'); name.textContent = u.full_name || '—'; info.appendChild(name);
-                    const label = document.createElement('span');
-                    label.className='r185-user-role';
-                    label.textContent = currentUser.is_owner ? (isOwner?' (Главный администратор)':isGuest?' (Гость)':isAdmin?' (Администратор)':isBoss?' (Босс)':' (Сотрудник)') : ''; if(!u.role) {card.append(info,telegramNick185(u));list.appendChild(card);continue;}
-                    info.appendChild(label);
+                    const roleLabel = currentUser.is_owner ? visibleUserRole(u) : '';
+                    if (roleLabel) {
+                        const label = document.createElement('span');
+                        label.className = 'r185-user-role';
+                        label.textContent = ' (' + roleLabel + ')';
+                        info.appendChild(label);
+                    }
+                    if(!u.role) {card.append(info,telegramNick185(u));list.appendChild(card);continue;}
                     if(u.blocked){const blocked=document.createElement('span');blocked.className='r185-blocked';blocked.textContent='Заблокирован';info.append(blocked);}
                     if (u.held_items && u.held_items.length) {
                         const held = document.createElement('span');
@@ -1293,12 +1320,29 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                         button.classList.add('r184-admin-dot');
                         button.addEventListener('click', action); controls.appendChild(button);
                     };
-                    if (currentUser.is_owner && !isGuest && !isOwner) addButton('Роль', 'secondary', () => {const {o,b}=overlay17('Роль · '+u.full_name);for(const [v,l] of [['employee','Сотрудник'],['boss','Босс'],['admin','Администратор']])btn17(b,l,async()=>{if(!confirm('Назначить роль: '+l+'?'))return;await api('/api/users/'+u.tg_id+'/update',{method:'POST',body:JSON.stringify({full_name:u.full_name,role:v})});o.remove();loadUsers()})});
+                    if (currentUser.is_owner && !isGuest && !isOwner) {
+                        addButton('Роль', 'secondary', () => {
+                            const {o, b} = overlay17('Роль · ' + u.full_name);
+                            for (const role of ['employee', 'admin']) {
+                                const label = visibleUserRole({role});
+                                btn17(b, label, async () => {
+                                    if (!confirm('Назначить роль: ' + label + '?')) return;
+                                    await api('/api/users/' + u.tg_id + '/update', {
+                                        method: 'POST',
+                                        body: JSON.stringify({full_name: u.full_name, role}),
+                                    });
+                                    o.remove();
+                                    loadUsers();
+                                }, 'secondary r184-admin-dot');
+                            }
+                        });
+                    }
                     if (currentUser.is_owner || (!isOwner && !isAdmin && !isBoss)) addButton('Изменить имя', 'secondary', () => editUserNameModal(u.tg_id, u.full_name, u.role));
                     if (currentUser.role === 'admin' && ((!isAdmin && !isBoss) || currentUser.is_owner) && !isOwner) addButton('Удалить', 'danger', () => deleteUser(u.tg_id));
                     if(currentUser.is_owner && !isOwner && !isGuest && u.tg_id>0) addButton(u.blocked?'Разблокировать':'Блокировать',u.blocked?'secondary':'danger',async()=>{try{if(await block185(u.tg_id,!u.blocked,u.full_name||u.username||'Пользователь'))loadUsers()}catch(e){notify(e.message)}});
                     card.append(info, telegramNick185(u), controls); list.appendChild(card);
                 }
+                sortUserCards();
             } catch (e) { list.textContent = e.message; }
         }
 
@@ -2043,6 +2087,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     status.className = 'status-badge ' + (item.stocks.length ? 'status-free' : 'status-broken');
                 }
                 $('repair-btn').textContent = item.needs_repair ? 'Вернуть в строй' : 'Отметить как «Требует ремонта»';
+                $('repair-btn').classList.remove('r184-admin-dot');
                 const stocks = $('item-stock-rows');
                 const unit = isEquipment ? 'шт.' : item.unit;
                 stocks.replaceChildren(...item.stocks.map(stock => itemDetailRow(stock.location_name, stock.quantity + ' ' + unit)));
@@ -2317,7 +2362,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                             await openItem(code);
                             loadItems();
                         }, 'ok');
-                    }, 'secondary');
+                    }, 'secondary r184-admin-dot');
                 }
                 return;
             }
@@ -2348,7 +2393,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     } else {
                         html += `<div class="status-badge status-broken" style="margin-top:20px;">На складе: 0 шт.</div>`;
                         if (currentUser.role === 'admin') {
-                            html += `<button class="ok" onclick="replenishItem(${jsArg17(currentItem.code)})">📦 Добавить 1 шт на склад</button>`;
+                            html += `<button class="ok r184-admin-dot" onclick="replenishItem(${jsArg17(currentItem.code)})">📦 Добавить 1 шт на склад</button>`;
                         }
                     }
                 } 
@@ -2376,7 +2421,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             box.innerHTML = html;
             if (currentUser.role === 'admin' && !isEq) {
                 const area = box.querySelector('.beta-consumable-actions') || box;
-                btn17(area, 'Пополнить запас', () => replenish17(currentItem.code), 'secondary beta-consumable-replenish');
+                btn17(area, 'Пополнить запас', () => replenish17(currentItem.code), 'secondary beta-consumable-replenish r184-admin-dot');
             }
         }
         
@@ -3146,7 +3191,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 if (!name) return;
                 await api('/api/categories', {method: 'POST', body: JSON.stringify({name})});
                 await renderCategorySettings(box);
-            });
+            }, 'secondary r184-admin-dot');
             const list = document.createElement('div');
             list.className = 'beta-category-settings';
             for (const name of categories17) {
@@ -3164,12 +3209,12 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                         method: 'PUT', body: JSON.stringify({name: next}),
                     });
                     await renderCategorySettings(box);
-                });
+                }, 'secondary r184-admin-dot');
                 btn17(actions, 'Удалить', async () => {
                     if (!confirm('Удалить категорию?')) return;
                     await api('/api/categories/' + encodeURIComponent(name), {method: 'DELETE'});
                     await renderCategorySettings(box);
-                });
+                }, 'secondary r184-admin-dot');
                 entry.append(title, actions);
                 list.append(entry);
             }
@@ -3209,7 +3254,16 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         }
 
         async function showExtra(section){const titles={categories:'Категории',finance:'Финансы',purchases:'Закупки',archive:'Архив',audit:'Журнал администратора',bookings:'Календарь бронирований',inventorylog:'История инвентаризации'};$('extra-title').textContent=titles[section];showScreen('screen-extra');const box=$('extra-content');box.className='data-list';box.textContent='Загрузка…';try{if(section==='categories'){await renderCategorySettings(box);}else if(section==='finance'){const [r,items]=await Promise.all([api('/api/dashboard'),api('/api/items')]);box.replaceChildren();const f=r.finance;if(!f)throw Error('Нет доступа');const costs=card17(box,'Стоимость');const costRows=document.createElement('div');costRows.className='beta-item-details';for(const [label,key]of [['Всего','total'],['На руках','on_hand'],['В ремонте','repair'],['Расходники','consumables'],['Учтённые закупки за 30 дней','receipt_cost_30_days']])costRows.append(itemDetailRow(label,money17(f[key]),true));costs.append(costRows);renderFinanceBars17(box,f.by_category);renderFinanceEquipment17(box,items);}else if(section==='purchases'){const rows=await api('/api/purchases');box.replaceChildren();if(!rows.length)box.textContent='Все запасы выше минимума';for(const r of rows){const c=card17(box,r.name,`Осталось: ${r.remaining} ${r.unit}\nМинимум: ${r.min_stock}\nРасход за 30 дней: ${r.used_30_days}\nДокупить: ${r.suggested_quantity}\nПоставщик: ${r.supplier||'—'}`);if(r.price!==undefined)c.append(adminPrice(r.suggested_quantity*r.price));btn17(c,'Открыть товар',()=>openItem(r.code));if(currentUser.role==='admin')btn17(c,'Принять закупку',()=>replenish17(r.code,r.suggested_quantity,r.price,()=>showExtra('purchases')))}}else if(section==='archive'){const rows=await api('/api/archive');box.replaceChildren();if(!rows.length)box.textContent='Архив пуст';for(const r of rows){const desc=r.archive_reason==='buyout'?'Выкуплено · '+(r.buyer_name||'—')+' · '+(r.archive_date||''):r.original_code?'Прежний код: '+r.original_code:r.code;const c=card17(box,r.name,desc);if(r.archive_reason!=='buyout')btn17(c,'Восстановить',async()=>{try{await api('/api/archive/'+encodeURIComponent(r.code)+'/restore',{method:'POST'});showToast('Восстановлено');showExtra(section);loadItems()}catch(error){notify(error.message)}})}}else if(section==='audit'){const rows=await api('/api/audit');box.replaceChildren();if(!rows.length)box.textContent='Нет записей';for(const r of rows)card17(box,r.action,`${r.created_at} · ${r.full_name||'—'}\n${r.subject}`)}else if(section==='inventorylog'){const rows=await api('/api/inventory_runs');box.replaceChildren();if(!rows.length)box.textContent='Нет проверок';for(const r of rows)card17(box,r.name||'Комната',`${r.created_at} · ${r.full_name||'—'}\n${r.report.differences?.length? r.report.differences.map(d=>d.code+': '+d.actual+' / '+d.expected).join('\n'):'Без расхождений'}`)}else if(section==='bookings'){const rows=await api('/api/booking_calendar');box.replaceChildren();renderCalendar17(box,rows);if(!rows.length)card17(box,'Нет предстоящих броней');for(const r of rows){const c=card17(box,r.name,`${r.date_from} — ${r.date_to}\n${r.full_name||'—'}`);btn17(c,'Открыть товар',()=>openItem(r.item_code));if(r.user_id===currentUser.tg_id||currentUser.role==='admin')btn17(c,'Отменить бронь',async()=>{if(confirm('Отменить бронь?')){await api('/api/bookings/id/'+r.id,{method:'DELETE'});showExtra(section);loadMyBookings();loadDashboard17()}})}}}catch(e){box.textContent=e.message}}
-        function userCard17(u){const {b}=overlay17(u.full_name||'Пользователь');if(currentUser.is_owner&&u.role)card17(b,'Роль',u.is_owner?'Главный администратор':u.role==='admin'?'Администратор':u.role==='guest'?'Гость':u.role==='boss'?'Босс':'Сотрудник');for(const code of u.held_items||[]){const item=allItems.find(i=>i.code===code);btn17(b,item?.name||code,()=>{b.parentElement.remove();openItem(code)})}if(!u.held_items?.length)card17(b,'На руках','Нет оборудования')}
+        function userCard17(user) {
+            const {b} = overlay17(user.full_name || 'Пользователь');
+            const roleLabel = currentUser.is_owner ? visibleUserRole(user) : '';
+            if (roleLabel) card17(b, 'Роль', roleLabel);
+            for (const code of user.held_items || []) {
+                const item = allItems.find(i => i.code === code);
+                btn17(b, item?.name || code, () => { b.parentElement.remove(); openItem(code); });
+            }
+            if (!user.held_items?.length) card17(b, 'На руках', 'Нет оборудования');
+        }
         let formFieldCount = 0;
         function field17(parent, label, value = '', type = 'text') {
             const group = document.createElement('div');
@@ -3225,7 +3279,41 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             parent.append(group);
             return field;
         }
-        async function loadRepairs17(code){const box=$('repairs-v17');box.replaceChildren();if(currentItem?.kind!=='equipment')return;try{const rows=await api(itemPath17(code,'/repairs'));if(currentItem?.code!==code)return;for(const r of rows){const c=card17(box,r.finished_at?'Завершённый ремонт':'Ремонт',`${r.description}\n${r.started_at}${r.finished_at?' — '+r.finished_at:''}`);if(currentUser.role==='admin'&&r.cost!==undefined)c.append(adminPrice(r.cost));if(r.has_photo){const im=document.createElement('img');im.alt='Фото ремонта';im.style.cssText='max-width:100%;max-height:220px;object-fit:contain';c.append(im);image17(im,'/api/repairs/'+r.id+'/photo').catch(()=>im.remove())}if(currentUser.role==='admin'||currentUser.tg_id===r.user_id){const f=field17(c,'Фото поломки','','file');f.accept='image/*';btn17(c,'Сохранить фото',async()=>{if(!f.files[0])throw Error('Выберите фото');const data=new FormData();data.append('photo',f.files[0]);await api('/api/repairs/'+r.id+'/photo',{method:'PUT',body:data});loadRepairs17(code);showToast('Фото сохранено')})}}}catch(e){console.log(e)}}
+        async function loadRepairs17(code) {
+            const box = $('repairs-v17');
+            box.replaceChildren();
+            if (currentItem?.kind !== 'equipment') return;
+            try {
+                const rows = await api(itemPath17(code, '/repairs'));
+                if (currentItem?.code !== code) return;
+                $('repair-btn').classList.toggle('r184-admin-dot', rows.some(repair => !repair.finished_at));
+                for (const repair of rows) {
+                    const date = [repair.started_at, repair.finished_at].filter(Boolean).join(' — ');
+                    const card = card17(box, repair.finished_at ? 'Завершённый ремонт' : 'Ремонт', repair.description + '\n' + date);
+                    if (currentUser.role === 'admin' && repair.cost !== undefined) card.append(adminPrice(repair.cost));
+                    if (repair.has_photo) {
+                        const image = document.createElement('img');
+                        image.alt = 'Фото ремонта';
+                        image.style.cssText = 'max-width:100%;max-height:220px;object-fit:contain';
+                        card.append(image);
+                        image17(image, '/api/repairs/' + repair.id + '/photo').catch(() => image.remove());
+                    }
+                    const ownRepair = currentUser.tg_id === repair.user_id;
+                    if (!ownRepair && currentUser.role !== 'admin') continue;
+                    const file = field17(card, 'Фото поломки', '', 'file');
+                    file.accept = 'image/*';
+                    const savePhoto = btn17(card, 'Сохранить фото', async () => {
+                        if (!file.files[0]) throw Error('Выберите фото');
+                        const data = new FormData();
+                        data.append('photo', file.files[0]);
+                        await api('/api/repairs/' + repair.id + '/photo', {method: 'PUT', body: data});
+                        loadRepairs17(code);
+                        showToast('Фото сохранено');
+                    });
+                    savePhoto.classList.toggle('r184-admin-dot', !ownRepair);
+                }
+            } catch (error) { console.log(error); }
+        }
 
         async function markRepair(){const code=currentItem.code;try{const rows=await api(itemPath17(code,'/repairs'));const active=rows.find(r=>!r.finished_at);if(active){if(currentUser.role!=='admin')return notify('Завершить ремонт может администратор');const cost=prompt('Итоговая стоимость ремонта',String(active.cost||0));if(cost===null)return;await api(itemPath17(code,'/repairs/finish'),{method:'POST',body:JSON.stringify({description:active.description,cost:Number(cost)})})}else if(currentItem.needs_repair){await api(itemPath17(code,'/repair'),{method:'POST'})}else{const description=prompt('Что сломалось?');if(!description?.trim())return;await api(itemPath17(code,'/repairs'),{method:'POST',body:JSON.stringify({description:description.trim(),cost:0})})}showToast('Статус обновлён');openItem(code);loadItems();loadDashboard17()}catch(e){notify(e.message)}}
         async function showHistory(){showScreen('screen-history');$('history-list').textContent='Загрузка…';try{history17=await api('/api/history');renderHistory17()}catch(e){$('history-list').textContent=e.message}}

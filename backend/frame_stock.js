@@ -55,6 +55,7 @@
   }
   function action(parent,name,kind,run){
     const button=btn17(parent,name,run,'secondary beta-supply-action');
+    if(kind!=='copy')button.classList.add('r184-admin-dot');
     button.type='button';
     button.dataset.supplyAction=kind;
     button.prepend(icon(kind));
@@ -73,6 +74,7 @@
   }
   function history(parent,events,format){
     const group=section(parent,'История');
+    group.parentElement.classList.add('r184-admin-dot');
     if(!events.length){
       empty(group,'Операций пока нет');
       return;
@@ -105,6 +107,7 @@
     const controls=new Map();
     for(const t of canEdit?['Остатки','Движение','Инвентаризация','Статистика']:[]){
       const button=btn17(tabs,t==='Инвентаризация'?'Проверка':t,()=>render(t));
+      if(t!=='Остатки')button.classList.add('r184-admin-dot');
       button.setAttribute('aria-label',t);
       button.setAttribute('aria-pressed',String(t===active));
       controls.set(t,button);
@@ -234,6 +237,7 @@
         const events=data.events.filter(e=>positions.includes(e.position));
         const periods=usagePeriods();
         const stats=section(host,'Расход со склада');
+        stats.parentElement.classList.add('r184-admin-dot');
         for(const pos of positions){
           const totals=[0,0,0];
           for(const e of events.filter(e=>e.position===pos&&['issue','transfer'].includes(e.kind))){

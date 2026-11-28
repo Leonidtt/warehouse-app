@@ -60,6 +60,7 @@
           sortSelect.dispatchEvent(new Event('change'));
           o.remove();
         },option.selected?'':'secondary');
+        choice.classList.toggle('r184-admin-dot',option.value.startsWith('price'));
         choice.setAttribute('aria-pressed',String(option.selected));
       }
       b.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
@@ -179,6 +180,8 @@
     }
     function refresh(){
       sortCaption.textContent=sortSelect.selectedOptions[0].label;
+      sortCaption.classList.toggle('r184-admin-dot',sortSelect.value.startsWith('price'));
+      sortCaption.classList.toggle('r184-admin-inline',sortSelect.value.startsWith('price'));
       for(const [key,b]of buttons){
         const selected=view.selected===key;
         b.classList.toggle('active',selected);

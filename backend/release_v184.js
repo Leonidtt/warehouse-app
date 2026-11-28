@@ -29,7 +29,7 @@ function installRelease184(){
   const opts=$('filter-status');opts.add(new Option('На выкупе','buyout'));
   const prevMatch=matchesStatus17;matchesStatus17=(i,s)=>s==='buyout'?i.kind==='equipment'&&!!String(i.buyout_status||'').trim():prevMatch(i,s);
   let sort='default';
-  const from=el('input'),to=el('input'),priceWrap=el('div','r184-price-range'),fav=el('input');from.type=to.type='number';from.min=to.min='0';from.placeholder='От';to.placeholder='До';from.setAttribute('aria-label','Цена от');to.setAttribute('aria-label','Цена до');priceWrap.append(el('span','','Стоимость, ₽'),from,to);panels.append(priceWrap);fav.type='checkbox';const favlabel=el('label','r184-favorite-filter');favlabel.append(fav,el('span','','Только избранное'));panels.append(favlabel);
+  const from=el('input'),to=el('input'),priceWrap=el('div','r184-price-range'),fav=el('input');from.type=to.type='number';from.min=to.min='0';from.placeholder='От';to.placeholder='До';from.setAttribute('aria-label','Цена от');to.setAttribute('aria-label','Цена до');priceWrap.append(el('span','r184-admin-dot r184-admin-inline','Стоимость, ₽'),from,to);panels.append(priceWrap);fav.type='checkbox';const favlabel=el('label','r184-favorite-filter');favlabel.append(fav,el('span','','Только избранное'));panels.append(favlabel);
   const sortSelect=el('select');for(const [v,t]of [['default','По статусу: свободные первыми'],['name-asc','По названию: А–Я'],['name-desc','По названию: Я–А'],['price-asc','Цена ↑'],['price-desc','Цена ↓'],['qty-asc','Количество ↑'],['qty-desc','Количество ↓'],['date-desc','Сначала новые'],['date-asc','Сначала старые']])sortSelect.add(new Option(t,v));sortPanel.append(sortSelect);
   function refreshFilterButtons(){for(const b of segments.children)b.classList.toggle('active',b.dataset.value===$('filter-kind').value);filterBtn.classList.toggle('active',!!($('filter-location').value||$('filter-category').value||opts.value||fav.checked||(admin()&&(from.value||to.value))));sortBtn.classList.toggle('active',sort!=='default');priceWrap.classList.toggle('hidden',!admin());for(const o of sortSelect.options)if(o.value.startsWith('price'))o.disabled=o.hidden=!admin()}
   for(const [v,t]of [['','Все'],['equipment','Техника'],['consumable','Расходники']]){const b=button(t,()=>{$('filter-kind').value=v;filterItems()},'r184-segment');b.dataset.value=v;segments.append(b)}
@@ -124,7 +124,6 @@ function compactData1857(i,booked){
   const oldExecute=executeMoveItem;let moving=false;executeMoveItem=async()=>{const n=Number($('move-qty').value);if(moving||!Number.isInteger(n)||n<=0||n>Number($('move-qty').max))return notify('Некорректное количество');moving=true;try{await oldExecute()}finally{moving=false}};
   // Real permissions follow the selected role. Account role stays unchanged.
   const setting=$('beta-maintenance-settings');
-  const roleNames1854={admin:'Администратор',boss:'Босс',employee:'Сотрудник'};
   let switching1854=false;
   async function changePreview1854(role){
     if(!currentUser?.can_preview||switching1854)return;
@@ -139,10 +138,11 @@ function compactData1857(i,booked){
     const {b}=overlay17('Сменить роль');
     const note=el('p','meta','Действия реальные и сохраняются в рабочей базе. Ваша роль в аккаунте не меняется.');
     b.append(note);
-    for(const role of ['admin','boss','employee']){
-      const label=roleNames1854[role]+((currentUser.preview_role||currentUser.role)===role?' · Сейчас':'');
-      const btn=btn17(b,label,()=>changePreview1854(role),(currentUser.preview_role||currentUser.role)===role?'secondary':'primary');
-      if((currentUser.preview_role||currentUser.role)===role)btn.disabled=true;
+    for(const role of ['admin','employee']){
+      const selected=(currentUser.preview_role||currentUser.role)===role;
+      const label=visibleUserRole({role})+(selected?' · Сейчас':'');
+      const btn=btn17(b,label,()=>changePreview1854(role),selected?'secondary':'primary');
+      btn.disabled=selected;
     }
   }
   const preview=button('Тестирование интерфейса',choosePreview1854,'secondary r184-admin-dot hidden');
@@ -158,7 +158,8 @@ function compactData1857(i,booked){
     const active=!!currentUser?.can_preview&&['employee','boss'].includes(currentUser.preview_role);
     previewBanner.classList.toggle('hidden',!active);document.body.classList.remove('beta-simple');
     document.body.classList.toggle('r184-preview-active',active);
-    previewLabel.textContent=active?'Тест: '+roleNames1854[currentUser.preview_role]:'';
+    const label=visibleUserRole({role:currentUser.preview_role});
+    previewLabel.textContent=active?(label?'Тест: '+label:'Тестирование интерфейса'):'';
   }
   // Boss view, with explicit stock-room interpretation and separate holder detail.
   const bossBox=el('section','r184-boss hidden');main.querySelector('.v18-quick').before(bossBox);let bossJob=null;
@@ -469,7 +470,8 @@ function heldPeople1857(items){
     return loaded&&!summaries.includes(false);
   };
   const oldShowRooms=showRooms;showRooms=async()=>{await oldShowRooms();for(const r of $('rooms-list').querySelectorAll('.room-card')){const title=r.querySelector('.room-title')?.textContent,loc=locations.find(l=>l.name===title);if(!loc)continue;const rows=allItems.flatMap(i=>i.stocks.filter(s=>s.location_id===loc.id).map(s=>({kind:i.kind,qty:s.quantity})));const equipment=rows.filter(i=>i.kind==='equipment').reduce((n,i)=>n+i.qty,0),cons=rows.filter(i=>i.kind==='consumable').reduce((n,i)=>n+i.qty,0);const b=r.querySelector('.room-count-badge');if(b)b.replaceChildren(el('div','','Оборудование: '+equipment),el('div','','Расходники: '+cons+' шт.'))}};
-  const mark=()=>{if(!admin())return;for(const q of ['#screen-settings .v18-settings-layout button','#screen-users #users-list button','#nav-settings','#nav-rooms','.v18-admin','#edit-btn','#delete-item-btn','#export-history-btn','#add-item-btn','#actions button[onclick*="replenish"]','#screen-item .owner-only'])document.querySelectorAll(q).forEach(e=>e.classList.add('r184-admin-dot'))};const oldScreen=showScreen;showScreen=id=>{oldScreen(id);mark()};
-  const oldInit=init;init=async()=>{await oldInit();if(!currentUser?.is_registered)return;document.body.classList.toggle('r184-admin',admin());document.body.classList.toggle('r184-finance',admin());document.body.classList.toggle('r184-boss-role',currentUser.role==='boss');if(currentUser.role==='boss')$('user-info').append(el('span','r184-role','Босс'));if(!admin())$('export-history-btn').classList.add('hidden');renderPreview();mark();resetInventoryView();renderBuyout1856();renderHeld1857();refreshBoss();refreshPrices()};
+  document.querySelectorAll('#nav-settings,.v18-admin,#edit-btn,#delete-item-btn,#export-history-btn,#add-item-btn')
+    .forEach(control=>control.classList.add('r184-admin-dot'));
+  const oldInit=init;init=async()=>{await oldInit();if(!currentUser?.is_registered)return;document.body.classList.toggle('r184-admin',admin());document.body.classList.toggle('r184-finance',admin());document.body.classList.toggle('r184-boss-role',currentUser.role==='boss');if(!admin())$('export-history-btn').classList.add('hidden');renderPreview();resetInventoryView();renderBuyout1856();renderHeld1857();refreshBoss();refreshPrices()};
   return choosePreview1854;
 }
