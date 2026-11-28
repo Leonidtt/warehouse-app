@@ -303,10 +303,7 @@ function installRelease182(){
   const name=field('add-name'),photo=field('add-photo'),code=$('add-code'),codeRow=code.parentElement,gen=codeRow.querySelector('button');codeRow.classList.add('r182-code-row');codeRow.replaceChildren(code,gen);gen.textContent='Сгенерировать';code.removeAttribute('style');gen.removeAttribute('style');
   const codeSection=section('Код товара',codeRow,$('qr-preview-box'));codeSection.classList.add('r182-code-section');
   const category=field('add-category'),location=field('add-location');
-  const fixedRoom=el('div','r182-office7-fixed','Хранение: Офис 7');
-  fixedRoom.setAttribute('role','note');
-  const equipmentLocation=pair(category,fixedRoom);
-  const basics=section('Основное',name,equipmentLocation,codeSection);type.after(basics);
+  const basics=section('Основное',name,category,codeSection);type.after(basics);
   const eq=$('equipment-fields'),cons=$('consumable-fields'),parts=['body','lens','flash','acc','add'];
   const eqInfo=section('Оборудование',field('add-serial-number'),field('add-price-eq'));
   const eqParts=section('Комплектация и стоимость',...parts.map(k=>pair(field('add-kit-'+k),field('add-price-'+k))));
@@ -335,7 +332,7 @@ function installRelease182(){
   },'secondary');
   units.append(...unitButtons,custom);
   const cMain=el('div','warehouse-consumable-fields');
-  cMain.append(quantity,unit);
+  cMain.append(quantity,unit,location);
   const cTotal=el('div','r182-form-total');
   const cExtra=el('details','r182-form-section');
   cExtra.append(el('summary','','Дополнительно'),pair(field('add-min-stock'),field('add-price')),field('add-supplier'),field('add-location-desc'),cTotal);
@@ -378,14 +375,13 @@ function installRelease182(){
     if(kind!==previousKind){
       previousKind=kind;
       if(equipment){
-        equipmentLocation.append(category,fixedRoom);
-        basics.append(equipmentLocation,codeSection);
+        basics.append(category,codeSection);
         extras.append(photo);
       }else{
-        cMain.append(location);
         cExtra.append(category,codeSection,photo);
         if(!$('add-category').value && categories17.includes('Расходники'))$('add-category').value='Расходники';
       }
+      $('qr-preview-box').classList.add('hidden');
       showDuplicate();
     }
     const value=$('add-unit').value;
@@ -418,11 +414,10 @@ function showCreated182(code,name,kind){
   if(kind==='consumable')btn17(b,'Печать QR',()=>{
     if(image.dataset.objecturl)URL.revokeObjectURL(image.dataset.objecturl);
     o.remove();
-    showLabelPrint17([{code,name}]);
+    showLabelPrint17([{code,name,kind}]);
   },'ok');
   btn17(b,'Скачать PNG',()=>downloadCreatedLabel182(code,'png'));btn17(b,'Скачать PDF',()=>downloadCreatedLabel182(code,'pdf'));btn17(b,'Готово',()=>{if(image.dataset.objecturl)URL.revokeObjectURL(image.dataset.objecturl);o.remove()});
 }
 async function downloadCreatedLabel182(code,format){
-  let d={width:50,height:80};try{d={...d,...JSON.parse(cacheGet17('label_dimensions')||'{}')}}catch(e){}
-  await downloadFile('/api/label/'+encodeURIComponent(code)+'?format='+format+'&width_mm='+encodeURIComponent(d.width)+'&height_mm='+encodeURIComponent(d.height),code+'.'+format);
+  await downloadFile('/api/label/'+encodeURIComponent(code)+'?format='+format,code+'.'+format);
 }

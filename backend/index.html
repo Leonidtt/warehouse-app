@@ -191,20 +191,20 @@
         @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .calendar-grid17{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0;text-align:center}.calendar-grid17 button{font-size:12px;padding:8px 2px;margin:0;box-shadow:none}.calendar-grid17 span{font-size:12px;color:var(--text-muted)}
 </style>
-    <link rel="stylesheet" href="/warehouse-v18.css?v=20261128-item-card">
-    <script src="/warehouse-v18.js?v=20261128-item-card"></script>
+    <link rel="stylesheet" href="/warehouse-v18.css?v=20261128-item-form">
+    <script src="/warehouse-v18.js?v=20261128-labels"></script>
     <link rel="stylesheet" href="/release-v182.css?v=1875">
-    <script src="/release-v182.js?v=20261128-stock8"></script>
+    <script src="/release-v182.js?v=20261128-item-form"></script>
     <link rel="stylesheet" href="/release-v183.css">
-    <script src="/release-v183.js?v=1874"></script>
+    <script src="/release-v183.js?v=20261128-labels"></script>
     <link rel="stylesheet" href="/release-v184.css?v=20261126-apple">
     <script src="/release-v184.js?v=20261126-apple"></script>
     <link rel="stylesheet" href="/release-v185.css?v=1873">
     <script src="/release-v185.js?v=20261128-room-controls"></script>
     <link rel="stylesheet" href="/delivery_schedule.css?v=20261128-ui1">
     <script src="/delivery_schedule.js?v=20261128-ui1"></script>
-    <link rel="stylesheet" href="/catalog_refinements.css?v=5">
-    <script src="/catalog_refinements.js?v=7"></script>
+    <link rel="stylesheet" href="/catalog_refinements.css?v=20261128-sort-menu">
+    <script src="/catalog_refinements.js?v=20261128-sort-menu"></script>
 <script src="/beta_reference_design.js?v=20261128-unified-ui"></script>
 <style>
 .screen .card{padding:10px;border-radius:12px;margin-bottom:6px;box-shadow:none}
@@ -337,7 +337,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
 </style>
     <link rel="stylesheet" href="/beta_appearance.css?v=1">
     <link rel="stylesheet" href="/beta_refined_ui.css?v=20261128-rx1hs">
-<link rel="stylesheet" href="/beta_reference_design.css?v=20261128-interface-review">
+<link rel="stylesheet" href="/beta_reference_design.css?v=20261128-item-form">
 <script src="/frame-stock.js?v=5" defer></script>
 </head>
 <body>
@@ -661,9 +661,12 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         <article class="beta-item-card" aria-labelledby="item-title">
             <section class="beta-item-overview" aria-labelledby="item-title">
                 <div class="beta-item-hero">
-                    <div>
-                        <h2 id="item-title">Товар</h2>
-                        <div class="meta" id="item-code-category"></div>
+                    <div class="beta-item-heading">
+                        <div id="item-title-photo"></div>
+                        <div class="beta-item-heading-text">
+                            <h2 id="item-title">Товар</h2>
+                            <div class="meta" id="item-code-category"></div>
+                        </div>
                     </div>
                     <span class="status-badge" id="item-status-box"></span>
                 </div>
@@ -1990,6 +1993,9 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 if(requestId!==itemRequest184||epoch!==screenEpoch184)return;
                 currentItem=data;
                 document.getElementById("item-title").textContent = currentItem.name; 
+                if (typeof window.betaMyPhoto === 'function') {
+                    $('item-title-photo').replaceChildren(window.betaMyPhoto(currentItem));
+                }
                 
                 document.getElementById("repair-btn").style.display = currentItem.kind === 'consumable' ? 'none' : 'block'; 
                 $('edit-btn').classList.toggle('hidden', currentUser.role !== 'admin');
@@ -2606,7 +2612,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 const qrImg = document.getElementById("qr-preview-img");
                 const qrCode = document.getElementById("qr-preview-code");
                 
-                await showLabelPreview17(res.code,name,qrImg);
+                await showLabelPreview17(res.code,name,qrImg,$('add-kind').value);
                 qrCode.textContent = res.code;
                 qrBox.classList.remove("hidden");
             } catch(e) { notify("Ошибка генерации кода"); }
@@ -2647,7 +2653,6 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 formData.append('supplier', $('add-supplier').value);
                 formData.append('notes', $('add-location-desc').value);
             } else {
-                formData.append('location_id', location || '0');
                 formData.append("price", document.getElementById("add-price-eq").value);
                 formData.append("serial_number", document.getElementById("add-serial-number").value); 
                 formData.append("budget_tag", document.getElementById("add-budget-tag").value); 
@@ -2674,7 +2679,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 loadItems();
                 loadDashboard17();
                 showRooms();
-                if (printLabel) showLabelPrint17([{code:result.code, name}]);
+                if (printLabel) showLabelPrint17([{code:result.code, name, kind}]);
                 else showCreated182(result.code, name, kind);
             } catch (error) {
                 notify(error.message);

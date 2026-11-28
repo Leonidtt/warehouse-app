@@ -34,8 +34,9 @@ from contextlib import contextmanager
 from datetime import date
 from buyout_sheet import register_buyout_sheet
 from frame_stock import register_frames, register_materials
-from warehouse_v18 import label_font, label_dimensions, register_v18
-from release_v182 import label_image, prepare_migration, register_release
+from warehouse_v18 import label_font, register_v18
+from release_v182 import prepare_migration, register_release
+from beta_labels import label_image, label_resolution, labels_pdf_bytes
 from release_v184 import active_checkout_rows, effective_user, held_camera_count, register_184
 from release_v185 import register_185, deny_blocked
 from release_v183 import register_183
@@ -986,6 +987,7 @@ def get_item(code: str, x_init_data: Optional[str] = Header(None)):
     
     result = {"code": item["code"], "name": item["name"], "kind": item["kind"], "min_stock": item["min_stock"], "needs_repair": item["needs_repair"], "kit_body": item["kit_body"], "kit_lens": item["kit_lens"], "kit_flash": item["kit_flash"], "kit_acc": item["kit_acc"], "kit_add": item["kit_add"], "budget_tag": item["budget_tag"], "serial_number": item["serial_number"], "buyout_status": item["buyout_status"], "category": item["category"], "created_at": c_at, "unit": item["unit"], "stocks": [dict(s) for s in stocks], "holders": [dict(h, return_plan=PLANS.get(h["return_plan"])) for h in holders]}
     
+    result["has_photo"] = bool(item["photo"])
     if is_admin: 
         result["price"] = item["price"]
         result["price_body"] = item["price_body"]
@@ -1662,16 +1664,24 @@ def import_main_backup(file: UploadFile = File(...), x_init_data: Optional[str] 
 
 
 @app.get('/api/label/{code}')
-def print_label(code: str,name: Optional[str]=None,dpi: int=203,format: str='png',width_mm: int=50,height_mm: int=80,x_init_data: Optional[str]=Header(None)):
+def print_label(code: str, name: Optional[str] = None,
+                kind: Literal["equipment", "consumable"] = "equipment",
+                dpi: int = 203, format: str = "png", x_init_data: Optional[str] = Header(None)):
     if name is None: get_user(x_init_data)
     else: check_admin(x_init_data)
     if dpi not in (203,300) or format not in ('png','pdf') or not 1<=len(code)<=64: raise HTTPException(400,'Некорректные параметры этикетки')
     if name is None:
-        with transaction() as conn: name=active_item(conn,code)['name']
+        with transaction() as conn:
+            item = active_item(conn, code)
+            name, kind = item["name"], item["kind"]
     if not name.strip() or len(name)>250: raise HTTPException(400,'Укажите название')
-    im=label_image(code,name,dpi,width_mm,height_mm); buf=io.BytesIO()
-    if format=='pdf': im.save(buf,format='PDF',resolution=dpi)
-    else: im.save(buf,format='PNG',dpi=(dpi,dpi))
+    resolution = label_resolution(dpi)
+    buf = io.BytesIO()
+    with label_image(code, name, kind, dpi) as image:
+        if format == "pdf":
+            image.save(buf, format="PDF", resolution=resolution)
+        else:
+            image.save(buf, format="PNG", dpi=(resolution, resolution))
     buf.seek(0)
     return StreamingResponse(buf,media_type='application/pdf' if format=='pdf' else 'image/png',headers={'Cache-Control':'no-store'})
 
@@ -1925,40 +1935,25 @@ def booking_calendar(x_init_data:Optional[str]=Header(None)):
     with transaction() as conn:
         return [dict(r) for r in conn.execute("SELECT b.*,i.name,u.full_name FROM bookings b JOIN items i ON i.code=b.item_code LEFT JOIN users u ON u.tg_id=b.user_id WHERE i.is_archived=0 AND date_to>=date('now') ORDER BY date_from,name")]
 
-def labels_pdf(rows, dpi, width_mm, height_mm, copies=1):
-    if dpi not in (203, 300):
-        raise HTTPException(400, "Выберите 203 или 300 dpi")
-    label_dimensions(width_mm, height_mm)
-    pages = len(rows) * copies
-    if pages > 500:
-        raise HTTPException(400, "Выберите до 500 этикеток с учётом копий")
-    pixels = round(width_mm / 25.4 * dpi) * round(height_mm / 25.4 * dpi)
-    if pages * pixels > 100_000_000:
-        raise HTTPException(400, "Слишком большой PDF, уменьшите число этикеток, размер или dpi")
-    images = [label_image(row["code"], row["name"], dpi, width_mm, height_mm) for row in rows]
-    ordered = [image for image in images for _ in range(copies)]
-    buf = io.BytesIO()
-    ordered[0].save(buf, format="PDF", resolution=dpi, save_all=True, append_images=ordered[1:])
-    buf.seek(0)
+def labels_pdf(rows, dpi, copies=1):
+    buf = labels_pdf_bytes(rows, dpi, copies)
     return StreamingResponse(buf, media_type="application/pdf", headers={"Cache-Control": "no-store"})
 
 
 @app.get('/api/export_labels')
-def export_labels(dpi: int = 203, width_mm: int = 50, height_mm: int = 80, x_init_data: Optional[str] = Header(None)):
+def export_labels(dpi: int = 203, x_init_data: Optional[str] = Header(None)):
     check_admin(x_init_data)
     with contextmanager_session() as conn:
-        rows = conn.execute("SELECT code,name FROM items WHERE is_archived=0 ORDER BY name LIMIT 501").fetchall()
+        rows = conn.execute("SELECT code,name,kind FROM items WHERE is_archived=0 ORDER BY name LIMIT 501").fetchall()
     if not rows:
         raise HTTPException(400, "Склад пуст")
-    return labels_pdf(rows, dpi, width_mm, height_mm)
+    return labels_pdf(rows, dpi)
 
 
 class LabelSelection(BaseModel):
     codes: List[str] = Field(min_length=1, max_length=500)
     copies: int = Field(default=1, ge=1, le=20)
     dpi: int = 203
-    width_mm: int = 50
-    height_mm: int = 80
 
 
 def labels_xlsx(rows, copies):
@@ -1976,7 +1971,7 @@ def labels_xlsx(rows, copies):
 
     for row in rows:
         code = str(row["code"])
-        name = str(row["name"])
+        name = str(row["name"]) if row["kind"] == "consumable" else ""
         for _ in range(copies):
             # NIIMBOT imports the literal cell value, not an embedded QR image.
             # Bind the NIIMBOT QR element to the "QR" column on the label template.
@@ -2007,7 +2002,7 @@ def export_selected_labels(req: LabelSelection, format: Literal["pdf", "xlsx"] =
     with contextmanager_session() as conn:
         rows = {
             row["code"]: row for row in conn.execute(
-                f"SELECT code,name FROM items WHERE is_archived=0 AND code IN ({placeholders})", codes
+                f"SELECT code,name,kind FROM items WHERE is_archived=0 AND code IN ({placeholders})", codes
             )
         }
     if len(rows) != len(codes):
@@ -2015,7 +2010,7 @@ def export_selected_labels(req: LabelSelection, format: Literal["pdf", "xlsx"] =
     selected = [rows[code] for code in codes]
     if format == "xlsx":
         return labels_xlsx(selected, req.copies)
-    return labels_pdf(selected, req.dpi, req.width_mm, req.height_mm, req.copies)
+    return labels_pdf(selected, req.dpi, req.copies)
 
 
 @app.put('/api/items/{code}/photo')
@@ -2076,7 +2071,8 @@ register_return_reminders(
     os.environ.get("RAILWAY_PUBLIC_DOMAIN", "").strip(),
 )
 register_release(app, get_user, contextmanager_session)
-register_183(app, get_user, check_admin, transaction, active_item, valid_location, _move_one, audit, notify_admin_action)
+register_183(app, get_user, check_admin, transaction, active_item, valid_location, _move_one, audit, notify_admin_action,
+             fixed_labels_pdf=labels_pdf)
 register_184(app, get_user, real_user, contextmanager_session, transaction, web_digest, list_items)
 register_185(app, check_owner, contextmanager_session, transaction, audit, MAIN_ADMIN_ID)
 with transaction() as conn:

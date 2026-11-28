@@ -238,6 +238,12 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
   overflow-wrap: anywhere;
 }
 .beta-item-hero > div { min-width: 0; }
+.beta-item-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--beta-control-gap);
+}
+.beta-item-heading-text { min-width: 0; }
 .beta-item-hero h2 { margin: 0 0 4px; font-size: 21px; line-height: 1.2; font-weight: 680; }
 .beta-item-hero .status-badge {
   flex: 0 0 auto;
