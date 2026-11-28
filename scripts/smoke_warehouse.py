@@ -168,6 +168,71 @@ class WarehouseSmokeTest(unittest.TestCase):
         self.assertEqual(batch.status_code, 200)
         self.assertEqual(page_sizes(batch.content), [(50, 30), (80, 50)])
 
+    def test_promoting_beta_preserves_inventory(self):
+        with closing(sqlite3.connect(self.database)) as conn, conn:
+            conn.executemany("INSERT INTO users(tg_id,full_name,role,is_registered) VALUES(?,?,?,1)",
+                             [(1, 'Admin', 'admin'), (2, 'Employee', 'employee')])
+            for token, user in [('promote-admin', 1), ('promote-employee', 2)]:
+                conn.execute("INSERT INTO web_sessions VALUES(?,?,?)",
+                             (self.main['web_digest'](token), user, int(time.time()) + 1800))
+            conn.execute("DELETE FROM locations WHERE name='Техника'")
+            conn.executemany("INSERT INTO items(code,name,kind,photo,buyout_status,quantity_many) VALUES(?,?,?,?,?,?)", [
+                ('LEGACY-CAM', 'Камера', 'equipment', 'existing-photo', 'Покупатель', 0),
+                ('ISSUED-CAM', 'Камера запасная', 'equipment', '', '', 0),
+                ('SUPPLY-1', 'Пакеты', 'consumable', '', '', 1),
+            ])
+            conn.executemany("INSERT INTO stock VALUES(?,?,?)", [('LEGACY-CAM', 2, 1), ('SUPPLY-1', 2, 0)])
+            conn.execute("INSERT INTO checkouts(item_code,user_id,giver_id,location_id,taken_for) VALUES('ISSUED-CAM',2,1,3,'')")
+            conn.execute("INSERT INTO bookings(item_code,user_id,date_from,date_to) VALUES('LEGACY-CAM',2,'2026-12-01','2026-12-02')")
+            conn.execute("INSERT INTO equipment_buyout_amounts VALUES('LEGACY-CAM',100000,70000)")
+            conn.execute("INSERT INTO audit_log(user_id,action,subject) VALUES(1,'Тест','LEGACY-CAM')")
+            conn.execute("DELETE FROM warehouse_release_meta WHERE version=?", (self.main['APP_VERSION'],))
+            conn.execute("DROP TABLE equipment_buyout_payments")
+            protected = ('items','stock','checkouts','bookings','equipment_buyout_amounts','audit_log','users','web_sessions')
+            before = {table: conn.execute(f'SELECT * FROM {table} ORDER BY rowid').fetchall() for table in protected}
+
+        previous_backups = set(self.database.parent.glob('warehouse_pre_v*.db'))
+        promoted = load_main(self.database.parent)
+        with closing(sqlite3.connect(self.database)) as conn:
+            self.assertEqual(conn.execute('PRAGMA integrity_check').fetchall(), [('ok',)])
+            self.assertEqual(before, {table: conn.execute(f'SELECT * FROM {table} ORDER BY rowid').fetchall()
+                                      for table in protected})
+            from delivery_schedule import camera_availability
+            conn.row_factory = sqlite3.Row
+            self.assertEqual(camera_availability(conn, ['Employee'], preview=True), {'Employee': 1})
+        backups = set(self.database.parent.glob('warehouse_pre_v*.db')) - previous_backups
+        self.assertEqual(len(backups), 1)
+        with closing(sqlite3.connect(backups.pop())) as backup:
+            self.assertEqual(backup.execute('PRAGMA integrity_check').fetchall(), [('ok',)])
+            self.assertEqual(before['stock'], backup.execute('SELECT * FROM stock ORDER BY rowid').fetchall())
+
+        with closing(TestClient(promoted['app'])) as client:
+            admin = {'Cookie': f"{promoted['WEB_COOKIE']}=promote-admin", 'Origin': 'http://testserver'}
+            employee = {**admin, 'Cookie': f"{promoted['WEB_COOKIE']}=promote-employee"}
+            rooms = client.get('/api/locations_view', headers=admin).json()
+            equipment = next(item for item in rooms if item['name'] == 'Техника')
+            detail = client.get(f"/api/room_detail/{equipment['id']}", headers=admin).json()
+            self.assertEqual({row['code'] for row in detail['items']}, {'LEGACY-CAM', 'ISSUED-CAM'})
+            supplies = client.get('/api/room_detail/2', headers=admin).json()['items']
+            self.assertEqual([(row['code'], row['quantity_many']) for row in supplies], [('SUPPLY-1', 1)])
+            self.assertTrue(client.get('/api/me', headers=admin).json()['can_view_delivery_schedule'])
+            self.assertFalse(client.get('/api/me', headers=employee).json()['can_view_delivery_schedule'])
+            self.assertEqual(client.get('/api/delivery-schedule/week?date=2026-11-28', headers=employee).status_code, 403)
+            self.assertEqual(client.get('/api/delivery-schedule/week?date=2026-11-28', headers=admin).status_code, 200)
+            self.assertEqual(client.get('/api/frames', headers=admin).status_code, 200)
+            self.assertEqual(client.get('/api/materials', headers=admin).status_code, 200)
+            self.assertEqual(client.get('/api/buyout-sheet', headers=employee).status_code, 403)
+            buyout = client.get('/api/buyout-sheet', headers=admin).json()['snapshot']['rows']
+            self.assertEqual(buyout[1][-2:], ['1000.00', '700.00'])
+            pay = {'amount': '50.00', 'request_id': 'promotion-smoke-repeat'}
+            endpoint = '/api/items/LEGACY-CAM/buyout/payments'
+            self.assertEqual(client.post(endpoint, json=pay, headers=admin).json()['remaining'], 650)
+            self.assertTrue(client.post(endpoint, json=pay, headers=admin).json()['already_saved'])
+            detail = client.get('/api/items/LEGACY-CAM', headers=admin).json()
+            self.assertEqual(detail['buyout']['remaining'], 650)
+            self.assertEqual(len(detail['buyout_payments']), 1)
+            self.assertTrue(detail['has_photo'])
+
     def test_snapshot_includes_only_buyout_amount_fields(self):
         with closing(sqlite3.connect(self.database)) as conn, conn:
             conn.execute("INSERT INTO items(code,name,buyout_status) VALUES ('CAM-1','Камера','Получатель')")

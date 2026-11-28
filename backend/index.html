@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Склад</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <script src="/pull-refresh.js?v=20261128-app-update" defer></script>
+    <script src="/pull-refresh.js?v=20261128-main-promotion" defer></script>
     <style>
         :root {
             --bg: #f5f5f7; --card-bg: #ffffff; --text: #1d1d1f; --text-muted: #86868b;
@@ -186,20 +186,21 @@
         @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .calendar-grid17{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0;text-align:center}.calendar-grid17 button{font-size:12px;padding:8px 2px;margin:0;box-shadow:none}.calendar-grid17 span{font-size:12px;color:var(--text-muted)}
 </style>
-    <link rel="stylesheet" href="/warehouse-v18.css?v=20261128-niimbot">
-    <script src="/warehouse-v18.js?v=20261128-app-update"></script>
-    <link rel="stylesheet" href="/release-v182.css?v=1877">
-    <script src="/release-v182.js?v=20261126labels"></script>
-    <link rel="stylesheet" href="/release-v183.css?v=1877">
-    <script src="/release-v183.js?v=20261128-niimbot"></script>
-    <link rel="stylesheet" href="/release-v184.css?v=18513">
-    <script src="/release-v184.js?v=18516"></script>
-    <link rel="stylesheet" href="/release-v185.css?v=1877">
-    <script src="/release-v185.js?v=1902"></script>
-    <link rel="stylesheet" href="/catalog_refinements.css?v=18514">
-    <script src="/catalog_refinements.js?v=18514"></script>
-    <link rel="stylesheet" href="/flash_lifecycle_ui.css?v=1">
-    <script src="/flash_lifecycle_ui.js?v=1"></script>
+    <link rel="stylesheet" href="/warehouse-v18.css?v=20261128-main-promotion">
+    <script src="/warehouse-v18.js?v=20261128-main-promotion"></script>
+    <link rel="stylesheet" href="/release-v182.css?v=20261128-main-promotion">
+    <script src="/release-v182.js?v=20261128-main-promotion"></script>
+    <link rel="stylesheet" href="/release-v183.css">
+    <script src="/release-v183.js?v=20261128-labels"></script>
+    <link rel="stylesheet" href="/release-v184.css?v=20261128-main-promotion">
+    <script src="/release-v184.js?v=20261128-main-promotion"></script>
+    <link rel="stylesheet" href="/release-v185.css?v=20261128-main-promotion">
+    <script src="/release-v185.js?v=20261128-main-promotion"></script>
+    <link rel="stylesheet" href="/delivery_schedule.css?v=20261128-main-promotion">
+    <script src="/delivery_schedule.js?v=20261128-main-promotion"></script>
+    <link rel="stylesheet" href="/catalog_refinements.css?v=20261128-main-promotion">
+    <script src="/catalog_refinements.js?v=20261128-main-promotion"></script>
+<script src="/beta_reference_design.js?v=20261128-main-promotion"></script>
 <style>
 .screen .card{padding:10px;border-radius:12px;margin-bottom:6px;box-shadow:none}
 #my-items-list .my-item-card{padding:7px 9px;margin-bottom:5px;border-radius:9px;gap:8px;box-shadow:none}
@@ -286,12 +287,18 @@
 }
 @keyframes beta-toast-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 
+@media (display-mode: standalone) { body.pwa-mode { padding-top: env(safe-area-inset-top); } }
+body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
+.pwa-install-info { margin: 16px 0 6px; padding: 14px; border-radius: 15px; background: var(--skeleton-bg); font-size: 13px; line-height: 1.55; text-align: left; }
+.pwa-install-info p { margin: 5px 0; }
+.pwa-install-info button { margin: 10px 0 0; min-height: 40px; }
 </style>
 
 <style>
 /* Beta micro-spacing: keep all existing buttons in their familiar places. */
 #screen-main .v18-quick{gap:9px;margin-top:10px;margin-bottom:12px;align-items:stretch}
 #screen-main .v18-quick>button{min-height:48px!important;padding:10px 7px!important;border-radius:12px!important;line-height:1.23}
+#screen-main .delivery-panel{margin-top:11px;margin-bottom:13px}
 #screen-main .v18-overview-details{margin-top:12px;margin-bottom:12px}
 #screen-main .v18-title-row{margin-top:12px;margin-bottom:9px}
 #screen-main #main-search-wrapper{margin-bottom:9px}
@@ -306,21 +313,26 @@
   #screen-main .v18-quick>button:active:not(:disabled){transform:scale(.975);transition-duration:var(--beta-press)}
 }
 </style>
-    <link rel="stylesheet" href="/beta_appearance.css?v=18514">
-    <link rel="stylesheet" href="/beta_refined_ui.css?v=18514">
+    <link rel="stylesheet" href="/flash_lifecycle_ui.css?v=20261128-main-promotion">
+    <script src="/flash_lifecycle_ui.js?v=20261128-main-promotion"></script>
+    <link rel="stylesheet" href="/beta_appearance.css?v=1">
+    <link rel="stylesheet" href="/beta_refined_ui.css?v=20261128-main-promotion">
+<link rel="stylesheet" href="/beta_reference_design.css?v=20261128-main-promotion">
+<script src="/frame-stock.js?v=5" defer></script>
 </head>
 <body>
 
+    <div id="item-open-status" class="beta-request-status" role="status" aria-atomic="true"></div>
     <div id="toast-container"></div>
     <button type="button" class="primary compact hidden" id="app-update-notice">Обновить приложение</button>
     <div id="scroll-top-btn" onclick="window.scrollTo({top:0, behavior:'smooth'})">↑</div>
 
     <!-- Модальное окно создания товара -->
     <div id="create-item-modal" class="modal-overlay hidden">
-        <div class="modal-content">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
-                <h2 style="margin:0; font-size:20px;">Новый товар</h2>
-                <button class="secondary" style="width:auto; padding:8px 12px; margin:0; border-radius:10px;" onclick="closeAddItemModal()">✕ Закрыть</button>
+        <div class="modal-content beta-app-sheet">
+            <div class="field-row beta-app-sheet-header">
+                <h2>Новый товар</h2>
+                <button class="secondary beta-sheet-close" type="button" aria-label="Закрыть" onclick="closeAddItemModal()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12m0-12L6 18"/></svg></button>
             </div>
             
             <div class="input-group"><label>Название</label><input id="add-name" placeholder="Например, Удлинители" oninput="onNameInput()"><button class="secondary compact" onclick="copyText(document.getElementById('add-name').value)">Копировать название</button></div>
@@ -338,7 +350,8 @@
             <div class="input-group"><label>Тип</label><select id="add-kind" onchange="toggleFields()"><option value="equipment">Оборудование</option><option value="consumable">Расходник</option></select></div>
             
             <div id="consumable-fields" class="hidden"><div class="input-group"><label>Единица измерения</label><input id="add-unit" value="шт."></div><div class="input-group"><label>Поставщик</label><input id="add-supplier"></div>
-                <div class="input-group"><label>Количество (на складе)</label><input id="add-qty" type="number" placeholder="0" value="1"><label for="add-many" class="r184-favorite-filter"><input id="add-many" type="checkbox"> Много</label></div>
+                <div class="input-group"><label>Количество (на складе)</label><input id="add-qty" type="number" placeholder="0" value="1"></div>
+                <label class="r184-favorite-filter"><input type="checkbox" id="add-many"> Остаток без точного количества</label>
                 <div class="input-group"><label>Мин. остаток</label><input id="add-min-stock" type="number" placeholder="0" value="1"></div>
                 <div class="input-group"><label>Стоимость за 1 шт</label><input id="add-price" type="number" placeholder="0" value="0"></div>
                 <div class="input-group"><label>Описание (где лежит)</label><input id="add-location-desc" placeholder="Например, Склад, полка 2"></div>
@@ -386,9 +399,10 @@
     <div id="take-batch-actions" class="floating-bar">
         <div class="take-batch-layout">
             <div class="take-batch-primary">
-                <button type="button" class="secondary" onclick="openBatchTakeFor()">Взять для</button>
+                <button type="button" onclick="openBatchTakeFor()">Взять для</button>
                 <button type="button" onclick="executeBatchTake()">Взять себе</button>
             </div>
+            <span id="batch-take-status" class="beta-batch-status" role="status"></span>
             <div class="take-batch-footer">
                 <span aria-live="polite">Выбрано <strong id="take-selected-count">0</strong></span>
                 <button type="button" class="secondary take-clear" onclick="deselectAllTakeItems()">Сбросить выбор</button>
@@ -396,14 +410,13 @@
         </div>
     </div>
 
-    <div id="screen-register" class="screen hidden" style="padding-top: 40px;">
-        <h1 style="text-align: center; margin-bottom: 10px; font-size: 28px; letter-spacing: -1px;">Регистрация</h1>
-        <p style="text-align: center; color: var(--text-muted); margin-bottom: 30px; font-size: 15px;">Пожалуйста, укажите вашу Фамилию и Имя</p>
-        <div class="input-group">
-            <label>Ваша Фамилия и Имя</label>
-            <input id="reg-name" placeholder="Например, Петров Иван">
-        </div>
-        <button onclick="doRegister()" id="reg-btn" style="margin-top: 10px;">Зарегистрироваться</button>
+    <div id="screen-register" class="screen hidden">
+        <section class="beta-entry-card" aria-labelledby="register-title">
+            <h1 id="register-title">Регистрация</h1>
+            <label for="reg-name" class="beta-entry-label">Фамилия и имя</label>
+            <input id="reg-name" autocomplete="name" placeholder="Например, Петров Иван">
+            <button type="button" onclick="doRegister()" id="reg-btn">Зарегистрироваться</button>
+        </section>
     </div>
 
     <div id="screen-main" class="screen hidden">
@@ -412,6 +425,11 @@
             <div class="sticky-title" id="user-info" onclick="editMyName()" style="cursor:pointer;">Учёт</div>
             <div style="width: 80px;"></div>
         </div>
+
+        <button type="button" class="secondary beta-catalog-jump" onclick="focusCatalogSearch()">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg>
+            Поиск по складу
+        </button>
 
         <button class="qr-btn-main" onclick="scanQr()">
             <span style="font-size: 24px;">📷</span> Сканировать QR-код
@@ -453,7 +471,7 @@
 
         <div class="search-wrapper" id="main-search-wrapper">
             <span class="search-icon">🔍</span>
-            <input type="text" id="search-input" placeholder="Поиск по названию, коду..." oninput="handleSearchInput(this, 'main-search-wrapper')">
+            <input type="text" id="search-input" aria-label="Поиск по складу" placeholder="Поиск по названию, коду..." oninput="handleSearchInput(this, 'main-search-wrapper')">
             <span class="search-clear" onclick="clearSearch('search-input', 'main-search-wrapper')">✕</span>
         </div>
         
@@ -562,7 +580,7 @@
         
         <h2 style="font-size: 20px; margin-top: 32px; color: var(--primary); font-weight: 700; letter-spacing: -0.5px;">Экспорт</h2>
         <button class="ok" onclick="exportStock()" id="export-stock-btn">📥 Выгрузить склад в Excel</button>
-        <button class="secondary" onclick="downloadFile('/api/export_labels','labels.pdf')" id="export-qr-btn">Все этикетки в PDF</button>
+        <button class="secondary" onclick="downloadFile('/api/export_labels','labels.pdf')" id="export-qr-btn">🖨️ Скачать этикетки 50 × 80 (PDF)</button>
         
         <h2 style="font-size: 20px; margin-top: 32px; color: var(--warning); font-weight: 700; letter-spacing: -0.5px;">Проверка</h2>
         <button class="secondary" onclick="showInventory()">📋 Инвентаризация</button><button class="secondary" onclick="showExtra('inventorylog')">История инвентаризаций</button>
@@ -600,7 +618,17 @@
         <div class="sticky-header">
             <button class="sticky-back" onclick="goBack()">← Назад</button>
             <div class="sticky-title" id="room-title">Комната</div>
-            <button class="secondary" style="width:auto; padding:6px 12px; margin:0; font-size:12px; border-radius:8px;" onclick="selectAllInRoom()">Выбрать все</button>
+            <button id="room-select-all" type="button" class="secondary" onclick="selectAllInRoom()">Выбрать все</button>
+        </div>
+        <div id="room-view-controls" class="beta-list-controls hidden" role="group" aria-label="Поиск и фильтры помещения">
+            <div class="search-wrapper" id="room-search-wrapper">
+                <span class="search-icon" aria-hidden="true"></span>
+                <input id="room-search-input" type="search" aria-label="Поиск в помещении" placeholder="Поиск по названию и коду" oninput="renderRoomItems()">
+            </div>
+            <div class="beta-room-filters">
+                <select id="room-category-filter" aria-label="Категория" onchange="renderRoomItems()"></select>
+                <select id="room-state-filter" aria-label="Наличие" onchange="renderRoomItems()"></select>
+            </div>
         </div>
         <div id="room-items" class="grid-container" style="padding:0;"></div>
     </div>
@@ -612,52 +640,61 @@
         </div>
 
         <article class="beta-item-card" aria-labelledby="item-title">
-            <div class="beta-item-hero">
-                <div>
-                    <h2 id="item-title">Товар</h2>
-                    <div class="warehouse-item-code">
-                        <div class="meta" id="item-code-category"></div>
-                        <button class="secondary compact" type="button" id="item-qr-quick" onclick="showQr()" aria-label="Открыть QR-этикетку">QR</button>
+            <section class="beta-item-overview" aria-labelledby="item-title">
+                <div class="beta-item-hero">
+                    <div class="beta-item-heading">
+                        <div id="item-title-photo"></div>
+                        <div class="beta-item-heading-text">
+                            <h2 id="item-title">Товар</h2>
+                            <div class="warehouse-item-code"><div class="meta" id="item-code-category"></div><button class="secondary compact" type="button" id="item-qr-quick" onclick="showQr()" aria-label="Открыть QR-этикетку">QR</button></div>
+                        </div>
                     </div>
+                    <span class="status-badge" id="item-status-box"></span>
                 </div>
-                <span class="status-badge" id="item-status-box"></span>
-            </div>
-            <div id="item-stock-rows" class="beta-item-tiles"></div>
-            <div id="actions"></div>
+                <div id="item-stock-rows" class="beta-item-details"></div>
+                <div id="actions"></div>
+            </section>
 
             <details class="beta-item-disclosure hidden" id="item-kit-section" open>
-                <summary>Комплектация</summary>
-                <div id="kit-box" class="beta-item-tiles"></div>
+                <summary data-item-icon="grid">Комплектация</summary>
+                <div id="kit-box" class="beta-item-details"></div>
             </details>
             <details class="beta-item-disclosure" id="item-extra-section">
-                <summary>Дополнительно</summary>
-                <div id="item-facts" class="beta-item-tiles"></div>
-                <div id="beta-item-tools">
-                    <button type="button" class="secondary" id="item-qr-details" onclick="showQr()">QR-этикетка</button>
+                <summary data-item-icon="file">Дополнительно</summary>
+                <div id="item-facts" class="beta-item-details"></div>
+                <div class="beta-item-section-body">
+                    <div id="item-additional-actions"></div>
+                    <div id="repairs-v17"></div>
+                    <button type="button" class="danger" onclick="markRepair()" id="repair-btn">Отметить как «Требует ремонта»</button>
+                    <button type="button" class="secondary" onclick="markLost()" id="lost-btn">Не нашёл на месте</button>
                 </div>
-                <div id="item-additional-actions"></div>
-                <div id="repairs-v17"></div>
+            </details>
 
-                <div id="booking-section">
-                    <h2 style="font-size: 18px; margin: 24px 0 12px; font-weight: 700; letter-spacing: -0.5px;">Бронирование</h2>
+            <div id="beta-item-tools" role="group" aria-label="Действия с товаром">
+                <button type="button" class="secondary hidden" data-item-icon="edit" onclick="showEditForm()" id="edit-btn">Редактировать</button>
+                <button type="button" class="secondary" data-item-icon="scan" id="item-qr-details" onclick="showQr()">QR-этикетка</button>
+                <button type="button" class="secondary" data-item-icon="clock" onclick="showItemHistory()">История</button>
+            </div>
+
+            <details class="beta-item-disclosure" id="booking-section">
+                <summary data-item-icon="calendar">Бронирование</summary>
+                <div class="beta-item-section-body">
                     <div id="bookings-list"></div>
                     <div class="date-row">
                         <div class="input-group"><label for="book-from">От</label><input type="date" id="book-from"></div>
                         <div class="input-group"><label for="book-to">До</label><input type="date" id="book-to"></div>
                     </div>
-                    <button class="secondary" onclick="doBook()" style="margin-top: 10px;">Забронировать</button>
+                    <button type="button" class="secondary" onclick="doBook()">Забронировать</button>
                 </div>
-
-                <h2 style="font-size: 18px; margin: 24px 0 12px; font-weight: 700; letter-spacing: -0.5px;">Комментарии</h2>
-                <div id="comments-list"></div>
-                <div class="input-group"><input id="comment-text" placeholder="Написать комментарий..."></div>
-                <button class="secondary" onclick="doComment()">Отправить</button>
-
-                <button class="danger" onclick="markRepair()" id="repair-btn" style="margin-bottom:10px;">🔧 Отметить как «Требует ремонта»</button>
-                <button class="secondary" onclick="markLost()" id="lost-btn">Не нашёл на месте</button>
             </details>
-            <button type="button" class="beta-item-history" onclick="showItemHistory()">История</button>
-            <button type="button" class="secondary hidden" onclick="showEditForm()" id="edit-btn">Редактировать</button>
+            <details class="beta-item-disclosure" id="item-comments-section">
+                <summary data-item-icon="message">Комментарии</summary>
+                <div class="beta-item-section-body">
+                    <div id="comments-list"></div>
+                    <input type="text" id="comment-text" aria-label="Комментарий" placeholder="Написать комментарий">
+                    <button type="button" class="secondary" onclick="doComment()">Отправить</button>
+                </div>
+            </details>
         </article>
     </div>
 
@@ -819,14 +856,35 @@
         </div>
     </div>
 
-    <div id="screen-login" class="screen hidden"><div class="login-card card"><h1>Склад</h1><p>Открой склад в Telegram, нажми «Вход на сайт» на Главной и введи полученный код.</p><input id="web-code" autocomplete="one-time-code" placeholder="XXXX-XXXX-XXXX" maxlength="16"><button onclick="webLogin(this)">Войти</button><p class="meta">Код действует 5 минут и только один раз.</p></div></div>
+    <div id="screen-login" class="screen hidden">
+        <section class="login-card beta-entry-card" aria-labelledby="login-title">
+            <h1 id="login-title">Вход в Склад</h1>
+            <p>Открой Склад в Telegram, выбери «Сайт» в настройках или профиле и введи одноразовый код.</p>
+            <label for="web-code" class="beta-entry-label">Код входа</label>
+            <input id="web-code" autocomplete="one-time-code" placeholder="XXXX-XXXX-XXXX" maxlength="16">
+            <button type="button" onclick="webLogin(this)">Войти</button>
+            <p class="meta">Код действует 5 минут и только один раз.</p>
+        </section>
+    </div>
     <div id="screen-extra" class="screen hidden"><div class="sticky-header"><button class="sticky-back" onclick="goBack()">← Назад</button><div id="extra-title" class="sticky-title"></div></div><div id="extra-content"></div></div>
+    <section id="screen-buyout-sheet" class="screen hidden">
+        <div class="sticky-header">
+            <button class="sticky-back" type="button" onclick="goBack()">Назад</button>
+            <div class="sticky-title">Выкуп</div>
+        </div>
+        <div class="buyout-sheet-toolbar">
+            <span id="buyout-sheet-status" class="meta" role="status"></span>
+            <button class="secondary compact" id="buyout-sheet-refresh" type="button" onclick="loadBuyoutSheet(true)">Обновить</button>
+        </div>
+        <div class="buyout-sheet-list hidden" id="buyout-sheet-list" role="region" aria-label="Выкуп оборудования"></div>
+    </section>
     <div id="net-state" class="hidden">Нет интернета. Проверьте подключение.</div>
     <div class="bottom-nav hidden">
         <div class="nav-item active" id="nav-main" onclick="backToMain()"><span class="icon">📦</span><span>Главная</span></div>
         <div class="nav-item" id="nav-platforms" onclick="showPlatforms()"><span class="icon">📍</span><span>Площадки</span></div>
         <div class="nav-item" id="nav-th" onclick="showTH()"><span class="icon">🚢</span><span>Теплоходы</span></div>
         <div class="nav-item hidden" id="nav-rooms" onclick="showRooms()"><span class="icon">🏢</span><span>Склад</span></div>
+        <div class="nav-item v18-admin hidden" id="nav-buyout-sheet" onclick="showBuyoutSheet()"><span class="icon"></span><span>Выкуп</span></div>
         <div class="nav-item hidden" id="nav-settings" onclick="showSettings()"><span class="icon">⚙️</span><span>Настр.</span></div>
     </div>
 
@@ -917,7 +975,7 @@
         });
 
         function updateNavActive(id) {
-            ["nav-main", "nav-platforms", "nav-th", "nav-rooms", "nav-settings"].forEach(nav => {
+            ["nav-main", "nav-platforms", "nav-th", "nav-rooms", "nav-buyout-sheet", "nav-settings"].forEach(nav => {
                 const el = document.getElementById(nav);
                 if (el) el.classList.toggle("active", nav === id);
             });
@@ -1058,36 +1116,40 @@
             } catch (e) { notify(e.message); setLoading(btn, false); } 
         }
 
-        function editMyName() {
-            const overlayId = 'modal-myname-' + Date.now();
-            const overlay = document.createElement('div');
-            overlay.id = overlayId;
-            overlay.style.cssText = 'position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:10000; display:flex; align-items:center; justify-content:center; padding:20px; backdrop-filter: blur(5px);';
-            overlay.innerHTML = `
-                <div style="background:var(--card-bg); padding:20px; border-radius:20px; width:100%; max-width:400px; box-shadow:0 10px 30px rgba(0,0,0,0.3); border: 1px solid var(--border);">
-                    <h3 style="margin-top:0; margin-bottom:16px; font-size:18px;">Изменить моё имя</h3>
-                    <input id="edit-myname-input-${overlayId}" type="text" value="${escapeOwnerText(currentUser.full_name || '')}" style="width:100%; padding:14px; margin-bottom:16px; border-radius:12px; border:1px solid var(--border); background:var(--skeleton-bg); color:var(--text); font-size:16px;">
-                    <div style="display:flex; gap:10px;">
-                        <button class="secondary" style="margin:0; flex:1;" onclick="document.getElementById('${overlayId}').remove()">Отмена</button>
-                        <button class="ok" style="margin:0; flex:1;" onclick="saveMyName('${overlayId}', this)">Сохранить</button>
-                    </div>
-                </div>
-            `;
-            document.body.appendChild(overlay);
-            document.getElementById(`edit-myname-input-${overlayId}`).focus();
+        function nameSheet17(title, initial, save, minimumLength = 1) {
+            const {o, b} = overlay17(title);
+            const input = field17(b, 'Фамилия и имя', initial);
+            input.autocomplete = 'name';
+            const actions = document.createElement('div');
+            actions.className = 'beta-sheet-actions';
+            b.append(actions);
+            btn17(actions, 'Отмена', () => o.remove());
+            const submit = btn17(actions, 'Сохранить', async () => {
+                const name = input.value.trim();
+                if (name.length < minimumLength) {
+                    notify('Введите фамилию и имя');
+                    input.focus();
+                    return;
+                }
+                await save(name);
+                o.remove();
+                showToast('Имя сохранено');
+            }, 'ok');
+            input.addEventListener('keydown', event => {
+                if (event.key === 'Enter' && !event.isComposing) {
+                    event.preventDefault();
+                    submit.click();
+                }
+            });
+            input.focus();
         }
 
-        async function saveMyName(overlayId, btn) {
-            const name = document.getElementById(`edit-myname-input-${overlayId}`).value.trim();
-            if (name.length < 3) { notify("Введите Фамилию и Имя"); return; }
-            setLoading(btn, true, '...');
-            try {
-                await api("/api/register", { method: "POST", body: JSON.stringify({ full_name: name }) });
+        function editMyName() {
+            nameSheet17('Изменить моё имя', currentUser.full_name || '', async name => {
+                await api('/api/register', {method: 'POST', body: JSON.stringify({full_name: name})});
                 currentUser.full_name = name;
-                document.getElementById("user-info").innerHTML = `${escapeOwnerText(name)}<br><span style="color:var(--primary); font-size:10px;">${currentUser.is_owner ? 'Кладовщик' : ''}</span>`;
-                document.getElementById(overlayId).remove();
-                showToast("Имя сохранено");
-            } catch (e) { notify(e.message); setLoading(btn, false); }
+                $('user-info').innerHTML = `${escapeOwnerText(name)}<br><span style="color:var(--primary); font-size:10px;">${currentUser.is_owner ? 'Кладовщик' : ''}</span>`;
+            }, 3);
         }
 
         async function loadDailyReport() { try { const res = await api("/api/daily_report"); if (res.report) { document.getElementById("daily-report-box").classList.remove("hidden"); document.getElementById("report-text").innerHTML = escapeOwnerText(res.report).replace(/\n/g, '<br>'); } } catch (e) { console.log(e); } }
@@ -1169,53 +1231,10 @@
         }
 
         function openCategoryDetailedTable(catName) {
-            document.getElementById("cat-detailed-title").textContent = catName + " (Детали)";
-            const filtered = allItems.filter(i => (i.category || 'Без категории') === catName);
-            const list = document.getElementById("cat-detailed-list");
-
-            if (!filtered.length) {
-                list.innerHTML = "<p style='text-align:center; color:var(--text-muted); margin-top:20px;'>Нет товаров в этой категории.</p>";
-                showScreen("screen-category-detailed");
-                return;
-            }
-
-            let html = `<div class="warehouse-table-scroll">
-                <table class="warehouse-table warehouse-table--category">
-                <tr>
-                    <th>Товар / Комплект</th>
-                    <th>Где</th>
-                    <th>У кого</th>
-                </tr>`;
-
-            filtered.forEach(i => {
-                let kitArr = [];
-                if (i.kit_body) kitArr.push(`📷 ${i.kit_body}`);
-                if (i.kit_lens) kitArr.push(`🔭 ${i.kit_lens}`);
-                if (i.kit_flash) kitArr.push(`⚡ ${escapeOwnerText(flashModelLabel1853(i.kit_flash))}`);
-                if (i.kit_acc) kitArr.push(`🔋 ${i.kit_acc}`);
-                if (i.kit_add) kitArr.push(`📦 ${i.kit_add}`);
-                const kitHtml = kitArr.length ? `<div style="font-size:11px; color:var(--text-muted); margin-top:6px; line-height: 1.4;">${kitArr.join('<br>')}</div>` : '';
-
-                const locations = i.stocks.map(s => s.location_name).join(', ') || '—';
-                const holders = i.holders.map(h => h.full_name).join(', ') || '—';
-
-                let rowBg = i.holders.length > 0 ? 'rgba(255, 149, 0, 0.08)' : 'transparent';
-                let holderColor = i.holders.length > 0 ? 'var(--warning)' : 'var(--text)';
-
-                html += `<tr style="background: ${rowBg};">
-                    <td style="max-width: 150px;">
-                        <div style="font-weight: 600; color: var(--primary);">${escapeOwnerText(i.name)}</div>
-                        <div style="font-size: 11px; color: var(--text-muted);">${escapeOwnerText(i.code)}</div>
-                        ${kitHtml}
-                    </td>
-                    <td style="font-weight: 500;">${escapeOwnerText(locations)}</td>
-                    <td style="color: ${holderColor}; font-weight: ${i.holders.length > 0 ? 'bold' : 'normal'};">${escapeOwnerText(holders)}</td>
-                </tr>`;
-            });
-
-            html += `</table></div>`;
-            list.innerHTML = html;
-            showScreen("screen-category-detailed");
+            document.getElementById('cat-detailed-title').textContent=catName;
+            const items=allItems.filter(i=>(i.category||'Без категории')===catName);
+            renderItemsGrid(items,'cat-detailed-list');
+            showScreen('screen-category-detailed');
         }
 
         async function loadLocations() { 
@@ -1226,7 +1245,7 @@
             addLocation.value = locations.some(location => String(location.id) === selected) ? selected : '';
             document.getElementById("filter-location").innerHTML = `<option value="">Все комнаты</option>` + locations.map(l => `<option value="${l.id}">${escapeOwnerText(l.name)}</option>`).join("");
             const list = document.getElementById("locations-list"); 
-            if (list) list.innerHTML = locations.map(l => `<div class="card" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; padding:12px;"><div><b>${escapeOwnerText(l.name)}</b></div><button class="secondary" style="width:auto; padding:8px 12px; margin:0; font-size:12px;" onclick="renameLocation(${l.id}, ${jsArg17(l.name)})">✏️</button></div>`).join(""); 
+            if (list) list.innerHTML = locations.map(l => `<div class="card" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; padding:12px;"><a class="r194-open-room" href="#" onclick="if(currentUser?.role==='admin')openRoom(${l.id}, ${jsArg17(l.name)});return false"><b>${escapeOwnerText(l.name)}</b></a><button class="secondary" style="width:auto; padding:8px 12px; margin:0; font-size:12px;" onclick="renameLocation(${l.id}, ${jsArg17(l.name)})">✏️</button></div>`).join("");
             const invSelect = document.getElementById("inv-location");
             if (invSelect) invSelect.innerHTML = locations.map(l => `<option value="${l.id}">${escapeOwnerText(l.name)}</option>`).join("");
         }
@@ -1254,7 +1273,10 @@
                     const isOwner = u.is_owner === true;
                     const card = document.createElement('div');
                     card.className = 'card r185-user-card';
-                    const info = document.createElement('div'); info.className='r185-user-info'; info.style.cursor="pointer"; info.addEventListener("click",()=>userCard17(u));
+                    const info = document.createElement('button');
+                    info.type='button';
+                    info.className='r185-user-info';
+                    info.addEventListener('click',()=>userCard17(u));
                     const name = document.createElement('b'); name.textContent = u.full_name || '—'; info.appendChild(name);
                     const label = document.createElement('span');
                     label.className='r185-user-role';
@@ -1262,19 +1284,19 @@
                     info.appendChild(label);
                     if(u.blocked){const blocked=document.createElement('span');blocked.className='r185-blocked';blocked.textContent='Заблокирован';info.append(blocked);}
                     if (u.held_items && u.held_items.length) {
-                        const held = document.createElement('div');
-                        held.style.cssText = 'font-size:11px; color:var(--warning); margin-top:4px;';
-                        held.textContent = 'Держит: ' + u.held_items.join(', '); info.appendChild(held);
+                        const held = document.createElement('span');
+                        held.className = 'r185-user-held';
+                        held.textContent = 'На руках: ' + u.held_items.join(', '); info.appendChild(held);
                     }
                     const controls = document.createElement('div'); controls.className='r185-user-controls';
                     const addButton = (label, cls, action) => {
-                        const button = document.createElement('button'); button.className = cls; button.textContent = label;
+                        const button = document.createElement('button'); button.type = 'button'; button.className = cls; button.textContent = label;
                         button.classList.add('r184-admin-dot');
                         button.addEventListener('click', action); controls.appendChild(button);
                     };
                     if (currentUser.is_owner && !isGuest && !isOwner) addButton('Роль', 'secondary', () => {const {o,b}=overlay17('Роль · '+u.full_name);for(const [v,l] of [['employee','Сотрудник'],['boss','Босс'],['admin','Администратор']])btn17(b,l,async()=>{if(!confirm('Назначить роль: '+l+'?'))return;await api('/api/users/'+u.tg_id+'/update',{method:'POST',body:JSON.stringify({full_name:u.full_name,role:v})});o.remove();loadUsers()})});
-                    if (currentUser.is_owner || (!isOwner && !isAdmin && !isBoss)) addButton('✏️', 'secondary', () => editUserNameModal(u.tg_id, u.full_name, u.role));
-                    if (currentUser.role === 'admin' && ((!isAdmin && !isBoss) || currentUser.is_owner) && !isOwner) addButton('🗑', 'danger', () => deleteUser(u.tg_id));
+                    if (currentUser.is_owner || (!isOwner && !isAdmin && !isBoss)) addButton('Изменить имя', 'secondary', () => editUserNameModal(u.tg_id, u.full_name, u.role));
+                    if (currentUser.role === 'admin' && ((!isAdmin && !isBoss) || currentUser.is_owner) && !isOwner) addButton('Удалить', 'danger', () => deleteUser(u.tg_id));
                     if(currentUser.is_owner && !isOwner && !isGuest && u.tg_id>0) addButton(u.blocked?'Разблокировать':'Блокировать',u.blocked?'secondary':'danger',async()=>{try{if(await block185(u.tg_id,!u.blocked,u.full_name||u.username||'Пользователь'))loadUsers()}catch(e){notify(e.message)}});
                     card.append(info, telegramNick185(u), controls); list.appendChild(card);
                 }
@@ -1292,35 +1314,13 @@
             try { await api(`/api/users/${tg_id}`, { method: "DELETE" }); showToast("Пользователь удален"); loadUsers(); } catch (e) { notify(e.message); }
         }
 
-        function editUserNameModal(tg_id, oldName, role) {
-            const overlayId = 'modal-user-' + Date.now();
-            const overlay = document.createElement('div');
-            overlay.id = overlayId;
-            overlay.style.cssText = 'position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:10000; display:flex; align-items:center; justify-content:center; padding:20px; backdrop-filter: blur(5px);';
-            overlay.innerHTML = `
-                <div style="background:var(--card-bg); padding:20px; border-radius:20px; width:100%; max-width:400px; box-shadow:0 10px 30px rgba(0,0,0,0.3); border: 1px solid var(--border);">
-                    <h3 style="margin-top:0; margin-bottom:16px; font-size:18px;">Изменить имя</h3>
-                    <input id="edit-user-input-${overlayId}" type="text" value="${escapeOwnerText(oldName)}" style="width:100%; padding:14px; margin-bottom:16px; border-radius:12px; border:1px solid var(--border); background:var(--skeleton-bg); color:var(--text); font-size:16px;">
-                    <div style="display:flex; gap:10px;">
-                        <button class="secondary" style="margin:0; flex:1;" onclick="document.getElementById('${overlayId}').remove()">Отмена</button>
-                        <button class="ok" style="margin:0; flex:1;" onclick="saveUserName(${tg_id}, '${role}', '${overlayId}', this)">Сохранить</button>
-                    </div>
-                </div>
-            `;
-            document.body.appendChild(overlay);
-            document.getElementById(`edit-user-input-${overlayId}`).focus();
-        }
-
-        async function saveUserName(tg_id, role, overlayId, btn) {
-            const name = document.getElementById(`edit-user-input-${overlayId}`).value.trim();
-            if (!name) return;
-            setLoading(btn, true, '...');
-            try { 
-                await api(`/api/users/${tg_id}/update`, { method: "POST", body: JSON.stringify({ full_name: name, role: role }) }); 
-                showToast("Имя сохранено"); 
-                document.getElementById(overlayId).remove();
-                loadUsers(); 
-            } catch (e) { notify(e.message); setLoading(btn, false); }
+        function editUserNameModal(tgId, oldName, role) {
+            nameSheet17('Изменить имя', oldName, async name => {
+                await api(`/api/users/${tgId}/update`, {
+                    method: 'POST', body: JSON.stringify({full_name: name, role}),
+                });
+                await loadUsers();
+            });
         }
 
         function showUsers() { if(currentUser?.role!=="admin")return; loadUsers(); showScreen("screen-users"); }
@@ -1365,6 +1365,7 @@
                 const section = $('my-items-section');
                 const list = $('my-items-list');
                 const hasItems = myItems.length > 0;
+                section.dataset.count = String(myItems.length);
                 activity.classList.toggle('has-items', hasItems);
                 activity.querySelector('.beta-activity-title').setAttribute('aria-hidden', String(!hasItems));
                 section.classList.toggle('hidden', !hasItems);
@@ -1386,7 +1387,32 @@
                         </div>
                     </div>`;
                 }).join('');
-                if(window.betaMyPhoto) list.querySelectorAll('.beta-my-thumb').forEach((node,k)=>node.replaceWith(window.betaMyPhoto({...myItems[k],code:myItems[k].item_code})));
+                if(typeof window.warehouseCompactItemCard==='function'){
+                    const byCode=new Map(allItems.map(item=>[item.code,item]));
+                    for(const [index,row] of [...list.querySelectorAll('.my-item-card')].entries()){
+                        const held=myItems[index];
+                        const base=byCode.get(held.item_code)||{
+                            code:held.item_code,name:held.name,kind:'equipment',total:0
+                        };
+                        const item={...base,holders:[{
+                            full_name:'меня',taken_for:String(held.taken_for||'').trim()
+                        }]};
+                        const compact=window.warehouseCompactItemCard(item);
+                        compact.classList.add('r190-my-row');
+                        const actions=row.querySelector('.warehouse-my-item-actions');
+                        if(actions){
+                            actions.addEventListener('pointerdown',event=>event.stopPropagation());
+                            actions.addEventListener('click',event=>event.stopPropagation());
+                            actions.addEventListener('keydown',event=>event.stopPropagation());
+                            compact.append(actions);
+                        }
+                        row.replaceWith(compact);
+                    }
+                    list.classList.add('r190-my-list');
+                }else if(window.betaMyPhoto){
+                    list.querySelectorAll('.beta-my-thumb').forEach((node,k)=>
+                        node.replaceWith(window.betaMyPhoto({...myItems[k],code:myItems[k].item_code})));
+                }
 
                 return true;
             } catch (error) {
@@ -1463,10 +1489,18 @@
                     heldHtml = `<div class="held-indicator"></div><div class="held-avatar" title="${escapeOwnerText(i.holders[0].full_name)}">${escapeOwnerText(initials)}</div>`;
                     heldText = `<div class="held-text">У ${escapeOwnerText(i.holders[0].full_name)} ${i.holders[0].taken_for ? `(Кому: ${escapeOwnerText(i.holders[0].taken_for)})` : ""}</div>`;
                 }
-                if (i.kind === 'consumable' && !i.quantity_many && i.total === 0) dimmedClass = "dimmed";
+                if (i.kind === 'consumable' && i.total === 0) dimmedClass = "dimmed";
                 
-                return `<div class="card item-card ${dimmedClass}" onclick="openItem(${jsArg17(i.code)})">${heldHtml}<div class="name">${escapeOwnerText(i.name)}</div><div class="meta">${escapeOwnerText(i.code)} · ${i.quantity_many ? "Много" : i.total + " " + escapeOwnerText(i.unit||"шт.")} ${i.kind==="equipment" && i.serial_number ? `· S/N: ${escapeOwnerText(i.serial_number)}` : ""}</div>${placesHtml}<div style="margin-top:8px;"><span class="badge ${i.kind === 'equipment' ? 'eq' : 'cons'}">${i.kind === 'equipment' ? 'Оборуд.' : 'Расходник'}</span>${catBadge} ${priceBadge} ${budgetBadge} ${buyoutBadge} ${lowBadge} ${brokenBadge}</div>${heldText}</div>`; 
+                return `<div class="card item-card ${dimmedClass}" onclick="openItem(${jsArg17(i.code)})">${heldHtml}<div class="name">${escapeOwnerText(i.name)}</div><div class="meta">${escapeOwnerText(i.code)} · ${i.total} ${escapeOwnerText(i.unit||"шт.")} ${i.kind==="equipment" && i.serial_number ? `· S/N: ${escapeOwnerText(i.serial_number)}` : ""}</div>${placesHtml}<div style="margin-top:8px;"><span class="badge ${i.kind === 'equipment' ? 'eq' : 'cons'}">${i.kind === 'equipment' ? 'Оборуд.' : 'Расходник'}</span>${catBadge} ${priceBadge} ${budgetBadge} ${buyoutBadge} ${lowBadge} ${brokenBadge}</div>${heldText}</div>`;
             }).join(""); 
+        }
+
+        function focusCatalogSearch() {
+            window.dispatchEvent(new Event('warehouse-reset-catalog-filters'));
+            filterItems();
+            const input=$('search-input');
+            input.focus({preventScroll:true});
+            $('main-search-wrapper').scrollIntoView({block:'start',behavior:'instant'});
         }
 
         function filterItems() { 
@@ -1517,12 +1551,37 @@
                 &&(!query||[item.name,item.code,item.category,item.kit_body,item.kit_lens,item.kit_flash]
                     .some(value=>String(value||"").toLowerCase().includes(query))));
             available.sort((a,b)=>{
-                const byName=a.name.localeCompare(b.name,"ru");
+                const byName=a.name.localeCompare(b.name,"ru",{numeric:true,sensitivity:"base"});
                 if(sort==="name-asc")return byName;
                 if(sort==="name-desc")return -byName;
-                return Number(!canTakeItem(a))-Number(!canTakeItem(b))||byName;
+                const order=['camera','flash','laptop','printer'];
+                const rank=item=>{const n=order.indexOf(catalog?.groupFor(item));return n<0?order.length:n;};
+                return rank(a)-rank(b)||Number(!canTakeItem(a))-Number(!canTakeItem(b))||byName;
             });
             if(!available.length){list.innerHTML="<p class='meta' style='text-align:center;padding:18px'>Техника не найдена</p>";return;}
+            // Exactly the same visual item card as Home. The checkbox is preserved.
+            if(typeof window.warehouseCompactItemCard==='function'){
+                const fragment=document.createDocumentFragment();
+                for(const item of available){
+                    const disabled=!canTakeItem(item);
+                    const selected=selectedTakeItems.includes(item.code)&&!disabled;
+                    const row=document.createElement('div');
+                    row.className='take-row r190-take-row'+(disabled?' unavailable':'')+(selected?' selected':'');
+                    const checkbox=document.createElement('input');
+                    checkbox.type='checkbox';
+                    checkbox.className='take-checkbox';
+                    checkbox.checked=selected;
+                    checkbox.disabled=disabled||batchTakePending;
+                    checkbox.setAttribute('aria-label','Выбрать '+item.name);
+                    checkbox.onchange=()=>toggleTakeSelect(item.code,checkbox);
+                    row.append(checkbox,window.warehouseCompactItemCard(item));
+                    fragment.append(row);
+                }
+                list.replaceChildren(fragment);
+                list.classList.add('r190-unified-list');
+                return;
+            }
+
             list.innerHTML=available.map(i=>{
                 const holder=i.holders?.[0];
                 const disabled=!canTakeItem(i);
@@ -1563,6 +1622,8 @@
             const count = $("take-selected-count");
             const total = String(selectedTakeItems.length);
             if (count.textContent !== total) count.textContent = total;
+            const batchStatus=$('batch-take-status');
+            if(batchStatus.textContent!==(batchTakePending?'Выдаём…':''))batchStatus.textContent=batchTakePending?'Выдаём…':'';
             bar.querySelectorAll("button").forEach(button => { button.disabled = batchTakePending; });
         }
 
@@ -1747,42 +1808,114 @@
             } catch (e) { list.innerHTML = `<p style="color:var(--danger)">${escapeOwnerText(e.message)}</p>`; } 
         }
         
-        async function openRoom(id, name) { 
-            showScreen("screen-room-view"); currentRoomId = id; document.getElementById("room-title").textContent = name; 
-            selectedItems = []; updateBatchUI(); 
-            const list = document.getElementById("room-items"); list.innerHTML = `<p>Загрузка...</p>`; 
-            try { 
-                const data = await api(`/api/room_detail/${id}`); 
-                let items = [];
-                if (data.items) items = data.items;
-                else if (data.shelves) { items = Object.values(data.shelves).flat(); items = items.concat(data.no_shelf || []); }
-                
-                let html = ""; 
-                if (items && items.length > 0) {
-                    items.forEach(item => {
-                        let badges = "";
-                        if (item.category) badges += `<span class="badge category">${escapeOwnerText(item.category)}</span>`;
-                        if (currentUser.role === "admin" && item.price) badges += `<span class="badge price beta-admin-price" title="Только для администраторов">${item.price} ₽</span>`;
-                        if (item.budget_tag) badges += `<span class="badge ${item.budget_tag === 'КЦ' ? 'budget-kc' : 'budget-tx'}">${escapeOwnerText(item.budget_tag)}</span>`;
-                        if (item.buyout_status) badges += `<span class="badge buyout">💸 ${escapeOwnerText(item.buyout_status)}</span>`;
-                        if (item.serial_number) badges += `<span class="badge eq">S/N: ${escapeOwnerText(item.serial_number)}</span>`;
-                        if (item.needs_repair) badges += `<span class="badge repair">🔧 Ремонт</span>`;
-                        if (item.is_on_hand) badges += `<span class="badge on-hand">В работе у ${escapeOwnerText(item.holder)}</span>`;
+        let roomRequest = 0;
+        let roomItems = [];
+        const roomStateMatches = {
+            'in-stock': item => item.quantity > 0,
+            'out-of-stock': item => item.quantity === 0,
+            available: item => !item.is_on_hand && !item.needs_repair,
+            held: item => item.is_on_hand,
+            repair: item => item.needs_repair,
+        };
+        const roomItemSelectable = item => item.kind === 'consumable' && !item.quantity_many && item.quantity > 0 && !item.is_on_hand;
+        const roomItemCategory = item => item.category || 'Без категории';
 
-                        html += `<div class="card room-item-card"><input type="checkbox" class="room-item-checkbox" data-code="${escapeOwnerText(item.code)}" ${item.is_on_hand || item.quantity_many?"disabled":""} onchange="toggleSelectItem(${jsArg17(item.code)}, this)"><div class="room-item-media" data-code="${escapeOwnerText(item.code)}" onclick="openItem(${jsArg17(item.code)})"></div><div class="room-item-content" onclick="openItem(${jsArg17(item.code)})"><div class="room-item-name">${escapeOwnerText(item.name)}</div><div class="room-item-meta">${escapeOwnerText(item.code)} ${item.is_on_hand ? '(На руках)' : item.quantity_many ? '· Много' : `· ${item.quantity || 1} шт`}</div><div style="margin-top:auto; padding-top:8px; display:flex; flex-wrap:wrap;">${badges}</div></div><span class="room-item-tail" aria-hidden="true" onclick="openItem(${jsArg17(item.code)})">›</span></div>`; 
-                    });
-                } else { html = "<p>В этой комнате пусто.</p>"; }
-                list.innerHTML = html; 
-                if (typeof window.betaMyPhoto === 'function') {
-                    // Reuse cached/lazy item photography. Never fetch the stock again.
-                    const byCode=new Map(allItems.map(item=>[item.code,item]));
-                    for(const media of list.querySelectorAll('.room-item-media')){
-                        const item=byCode.get(media.dataset.code);
-                        if(item)media.replaceChildren(window.betaMyPhoto(item));
+        async function openRoom(id, name) {
+            const request = ++roomRequest;
+            showScreen("screen-room-view");
+            currentRoomId = id;
+            $('room-title').textContent = name;
+            selectedItems = [];
+            roomItems = [];
+            updateBatchUI();
+            const controls = $('room-view-controls');
+            const selectAll = $('room-select-all');
+            controls.classList.add('hidden');
+            selectAll.disabled = true;
+            const list = $('room-items');
+            list.textContent = 'Загрузка…';
+            try { 
+                const data = await api(`/api/room_detail/${id}`);
+                if (request !== roomRequest) return;
+                let items = [];
+                if (Array.isArray(data.items)) items = data.items;
+                else if (data.shelves) items = Object.values(data.shelves).flat().concat(data.no_shelf || []);
+                roomItems = items.concat(data.out_of_stock || []);
+                const equipment = data.kind === 'equipment' || (data.kind == null && items.some(item => item.kind === 'equipment'));
+                $('room-title').textContent = data.location_name || name;
+                $('room-search-input').value = '';
+                const categories = [...new Set(roomItems.map(roomItemCategory))].sort((a,b)=>a.localeCompare(b,'ru'));
+                $('room-category-filter').replaceChildren(new Option('Все категории',''), ...categories.map(value=>new Option(value,value)));
+                const states = equipment
+                    ? [['','Все статусы'],['available','Свободно'],['held','На руках'],['repair','В ремонте']]
+                    : [['in-stock','В наличии'],['out-of-stock','Без остатка'],['','Все остатки']];
+                $('room-state-filter').replaceChildren(...states.map(([value,label])=>new Option(label,value)));
+                selectAll.classList.toggle('hidden', equipment);
+                controls.classList.remove('hidden');
+                renderRoomItems();
+            } catch (e) {
+                if (request !== roomRequest) return;
+                list.textContent = e.message;
+            }
+        }
+
+        function renderRoomItems() {
+            const list = $('room-items');
+            const normal = value => String(value ?? '').toLocaleLowerCase('ru').replaceAll('ё','е').trim();
+            const query = normal($('room-search-input').value);
+            const category = $('room-category-filter').value;
+            const matchesState = roomStateMatches[$('room-state-filter').value];
+            const items = roomItems.filter(item =>
+                (!query || [item.name, item.code, item.category, item.serial_number].some(value => normal(value).includes(query))) &&
+                (!category || roomItemCategory(item) === category) &&
+                (!matchesState || matchesState(item))
+            );
+            const selectable = new Set(items.filter(roomItemSelectable).map(item => item.code));
+            selectedItems = selectedItems.filter(code => selectable.has(code));
+            $('room-select-all').disabled = selectable.size === 0;
+
+            let html = "";
+            if (items.length > 0) {
+                items.forEach(item => {
+                    let badges = "";
+                    if (item.category) badges += `<span class="badge category">${escapeOwnerText(item.category)}</span>`;
+                    if (currentUser.role === "admin" && item.price) badges += `<span class="badge price beta-admin-price" title="Только для администраторов">${item.price} ₽</span>`;
+                    if (item.budget_tag) badges += `<span class="badge ${item.budget_tag === 'КЦ' ? 'budget-kc' : 'budget-tx'}">${escapeOwnerText(item.budget_tag)}</span>`;
+                    if (item.buyout_status) badges += `<span class="badge buyout">💸 ${escapeOwnerText(item.buyout_status)}</span>`;
+                    if (item.serial_number) badges += `<span class="badge eq">S/N: ${escapeOwnerText(item.serial_number)}</span>`;
+                    if (item.needs_repair) badges += `<span class="badge repair">🔧 Ремонт</span>`;
+                    if (item.is_on_hand) badges += `<span class="badge on-hand">В работе у ${escapeOwnerText(item.holder)}</span>`;
+
+                    html += `<div class="card room-item-card ${item.kind==='equipment'?'beta-fixed-office':''}"><input type="checkbox" class="room-item-checkbox" data-code="${escapeOwnerText(item.code)}" aria-label="Выбрать ${escapeOwnerText(item.name)}" ${selectable.has(item.code)?"":"disabled"} ${selectedItems.includes(item.code)?"checked":""} onchange="toggleSelectItem(${jsArg17(item.code)}, this)"><div class="room-item-media" data-code="${escapeOwnerText(item.code)}" onclick="openItem(${jsArg17(item.code)})"></div><div class="room-item-content" onclick="openItem(${jsArg17(item.code)})"><div class="room-item-name">${escapeOwnerText(item.name)}</div><div class="room-item-meta">${escapeOwnerText(item.code)} ${item.is_on_hand ? '(На руках)' : item.quantity_many ? '· Много' : `· ${item.quantity ?? 0} шт`}</div><div style="margin-top:auto; padding-top:8px; display:flex; flex-wrap:wrap;">${badges}</div></div><span class="room-item-tail" aria-hidden="true" onclick="openItem(${jsArg17(item.code)})">›</span></div>`;
+                });
+            } else { html = roomItems.length ? '<p>По выбранным фильтрам ничего не найдено.</p>' : '<p>В этой комнате пусто.</p>'; }
+            list.innerHTML = html;
+            // Equipment has no batch checkbox; keep one shared card appearance.
+            if(typeof window.warehouseCompactItemCard==='function'){
+                const itemsByCode=new Map(allItems.map(item=>[item.code,item]));
+                const roomEquipment=items.filter(item=>item.kind==='equipment');
+                for(const [index,row] of [...list.querySelectorAll('.room-item-card.beta-fixed-office')].entries()){
+                    const code=row.querySelector('.room-item-media')?.dataset.code;
+                    const item=itemsByCode.get(code);
+                    const record=roomEquipment[index];
+                    if(item?.kind==='equipment' && record?.code===code){
+                        row.replaceWith(window.warehouseCompactItemCard({
+                            ...item, total:record.quantity, needs_repair:record.needs_repair,
+                            holders:record.is_on_hand?[{full_name:record.holder}]:[]
+                        }));
                     }
                 }
-                setTimeout(updateBatchUI, 0);
-            } catch (e) { list.innerHTML = `<p style="color:var(--danger)">${escapeOwnerText(e.message)}</p>`; } 
+                list.classList.add('r190-room-list');
+            }
+            if (typeof window.betaMyPhoto === 'function') {
+                // Reuse cached/lazy item photography. Never fetch the stock again.
+                const byCode=new Map(allItems.map(item=>[item.code,item]));
+                for(const media of list.querySelectorAll('.room-item-media')){
+                    const item=byCode.get(media.dataset.code);
+                    if(item)media.replaceChildren(window.betaMyPhoto(item));
+                }
+            }
+            updateBatchUI();
         }
 
         function updateBatchUI() {
@@ -1819,28 +1952,32 @@
             return amount;
         }
 
-        function itemTile(label, value, price = false) {
-            const tile = document.createElement('div');
-            tile.className = 'beta-item-tile';
+        function itemDetailRow(label, value, price = false) {
+            const row = document.createElement('div');
+            row.className = 'beta-item-detail-row';
             const caption = document.createElement('span');
-            caption.className = price ? 'beta-admin-price' : 'beta-item-tile-label';
+            caption.className = price ? 'beta-admin-price' : 'beta-item-detail-label';
             if (price) caption.title = 'Только для администраторов';
             caption.textContent = label;
             const amount = document.createElement('strong');
-            amount.className = 'beta-item-tile-value';
+            amount.className = 'beta-item-detail-value';
             amount.textContent = value;
-            tile.append(amount, caption);
-            return tile;
+            row.append(caption, amount);
+            return row;
         }
 
         async function openItem(code) {
             const requestId=++itemRequest184, epoch=screenEpoch184;
+            const status=$('item-open-status');
+            status.textContent='Открываем карточку…';
             try {
                 const data=await api(`/api/items/${encodeURIComponent(code)}`);
                 if(requestId!==itemRequest184||epoch!==screenEpoch184)return;
                 currentItem=data;
-                $('item-qr-details').classList.toggle('hidden', data.kind === 'consumable');
                 document.getElementById("item-title").textContent = currentItem.name; 
+                if (typeof window.betaMyPhoto === 'function') {
+                    $('item-title-photo').replaceChildren(window.betaMyPhoto(currentItem));
+                }
                 
                 document.getElementById("repair-btn").style.display = currentItem.kind === 'consumable' ? 'none' : 'block'; 
                 $('edit-btn').classList.toggle('hidden', currentUser.role !== 'admin');
@@ -1850,8 +1987,8 @@
                 const canSeePrices = currentUser.role === 'admin';
                 $('item-code-category').textContent = [item.code, item.category || (isEquipment ? 'Оборудование' : 'Расходники')].join(' · ');
 
-                const factTiles = $('item-facts');
-                factTiles.replaceChildren();
+                const factRows = $('item-facts');
+                factRows.replaceChildren();
                 const facts = [
                     ['Тип', isEquipment ? 'Оборудование' : 'Расходник'],
                     ['Бюджет', item.budget_tag],
@@ -1860,33 +1997,29 @@
                     ['На выкупе у', isEquipment && item.buyout_status],
                 ];
                 for (const [label, value] of facts) {
-                    if (value) factTiles.append(itemTile(label, value));
+                    if (value) factRows.append(itemDetailRow(label, value));
                 }
 
                 const kit = $('kit-box');
                 const kitSection = $('item-kit-section');
                 kit.replaceChildren();
-                const standaloneFlash = isStandaloneFlash1853(item);
                 let componentTotal = 0;
                 if (isEquipment) {
                     for (const [key, label] of [['body','Тушка'],['lens','Объектив'],['flash','Вспышка'],['acc','Аксессуары'],['add','Допы']]) {
-                        if (standaloneFlash && key !== 'flash') continue;
                         const name = key==='flash' ? flashModelLabel1853(item.kit_flash) : item['kit_' + key];
-                        const price = canSeePrices ? Number(item['price_' + key]) || (standaloneFlash ? Number(item.price) : 0) || 0 : 0;
+                        const price = canSeePrices ? Number(item['price_' + key]) || 0 : 0;
                         if (!name && !price) continue;
-                        const tile = name
-                            ? itemTile(label, name)
-                            : itemTile(label + ' · админы', money17(price), true);
-                        if (name && price > 0) tile.append(adminPrice(price));
-                        kit.append(tile);
+                        const row = name
+                            ? itemDetailRow(label, name)
+                            : itemDetailRow(label + ' · админы', money17(price), true);
+                        if (name && price > 0) row.append(adminPrice(price));
+                        kit.append(row);
                         componentTotal += price;
                     }
-                    if (!standaloneFlash && componentTotal > 0) kit.append(itemTile('Комплект · админы', money17(componentTotal), true));
+                    if (componentTotal > 0) kit.append(itemDetailRow('Комплект · админы', money17(componentTotal), true));
                 }
-                if (isEquipment && !kit.childElementCount && !standaloneFlash) kit.append(itemTile('Комплектация', 'Не указана'));
                 kitSection.classList.toggle('hidden', !kit.childElementCount);
                 kitSection.open = true;
-
 
                 const status = $('item-status-box');
                 const holder = item.holders[0];
@@ -1904,19 +2037,19 @@
                 $('repair-btn').textContent = item.needs_repair ? 'Вернуть в строй' : 'Отметить как «Требует ремонта»';
                 const stocks = $('item-stock-rows');
                 const unit = isEquipment ? 'шт.' : item.unit;
-                stocks.replaceChildren(...item.stocks.map(stock => itemTile(stock.location_name, item.quantity_many ? 'Много' : stock.quantity + ' ' + unit)));
-                if (!isEquipment && !item.quantity_many) stocks.append(itemTile('Минимальный остаток', item.min_stock + ' ' + unit));
+                stocks.replaceChildren(...item.stocks.map(stock => itemDetailRow(stock.location_name, stock.quantity + ' ' + unit)));
+                if (!isEquipment) stocks.append(itemDetailRow('Минимальный остаток', item.min_stock + ' ' + unit));
                 if (holder?.taken_for) {
-                    stocks.append(itemTile(holder.handed_at ? 'Передано' : 'Получатель', holder.taken_for));
+                    stocks.append(itemDetailRow(holder.handed_at ? 'Передано' : 'Получатель', holder.taken_for));
                 }
-                if (holder?.return_plan) stocks.append(itemTile('Ответ о возврате', holder.return_plan));
-                if (canSeePrices && item.price) stocks.append(itemTile('Цена · админы', money17(item.price), true));
+                if (holder?.return_plan) stocks.append(itemDetailRow('Ответ о возврате', holder.return_plan));
+                if (canSeePrices && item.price) stocks.append(itemDetailRow('Цена · админы', money17(item.price), true));
                 if (canSeePrices && item.buyout) {
                     for (const [label, value] of [
                         ['Сумма выкупа', item.buyout.total],
                         ['Выплачено', item.buyout.paid],
                         ['Осталось выплатить', item.buyout.remaining],
-                    ]) stocks.append(itemTile(label, money17(value), true));
+                    ]) stocks.append(itemDetailRow(label, money17(value), true));
                 }
 
                 const bookingSection = $('booking-section');
@@ -1930,7 +2063,11 @@
                 renderActions(); loadRepairs17(currentItem.code);
                 loadComments(currentItem.code); 
                 showScreen("screen-item"); 
-            } catch (e) { if(requestId===itemRequest184&&epoch===screenEpoch184)notify(e.message); } 
+            } catch (e) {
+                if(requestId===itemRequest184&&epoch===screenEpoch184)notify(e.message);
+            } finally {
+                if(requestId===itemRequest184)status.textContent='';
+            }
         }
         
         function showEditForm() {
@@ -2077,7 +2214,7 @@
             timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit',
         });
         const historyTimeFormat17 = new Intl.DateTimeFormat('ru-RU', {
-            timeZone: 'Europe/Moscow', dateStyle: 'short', timeStyle: 'medium',
+            timeZone: 'Europe/Moscow', hour: '2-digit', minute: '2-digit',
         });
         function historyInstant17(value) {
             const stamp=String(value??'').replace(' ','T');
@@ -2102,10 +2239,8 @@
             title.textContent=operation+': '+(log.user_name||'—');
             const time=document.createElement('time');
             time.className='beta-history-time';
-            const instant=historyInstant17(log.date);
-            const valid=!Number.isNaN(instant.getTime());
-            time.textContent=valid?historyTimeFormat17.format(instant):String(log.date??'');
-            if(valid)time.dateTime=instant.toISOString();
+            time.textContent=String(log.date||'').replace('T',' ').slice(0,19);
+            if(log.date)time.dateTime=String(log.date);
             head.append(title,time);
             content.append(head);
             if(!forItem){
@@ -2200,7 +2335,7 @@
                     if (currentItem.stocks.some(s => s.quantity > 0)) {
                         html += `<div class="beta-checkout-actions">
                             <button type="button" onclick="doCheckout()">Взять технику</button>
-                            <button type="button" class="secondary" onclick="doCheckoutFor()">Взять для…</button>
+                            <button type="button" onclick="doCheckoutFor()">Взять для…</button>
                         </div>`;
                     } else {
                         html += `<div class="status-badge status-broken" style="margin-top:20px;">На складе: 0 шт.</div>`;
@@ -2226,7 +2361,7 @@
                 </div>`;
             } 
             
-            $('item-additional-actions').innerHTML = currentItem.stocks.some(s => s.quantity > 0)
+            $('item-additional-actions').innerHTML = !isEq && currentItem.stocks.some(s => s.quantity > 0)
                 ? '<button type="button" class="secondary" onclick="showMoveItemScreen()">Переместить в другую комнату</button>'
                 : '';
 
@@ -2256,7 +2391,11 @@
             const {code} = currentItem;
             const buttons = $('actions').querySelectorAll('.beta-checkout-actions button');
             checkoutPending = true;
+            const buttonToUpdate=buttons[takenFor||recipientId ? 1 : 0];
+            setLoading(buttonToUpdate,true,'Выдаём…');
             buttons.forEach(button => { button.disabled = true; });
+            const actions=$('actions');
+            actions.setAttribute('aria-busy','true');
             try {
                 await api('/api/checkout', {
                     method: 'POST',
@@ -2270,6 +2409,8 @@
                 notify(e.message);
             } finally {
                 checkoutPending = false;
+                actions.removeAttribute('aria-busy');
+                setLoading(buttonToUpdate,false);
                 buttons.forEach(button => { button.disabled = false; });
             }
         }
@@ -2428,7 +2569,7 @@
         }
         
         
-        function toggleFields() { const c=$("add-kind").value==="consumable"; $("consumable-fields").classList.toggle("hidden",!c); $("equipment-fields").classList.toggle("hidden",c); updateFlashFields("add"); }
+        function toggleFields() { const c=$("add-kind").value==="consumable"; $("consumable-fields").classList.toggle("hidden",!c); $("equipment-fields").classList.toggle("hidden",c); }
         
         function showAddForm() { openAddItemModal(); }
 
@@ -2473,10 +2614,13 @@
             modal.querySelectorAll('details[open]').forEach(details => { details.open = false; });
             modal.classList.remove('hidden');
             modal.querySelector('.modal-content').scrollTop = 0;
+            manageSheet(modal,modal.querySelector('.modal-content'),modal.querySelector('h2'),closeAddItemModal);
         }
 
         function closeAddItemModal() {
-            document.getElementById("create-item-modal").classList.add("hidden");
+            const modal=$('create-item-modal');
+            modal.classList.add('hidden');
+            releaseSheet(modal);
         }
 
         function onNameInput() {
@@ -2500,7 +2644,7 @@
                 const qrImg = document.getElementById("qr-preview-img");
                 const qrCode = document.getElementById("qr-preview-code");
                 
-                await showLabelPreview17(res.code,name,qrImg);
+                await showLabelPreview17(res.code,name,qrImg,$('add-kind').value);
                 qrCode.textContent = res.code;
                 qrBox.classList.remove("hidden");
             } catch(e) { notify("Ошибка генерации кода"); }
@@ -2542,7 +2686,6 @@
                 formData.append('supplier', $('add-supplier').value);
                 formData.append('notes', $('add-location-desc').value);
             } else {
-                formData.append('location_id', location || '0');
                 formData.append("price", document.getElementById("add-price-eq").value);
                 formData.append("serial_number", document.getElementById("add-serial-number").value); 
                 formData.append("budget_tag", document.getElementById("add-budget-tag").value); 
@@ -2632,13 +2775,14 @@
             if(currentScreen===id&&!$(id)?.classList.contains("hidden"))return;
             if(currentScreen==="screen-main")mainScroll184=window.scrollY;
             screenEpoch184++;
+            $('item-open-status').textContent='';
             if(currentScreen==="screen-edit-item"&&id==="screen-item"&&navHistory.at(-1)==="screen-item")navHistory.pop();
-            else if (["screen-main","screen-platforms","screen-th","screen-rooms","screen-settings"].includes(id)) navHistory=[]; else if (currentScreen && currentScreen !== id) navHistory.push(currentScreen);
+            else if (["screen-main","screen-platforms","screen-th","screen-rooms","screen-buyout-sheet","screen-settings"].includes(id)) navHistory=[]; else if (currentScreen && currentScreen !== id) navHistory.push(currentScreen);
             currentScreen = id;
             if(id!=="screen-room-view")$("batch-actions").style.display="none";
             updateTakeBatchUI();
 
-            ["screen-register", "screen-main", "screen-take", "screen-item", "screen-add", "screen-spot-qr", "screen-history", "screen-on-hand", "screen-rooms", "screen-room-view", "screen-users", "screen-settings", "screen-edit-item", "screen-batch-move", "screen-item-history", "screen-terminal", "screen-equipment", "screen-platforms", "screen-th", "screen-inventory", "screen-move-item", "screen-category-stats", "screen-category-detailed", "screen-extra", "screen-login"].forEach(s => { 
+            ["screen-register", "screen-main", "screen-take", "screen-item", "screen-add", "screen-spot-qr", "screen-history", "screen-on-hand", "screen-rooms", "screen-room-view", "screen-users", "screen-buyout-sheet", "screen-settings", "screen-edit-item", "screen-batch-move", "screen-item-history", "screen-terminal", "screen-equipment", "screen-platforms", "screen-th", "screen-inventory", "screen-move-item", "screen-category-stats", "screen-category-detailed", "screen-extra", "screen-login"].forEach(s => {
                 const el = document.getElementById(s); if (el) el.classList.toggle("hidden", s !== id); 
             }); 
             if (id === "screen-main") updateNavActive("nav-main");
@@ -2647,6 +2791,7 @@
             if (id === "screen-th") updateNavActive("nav-th");
             if (id === "screen-rooms") updateNavActive("nav-rooms");
             if (id === "screen-history") updateNavActive("nav-history");
+            if (id === "screen-buyout-sheet") updateNavActive("nav-buyout-sheet");
             if (id === "screen-settings") updateNavActive("nav-settings");
             window.scrollTo(0, id==="screen-main"?mainScroll184:0);
         }
@@ -2660,6 +2805,179 @@
             }
         }
 
+        function showBuyoutSheet() {
+            if(currentUser?.role!=='admin')return;
+            showScreen('screen-buyout-sheet');
+            loadBuyoutSheet();
+        }
+
+        function buyoutSheetCents(value) {
+            const text=String(value??'').normalize('NFKC').trim()
+                .replace(/^(?:₽|RUB)\s*/iu,'')
+                .replace(/\s*(?:₽|руб(?:лей|ля)?\.?|р\.?|RUB)$/iu,'').trim();
+            const match=/^(\d+|\d{1,3}(?: \d{3})+)(?:[,.](\d{1,2}))?$/.exec(text);
+            if(!match)return null;
+            const cents=Number(match[1].replaceAll(' ',''))*100+Number((match[2]||'').padEnd(2,'0'));
+            return Number.isSafeInteger(cents)?cents:null;
+        }
+
+        function renderBuyoutSheet(snapshot) {
+            const status=$('buyout-sheet-status'),list=$('buyout-sheet-list');
+            list.replaceChildren();
+            list.classList.add('hidden');
+            if(!snapshot){
+                status.textContent='Сведения о выкупе недоступны';
+                return;
+            }
+            const [headers=[],...values]=snapshot.rows;
+            const records=values.filter(row=>row.some(value=>String(value??'').trim()));
+            const imported=new Date(snapshot.synced_at).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'});
+            status.textContent=records.length?'Обновлено '+imported:'Лист пуст · '+imported;
+            if(!records.length)return;
+
+            const width=records.reduce((count,row)=>Math.max(count,row.length),headers.length);
+            const columns=Array.from({length:width},(_,index)=>{
+                const label=String(headers[index]??'').trim();
+                return {index,label,key:label.normalize('NFKC').toLowerCase().replaceAll('ё','е').replace(/\s+/gu,' ')};
+            });
+            const pick=pattern=>columns.find(column=>pattern.test(column.key));
+            const buyer=pick(/^(?:фамилия|фио|ф\.?и\.?о\.?|покупатель|сотрудник|кому)(?=$|[\s,/(])/u);
+            const model=pick(/^(?:модель|техника|оборудование|наименование|что выкупает)(?=$|[\s,/(])/u);
+            const budget=pick(/^(?:бюджет|тх|кц)(?=$|[\s,/(])/u);
+            const balance=pick(/^(?:остаток|осталось|долг|(?:сумма )?к оплате|не оплачено)(?=$|[\s,:/(])/u);
+            const paid=pick(/^(?:оплачено|внесено|уплачено|сумма оплат[ы]?|оплаченная сумма)(?=$|[\s,/(])/u);
+            const amount=columns.find(column=>column!==paid&&column!==balance&&
+                /^(?:сумма|стоимость|цена|полная сумма|общая сумма)(?=$|[\s,/(])/u.test(column.key));
+            const textFor=(record,column)=>String(record[column?.index]??'').trim();
+            const rubles=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',minimumFractionDigits:0,maximumFractionDigits:2});
+            const money=cents=>rubles.format(cents/100);
+            const element=(tag,className,text)=>{
+                const node=document.createElement(tag);
+                if(className)node.className=className;
+                if(text!==undefined)node.textContent=text;
+                return node;
+            };
+
+            const entries=records.map((record,index)=>{
+                const total=buyoutSheetCents(textFor(record,amount));
+                const enteredPaid=buyoutSheetCents(textFor(record,paid));
+                const rawBalance=textFor(record,balance);
+                const name=textFor(record,buyer);
+                const device=textFor(record,model);
+                const identity=(name||device||textFor(record,{index:0})).toLowerCase();
+                const isTotal=/^(?:всего|итого|подытог|итоги)(?=$|[\s:])/u.test(identity);
+                const remaining=rawBalance
+                    ? buyoutSheetCents(rawBalance)
+                    : total!==null&&enteredPaid!==null&&enteredPaid<=total?total-enteredPaid:null;
+                return {record,name,device,total,remaining,isTotal,index};
+            });
+            const positions=entries.filter(entry=>!entry.isTotal);
+            const active=positions.filter(entry=>entry.remaining>0)
+                .sort((a,b)=>b.remaining-a.remaining||a.index-b.index);
+            const closed=positions.filter(entry=>entry.remaining===0);
+            const unknown=positions.filter(entry=>entry.remaining===null);
+            const totals=entries.filter(entry=>entry.isTotal);
+            const confirmed=active.length+closed.length;
+            const outstanding=active.reduce((sum,entry)=>sum+entry.remaining,0);
+
+            const overview=element('section','buyout-balance-overview');
+            const overviewLine=element('div','buyout-balance-overview-line');
+            overviewLine.append(element('h2','','Осталось оплатить'),
+                element('strong','buyout-balance-total',confirmed?money(outstanding):'—'));
+            overview.append(overviewLine);
+            if(unknown.length){
+                overview.append(element('p','meta',confirmed?'По известным остаткам':'В таблице нет подтверждённых остатков'));
+            }
+            const fragment=document.createDocumentFragment();
+            fragment.append(overview);
+
+            function buildEntry(entry,kind){
+                const item=element('li','buyout-balance-item');
+                const record=element('details','buyout-balance-record');
+                const summary=element('summary','buyout-balance-summary');
+                const identity=element('div','buyout-balance-identity');
+                const first=textFor(entry.record,columns[0]);
+                identity.append(element('strong','buyout-balance-name',
+                    entry.name||entry.device||first||'Строка '+(entry.index+2)));
+                const context=[entry.name&&entry.device,textFor(entry.record,budget)].filter(Boolean).join(' · ');
+                if(context)identity.append(element('span','buyout-balance-meta',context));
+                const state=element('div','buyout-balance-state');
+                if(kind==='active'){
+                    state.append(element('strong','buyout-balance-due',money(entry.remaining)));
+                    if(entry.total>0&&entry.remaining<=entry.total){
+                        const percent=Math.round(100*(entry.total-entry.remaining)/entry.total);
+                        const progress=element('progress','buyout-balance-progress');
+                        progress.max=entry.total;
+                        progress.value=entry.total-entry.remaining;
+                        progress.setAttribute('aria-label','Оплачено '+percent+'%');
+                        state.append(progress);
+                    }
+                }else if(kind==='closed'){
+                    state.append(element('span','buyout-balance-paid','Закрыто'));
+                }else if(kind==='unknown'){
+                    state.append(element('span','buyout-balance-meta','—'));
+                }else if(entry.total!==null){
+                    state.append(element('strong','buyout-balance-source-total',money(entry.total)));
+                }
+                const glyph=element('span','beta-row-icon');
+                glyph.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>';
+                summary.append(glyph,identity,state,element('span','buyout-balance-chevron'));
+                const fields=element('dl','buyout-balance-fields');
+                for(const column of columns){
+                    if(column===buyer&&entry.name)continue;
+                    const value=textFor(entry.record,column);
+                    if(!value&&!column.label)continue;
+                    const field=element('div','buyout-balance-field');
+                    field.append(element('dt','',column.label||'Столбец '+(column.index+1)),
+                        element('dd','',value||'—'));
+                    fields.append(field);
+                }
+                if(!textFor(entry.record,balance)&&entry.remaining!==null&&!entry.isTotal){
+                    const field=element('div','buyout-balance-field');
+                    field.append(element('dt','','Остаток по сумме и оплате'),element('dd','',money(entry.remaining)));
+                    fields.append(field);
+                }
+                record.append(summary,fields);
+                item.append(record);
+                return item;
+            }
+            for(const [kind,label,group] of [
+                ['active','На оплате',active],
+                ['closed','Закрыто',closed],
+                ['unknown','Уточнить остаток',unknown],
+                ['source-total','Итоги из таблицы',totals],
+            ]){
+                if(!group.length)continue;
+                const section=element('section','buyout-balance-group');
+                section.dataset.balanceKind=kind;
+                section.append(element('h2','buyout-balance-heading',label));
+                const recordsList=element('ul','buyout-balance-rows');
+                for(const entry of group)recordsList.append(buildEntry(entry,kind));
+                section.append(recordsList);
+                fragment.append(section);
+            }
+
+            list.setAttribute('aria-label',snapshot.title||'Выкуп оборудования');
+            list.append(fragment);
+            list.classList.remove('hidden');
+        }
+
+        async function loadBuyoutSheet(refresh=false) {
+            if(currentUser?.role!=='admin')return;
+            const button=$('buyout-sheet-refresh'),status=$('buyout-sheet-status');
+            if(button.disabled)return;
+            setLoading(button,true,refresh?'Обновляем…':'Загрузка…');
+            try{
+                const {snapshot}=await api('/api/buyout-sheet');
+                if(currentUser?.role==='admin')renderBuyoutSheet(snapshot);
+            }catch(error){
+                if($('buyout-sheet-list').classList.contains('hidden'))status.textContent=error.message;
+                else notify(error.message);
+            }finally{
+                setLoading(button,false);
+            }
+        }
+
         function backToMain() { 
             navHistory = []; currentScreen=null;
             showScreen("screen-main"); 
@@ -2668,11 +2986,6 @@
 
         // Дополнения v17. Один интерфейс, один API для Telegram и браузера.
         const $ = id=>document.getElementById(id);
-        $('add-category').addEventListener('change',()=>updateFlashFields('add'));
-        $('edit-category').addEventListener('change',()=>updateFlashFields('edit'));
-        $('add-name').addEventListener('input',()=>updateFlashFields('add'));
-        $('edit-name').addEventListener('input',()=>updateFlashFields('edit'));
-
         const safe = escapeOwnerText;
         const jsArg17 = v=>safe(JSON.stringify(String(v??'')));
         const authHeaders17=()=>tg.initData?{'X-Init-Data':tg.initData}:{};
@@ -2688,7 +3001,89 @@
         function cacheSet17(name,v){try{localStorage.setItem(cacheKey17(name),v)}catch(e){}}
         function cycleTheme(){let old=document.documentElement.dataset.theme;let next=old==='light'?'dark':old==='dark'?'':'light';document.documentElement.dataset.theme=next;try{localStorage.setItem('warehouse_main_theme',next)}catch(e){}showToast(next==='light'?'Светлая тема':next==='dark'?'Тёмная тема':'Тема системы');}
         async function copyText(text){if(!text)return notify('Нет текста');try{await navigator.clipboard.writeText(text);showToast('Скопировано');haptic()}catch(e){const el=document.createElement('textarea');el.value=text;document.body.append(el);el.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}el.remove();if(ok)showToast('Скопировано');else prompt('Скопируйте текст:',text)}}
-        function overlay17(title){ const o=document.createElement('div');o.className='modal-overlay';const b=document.createElement('div');b.className='modal-content';b.style.height='auto';b.style.maxHeight='90vh';const h=document.createElement('div');h.className='field-row';h.innerHTML='<h2>'+safe(title)+'</h2><button class="secondary compact">Закрыть</button>';h.querySelector('button').onclick=()=>o.remove();b.append(h);o.append(b);document.body.append(o);return {o,b};}
+        const managedSheets=[], inertSheetBackground=new Set();
+        let sheetTitleId=0;
+        function updateSheetBackground() {
+            const top=managedSheets.at(-1)?.root;
+            for(const node of [...inertSheetBackground]){
+                if(top && node!==top && node.isConnected)continue;
+                node.inert=false;
+                inertSheetBackground.delete(node);
+            }
+            if(!top)return;
+            for(const node of document.body.children){
+                if(node===top || node.inert || node.matches('script,style,#toast-container'))continue;
+                node.inert=true;
+                inertSheetBackground.add(node);
+            }
+        }
+        function manageSheet(root,content,title,close) {
+            if(managedSheets.some(sheet=>sheet.root===root))return;
+            const opener=document.activeElement;
+            if(!title.id)title.id='beta-sheet-title-'+(++sheetTitleId);
+            content.setAttribute('role','dialog');
+            content.setAttribute('aria-modal','true');
+            content.setAttribute('aria-labelledby',title.id);
+            title.tabIndex=-1;
+            managedSheets.push({root,content,title,close,opener});
+            updateSheetBackground();
+            title.focus({preventScroll:true});
+        }
+        function releaseSheet(root) {
+            const index=managedSheets.findIndex(sheet=>sheet.root===root);
+            if(index===-1)return;
+            const wasTop=index===managedSheets.length-1;
+            const [{opener}]=managedSheets.splice(index,1);
+            updateSheetBackground();
+            if(!wasTop)return;
+            if(opener?.isConnected && opener.getClientRects().length && !opener.closest('[inert]')){
+                opener.focus({preventScroll:true});
+            }else{
+                managedSheets.at(-1)?.title.focus({preventScroll:true});
+            }
+        }
+        document.addEventListener('keydown',event=>{
+            const sheet=managedSheets.at(-1);
+            if(!sheet || document.querySelector('dialog:modal') || event.defaultPrevented)return;
+            if(event.key==='Escape'){
+                event.preventDefault();
+                sheet.close();
+            }
+            if(event.key!=='Tab')return;
+            const controls=[...sheet.content.querySelectorAll('button,input,select,textarea,a[href],summary,[tabindex]')]
+                .filter(node=>node.tabIndex>=0 && !node.matches(':disabled') && node.getClientRects().length && getComputedStyle(node).visibility==='visible');
+            const at=controls.indexOf(document.activeElement);
+            if(at===-1 || (event.shiftKey ? at===0 : at===controls.length-1)){
+                event.preventDefault();
+                ((event.shiftKey ? controls.at(-1) : controls[0]) || sheet.title).focus();
+            }
+        });
+        function overlay17(title) {
+            const o=document.createElement('div');
+            o.className='modal-overlay';
+            const b=document.createElement('div');
+            b.className='modal-content beta-app-sheet';
+            b.style.height='auto';
+            b.style.maxHeight='90vh';
+            const header=document.createElement('div');
+            header.className='field-row beta-app-sheet-header';
+            const heading=document.createElement('h2');
+            heading.textContent=title;
+            const close=document.createElement('button');
+            close.type='button';
+            close.className='secondary beta-sheet-close';
+            close.setAttribute('aria-label','Закрыть');
+            close.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12m0-12L6 18"/></svg>';
+            const remove=o.remove.bind(o);
+            o.remove=()=>{remove();releaseSheet(o);};
+            close.onclick=()=>o.remove();
+            header.append(heading,close);
+            b.append(header);
+            o.append(b);
+            document.body.append(o);
+            manageSheet(o,b,heading,()=>close.click());
+            return {o,b};
+        }
         function btn17(parent,text,fn,cls='secondary'){const b=document.createElement('button');b.textContent=text;b.className=cls;b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){notify(e.message)}finally{b.disabled=false}};parent.append(b);return b;}
         async function issueWebCode(target='site'){
             const isApp=target==='app';
@@ -2728,8 +3123,8 @@
         async function showQr(){const code=currentItem.code,name=currentItem.name;const {b}=overlay17('Этикетка · '+name);const img=document.createElement('img');img.className='label-img';img.alt='QR-этикетка';b.append(img);btn17(b,'Копировать код: '+code,()=>copyText(code));btn17(b,'Копировать название',()=>copyText(name));try{if(currentUser.role==='admin'){const path='/api/label/'+encodeURIComponent(code);await image17(img,path);btn17(b,'Скачать PNG · 203 dpi',()=>downloadFile(path,code+'.png'));btn17(b,'Скачать PDF · 50 × 80 мм',()=>downloadFile(path+'?format=pdf',code+'.pdf'));btn17(b,'Скачать PDF · 300 dpi',()=>downloadFile(path+'?format=pdf&dpi=300',code+'.pdf'))}else{await image17(img,'/api/label/'+encodeURIComponent(code))}}catch(e){notify(e.message)}}
         function draftKey17(){return 'warehouse_main_draft_'+(currentUser?.tg_id||'none')}
         function clearDraft17(){try{localStorage.removeItem(draftKey17())}catch(e){}}
-        function restoreDraft17(){try{const d=JSON.parse(localStorage.getItem(draftKey17())||'{}');for(const [id,v]of Object.entries(d)){const el=$(id);if(el?.type==='checkbox')el.checked=v===true;else if(el&&el.type!=='file')el.value=v}}catch(e){}}
-        $('create-item-modal').addEventListener('input',()=>{if(!currentUser)return;const data={};$('create-item-modal').querySelectorAll('input,select').forEach(e=>{if(e.type!=='file')data[e.id]=e.type==='checkbox'?e.checked:e.value});try{localStorage.setItem(draftKey17(),JSON.stringify(data))}catch(e){}});
+        function restoreDraft17(){try{const d=JSON.parse(localStorage.getItem(draftKey17())||'{}');for(const [id,v]of Object.entries(d)){const el=$(id);if(el&&el.type!=='file')el.value=v}}catch(e){}}
+        $('create-item-modal').addEventListener('input',()=>{if(!currentUser)return;const data={};$('create-item-modal').querySelectorAll('input,select').forEach(e=>{if(e.type!=='file')data[e.id]=e.value});try{localStorage.setItem(draftKey17(),JSON.stringify(data))}catch(e){}});
         async function loadCategories17(){try{categories17=await api('/api/categories');categories17=categories17.map(c=>typeof c==='string'?c:c.name);for(const id of ['add-category','edit-category','filter-category']){const el=$(id),v=el.value;el.replaceChildren(new Option(id==='filter-category'?'Все категории':'Без категории',''));categories17.forEach(c=>el.add(new Option(c,c)));el.value=v}}catch(e){notify(e.message)}}
         function matchesStatus17(i,status){if(status==='free')return i.kind==='equipment'&&!i.needs_repair&&!i.holders.length&&i.total>0&&!booked17.has(i.code);if(status==='on_hand')return i.holders.length>0;if(status==='repair')return !!i.needs_repair;if(status==='booked_today')return booked17.has(i.code);if(status==='low_stock')return !!i.is_low;return true}
         async function loadDashboard17(){try{const [r,b]=await Promise.all([api('/api/dashboard'),api('/api/booking_calendar')]);const today=localDay17();booked17=new Set(b.filter(x=>x.date_from<=today&&x.date_to>=today).map(x=>x.item_code));const box=$('dashboard-v17');box.replaceChildren();box.className='dashboard-grid';for(const [key,label,color]of [['free','Свободно','var(--success)'],['on_hand','На руках','var(--primary)'],['repair','В ремонте','var(--danger)'],['booked_today','Бронь сегодня','var(--warning)'],['low_stock','Мало расходников','var(--warning)']]){const el=document.createElement('button');el.className='metric';el.innerHTML=safe(label)+'<b style="color:'+color+'">'+Number(r.counts[key]||0)+'</b>';el.onclick=()=>{$('filter-status').value=key;$('filter-kind').value='';$('filter-category').value='';$('filter-location').value='';$('search-input').value='';filterItems();$('items-list').scrollIntoView({behavior:'smooth'})};box.append(el)}filterItems()}catch(e){console.log(e)}}
@@ -2804,9 +3199,23 @@
             }
         }
 
-        async function showExtra(section){const titles={categories:'Категории',finance:'Финансы',purchases:'Закупки',archive:'Архив',audit:'Журнал администратора',bookings:'Календарь бронирований',inventorylog:'История инвентаризации'};$('extra-title').textContent=titles[section];showScreen('screen-extra');const box=$('extra-content');box.className='data-list';box.textContent='Загрузка…';try{if(section==='categories'){await renderCategorySettings(box);}else if(section==='finance'){const [r,items]=await Promise.all([api('/api/dashboard'),api('/api/items')]);box.replaceChildren();const f=r.finance;if(!f)throw Error('Нет доступа');for(const [label,key]of [['Стоимость всего','total'],['На руках','on_hand'],['В ремонте','repair'],['Расходники','consumables'],['Учтённые закупки за 30 дней','receipt_cost_30_days']])card17(box,label).append(adminPrice(f[key]));renderFinanceBars17(box,f.by_category);renderFinanceEquipment17(box,items);}else if(section==='purchases'){const rows=await api('/api/purchases');box.replaceChildren();if(!rows.length)box.textContent='Все запасы выше минимума';for(const r of rows){const c=card17(box,r.name,`Осталось: ${r.remaining} ${r.unit}\nМинимум: ${r.min_stock}\nРасход за 30 дней: ${r.used_30_days}\nДокупить: ${r.suggested_quantity}\nПоставщик: ${r.supplier||'—'}`);if(r.price!==undefined)c.append(adminPrice(r.suggested_quantity*r.price));btn17(c,'Открыть товар',()=>openItem(r.code));if(currentUser.role==='admin')btn17(c,'Принять закупку',()=>replenish17(r.code,r.suggested_quantity,r.price,()=>showExtra('purchases')))}}else if(section==='archive'){const rows=await api('/api/archive');box.replaceChildren();if(!rows.length)box.textContent='Архив пуст';for(const r of rows){const desc=r.archive_reason==='buyout'?'Выкуплено · '+(r.buyer_name||'—')+' · '+(r.archive_date||''):r.original_code?'Прежний код: '+r.original_code:r.code;const c=card17(box,r.name,desc);if(r.archive_reason!=='buyout')btn17(c,'Восстановить',async()=>{try{await api('/api/archive/'+encodeURIComponent(r.code)+'/restore',{method:'POST'});showToast('Восстановлено');showExtra(section);loadItems()}catch(error){notify(error.message)}})}}else if(section==='audit'){const rows=await api('/api/audit');box.replaceChildren();if(!rows.length)box.textContent='Нет записей';for(const r of rows)card17(box,r.action,`${r.created_at} · ${r.full_name||'—'}\n${r.subject}`)}else if(section==='inventorylog'){const rows=await api('/api/inventory_runs');box.replaceChildren();if(!rows.length)box.textContent='Нет проверок';for(const r of rows)card17(box,r.name||'Комната',`${r.created_at} · ${r.full_name||'—'}\n${r.report.differences?.length? r.report.differences.map(d=>d.code+': '+d.actual+' / '+d.expected).join('\n'):'Без расхождений'}`)}else if(section==='bookings'){const rows=await api('/api/booking_calendar');box.replaceChildren();renderCalendar17(box,rows);if(!rows.length)card17(box,'Нет предстоящих броней');for(const r of rows){const c=card17(box,r.name,`${r.date_from} — ${r.date_to}\n${r.full_name||'—'}`);btn17(c,'Открыть товар',()=>openItem(r.item_code));if(r.user_id===currentUser.tg_id||currentUser.role==='admin')btn17(c,'Отменить бронь',async()=>{if(confirm('Отменить бронь?')){await api('/api/bookings/id/'+r.id,{method:'DELETE'});showExtra(section);loadMyBookings();loadDashboard17()}})}}}catch(e){box.textContent=e.message}}
+        async function showExtra(section){const titles={categories:'Категории',finance:'Финансы',purchases:'Закупки',archive:'Архив',audit:'Журнал администратора',bookings:'Календарь бронирований',inventorylog:'История инвентаризации'};$('extra-title').textContent=titles[section];showScreen('screen-extra');const box=$('extra-content');box.className='data-list';box.textContent='Загрузка…';try{if(section==='categories'){await renderCategorySettings(box);}else if(section==='finance'){const [r,items]=await Promise.all([api('/api/dashboard'),api('/api/items')]);box.replaceChildren();const f=r.finance;if(!f)throw Error('Нет доступа');const costs=card17(box,'Стоимость');const costRows=document.createElement('div');costRows.className='beta-item-details';for(const [label,key]of [['Всего','total'],['На руках','on_hand'],['В ремонте','repair'],['Расходники','consumables'],['Учтённые закупки за 30 дней','receipt_cost_30_days']])costRows.append(itemDetailRow(label,money17(f[key]),true));costs.append(costRows);renderFinanceBars17(box,f.by_category);renderFinanceEquipment17(box,items);}else if(section==='purchases'){const rows=await api('/api/purchases');box.replaceChildren();if(!rows.length)box.textContent='Все запасы выше минимума';for(const r of rows){const c=card17(box,r.name,`Осталось: ${r.remaining} ${r.unit}\nМинимум: ${r.min_stock}\nРасход за 30 дней: ${r.used_30_days}\nДокупить: ${r.suggested_quantity}\nПоставщик: ${r.supplier||'—'}`);if(r.price!==undefined)c.append(adminPrice(r.suggested_quantity*r.price));btn17(c,'Открыть товар',()=>openItem(r.code));if(currentUser.role==='admin')btn17(c,'Принять закупку',()=>replenish17(r.code,r.suggested_quantity,r.price,()=>showExtra('purchases')))}}else if(section==='archive'){const rows=await api('/api/archive');box.replaceChildren();if(!rows.length)box.textContent='Архив пуст';for(const r of rows){const desc=r.archive_reason==='buyout'?'Выкуплено · '+(r.buyer_name||'—')+' · '+(r.archive_date||''):r.original_code?'Прежний код: '+r.original_code:r.code;const c=card17(box,r.name,desc);if(r.archive_reason!=='buyout')btn17(c,'Восстановить',async()=>{try{await api('/api/archive/'+encodeURIComponent(r.code)+'/restore',{method:'POST'});showToast('Восстановлено');showExtra(section);loadItems()}catch(error){notify(error.message)}})}}else if(section==='audit'){const rows=await api('/api/audit');box.replaceChildren();if(!rows.length)box.textContent='Нет записей';for(const r of rows)card17(box,r.action,`${r.created_at} · ${r.full_name||'—'}\n${r.subject}`)}else if(section==='inventorylog'){const rows=await api('/api/inventory_runs');box.replaceChildren();if(!rows.length)box.textContent='Нет проверок';for(const r of rows)card17(box,r.name||'Комната',`${r.created_at} · ${r.full_name||'—'}\n${r.report.differences?.length? r.report.differences.map(d=>d.code+': '+d.actual+' / '+d.expected).join('\n'):'Без расхождений'}`)}else if(section==='bookings'){const rows=await api('/api/booking_calendar');box.replaceChildren();renderCalendar17(box,rows);if(!rows.length)card17(box,'Нет предстоящих броней');for(const r of rows){const c=card17(box,r.name,`${r.date_from} — ${r.date_to}\n${r.full_name||'—'}`);btn17(c,'Открыть товар',()=>openItem(r.item_code));if(r.user_id===currentUser.tg_id||currentUser.role==='admin')btn17(c,'Отменить бронь',async()=>{if(confirm('Отменить бронь?')){await api('/api/bookings/id/'+r.id,{method:'DELETE'});showExtra(section);loadMyBookings();loadDashboard17()}})}}}catch(e){box.textContent=e.message}}
         function userCard17(u){const {b}=overlay17(u.full_name||'Пользователь');if(currentUser.is_owner&&u.role)card17(b,'Роль',u.is_owner?'Главный администратор':u.role==='admin'?'Администратор':u.role==='guest'?'Гость':u.role==='boss'?'Босс':'Сотрудник');for(const code of u.held_items||[]){const item=allItems.find(i=>i.code===code);btn17(b,item?.name||code,()=>{b.parentElement.remove();openItem(code)})}if(!u.held_items?.length)card17(b,'На руках','Нет оборудования')}
-        function field17(parent,label,value='',type='text'){const g=document.createElement('div');g.className='input-group';const l=document.createElement('label');l.textContent=label;const e=document.createElement(type==='textarea'?'textarea':'input');if(type!=='textarea')e.type=type;if(type!=='file')e.value=value??'';g.append(l,e);parent.append(g);return e;}
+        let formFieldCount = 0;
+        function field17(parent, label, value = '', type = 'text') {
+            const group = document.createElement('div');
+            group.className = 'input-group';
+            const caption = document.createElement('label');
+            caption.textContent = label;
+            const field = document.createElement(type === 'textarea' ? 'textarea' : 'input');
+            field.id = 'beta-field-' + (++formFieldCount);
+            caption.htmlFor = field.id;
+            if (type !== 'textarea') field.type = type;
+            if (type !== 'file') field.value = value ?? '';
+            group.append(caption, field);
+            parent.append(group);
+            return field;
+        }
         async function loadRepairs17(code){const box=$('repairs-v17');box.replaceChildren();if(currentItem?.kind!=='equipment')return;try{const rows=await api(itemPath17(code,'/repairs'));if(currentItem?.code!==code)return;for(const r of rows){const c=card17(box,r.finished_at?'Завершённый ремонт':'Ремонт',`${r.description}\n${r.started_at}${r.finished_at?' — '+r.finished_at:''}`);if(currentUser.role==='admin'&&r.cost!==undefined)c.append(adminPrice(r.cost));if(r.has_photo){const im=document.createElement('img');im.alt='Фото ремонта';im.style.cssText='max-width:100%;max-height:220px;object-fit:contain';c.append(im);image17(im,'/api/repairs/'+r.id+'/photo').catch(()=>im.remove())}if(currentUser.role==='admin'||currentUser.tg_id===r.user_id){const f=field17(c,'Фото поломки','','file');f.accept='image/*';btn17(c,'Сохранить фото',async()=>{if(!f.files[0])throw Error('Выберите фото');const data=new FormData();data.append('photo',f.files[0]);await api('/api/repairs/'+r.id+'/photo',{method:'PUT',body:data});loadRepairs17(code);showToast('Фото сохранено')})}}}catch(e){console.log(e)}}
 
         async function markRepair(){const code=currentItem.code;try{const rows=await api(itemPath17(code,'/repairs'));const active=rows.find(r=>!r.finished_at);if(active){if(currentUser.role!=='admin')return notify('Завершить ремонт может администратор');const cost=prompt('Итоговая стоимость ремонта',String(active.cost||0));if(cost===null)return;await api(itemPath17(code,'/repairs/finish'),{method:'POST',body:JSON.stringify({description:active.description,cost:Number(cost)})})}else if(currentItem.needs_repair){await api(itemPath17(code,'/repair'),{method:'POST'})}else{const description=prompt('Что сломалось?');if(!description?.trim())return;await api(itemPath17(code,'/repairs'),{method:'POST',body:JSON.stringify({description:description.trim(),cost:0})})}showToast('Статус обновлён');openItem(code);loadItems();loadDashboard17()}catch(e){notify(e.message)}}
@@ -2814,15 +3223,10 @@
         function renderHistory17(){
             const box=$('history-list'),query=$('history-query').value.toLowerCase();
             const day=$('history-date').value,action=$('history-type182')?.value||'';
-            const rows=history17.filter(log=>{
-                if(action&&log.type!==action)return false;
-                if(day){
-                    const instant=historyInstant17(log.date);
-                    if(Number.isNaN(instant.getTime())||historyDayFormat17.format(instant)!==day)return false;
-                }
-                return [log.name,log.item_code,log.user_name,log.taken_for]
-                    .join(' ').toLowerCase().includes(query);
-            });
+            const rows=history17.filter(log=>(!action||log.type===action)
+                &&(!day||log.date?.startsWith(day))
+                &&[log.name,log.item_code,log.user_name,log.taken_for]
+                    .join(' ').toLowerCase().includes(query));
             box.replaceChildren();
             box.classList.toggle('beta-history-feed',rows.length>0);
             if(!rows.length){box.textContent='Ничего не найдено';return}
@@ -2900,8 +3304,10 @@
         installRelease183();
         const openRoleMenu=installRelease184();
         installRelease185();
+        installFlashIdentityUI();
+        if (typeof installDeliverySchedule === 'function') installDeliverySchedule();
         if (typeof installCatalogRefinements === 'function') installCatalogRefinements();
-        if (typeof installFlashIdentityUI === 'function') installFlashIdentityUI();
+        if (typeof installBetaReferenceDesign === 'function') installBetaReferenceDesign();
 
 (function installBetaMotion(){
   const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2910,7 +3316,7 @@
     'Активные сеансы сайта':'Сеансы','Акцентный цвет':'Акцент',
     'Массовое редактирование':'Массовая правка','Архив и восстановление':'Архив','Шаблоны товаров':'Шаблоны',
     'Добавить помещение':'Добавить помещение','Использование техники':'Использование','История инвентаризаций':'История проверок',
-    'Выгрузить склад в Excel':'Склад в Excel','Печать QR-этикеток':'QR-этикетки','Размер этикетки':'Размер этикетки',
+    'Выгрузить склад в Excel':'Склад в Excel','Размер этикетки':'Размер этикетки',
     'Журнал администратора':'Журнал','Скачать резервную копию базы':'Резервная копия','Сбросить настройки браузера':'Сброс браузера',
     'Тестирование интерфейса':'Предпросмотр'
   };
@@ -2927,7 +3333,7 @@
       const preview=document.createElement('span');preview.className='beta-settings-preview';
       heading.append(name,preview);
       for(const n of [...summary.childNodes])if(n.nodeType===3)n.remove();
-      summary.prepend(heading);
+      summary.insertBefore(heading,summary.querySelector(':scope > .v18-icon'));
     }
     const refreshPreviews=()=>{
       for(const group of groups){
@@ -2956,7 +3362,7 @@
     refreshPreviews();
     new MutationObserver(refreshPreviews).observe(groupRoot,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','hidden','style']});
   }
-  const tabOrder=['screen-main','screen-platforms','screen-th','screen-rooms','screen-settings'];
+  const tabOrder=['screen-main','screen-platforms','screen-th','screen-rooms','screen-buyout-sheet','screen-settings'];
   const nav=document.querySelector('.bottom-nav');
   const capsule=document.createElement('span');capsule.className='beta-tab-capsule';capsule.setAttribute('aria-hidden','true');
   if(nav){
@@ -2978,19 +3384,30 @@
   function positionCapsule(){
     if(!nav)return;
     const item=nav.querySelector('.nav-item.active:not(.hidden)');
-    if(reduced()||!item||!nav.getClientRects().length||!item.getClientRects().length){if(nav.classList.contains('beta-tab-motion'))nav.classList.remove('beta-tab-motion');navReady=false;lastNav=null;return}
-    const r=item.getBoundingClientRect(),base=nav.getBoundingClientRect();
-    if(window.matchMedia('(max-width:899px)').matches) {
+    if(lastNav!==item){
+      lastNav=item;
+      for(const tab of nav.querySelectorAll('.nav-item')){
+        if(tab===item)tab.setAttribute('aria-current','page');
+        else tab.removeAttribute('aria-current');
+      }
+    }
+    const base=nav.getBoundingClientRect();
+    if(base.height&&window.matchMedia('(max-width:899px)').matches){
       const clearance=Math.max(82,Math.ceil(window.innerHeight-base.top));
       document.documentElement.style.setProperty('--beta-dock-clearance',clearance+'px');
     }
+    if(reduced()||!item||!base.height||!item.getClientRects().length){
+      nav.classList.remove('beta-tab-motion');
+      navReady=false;
+      return;
+    }
+    const r=item.getBoundingClientRect();
     if(!r.width||!r.height)return;
     if(!navReady)capsule.style.transition='none';
     capsule.style.width=r.width+'px';capsule.style.height=r.height+'px';
     capsule.style.transform='translate('+(r.left-base.left-nav.clientLeft+nav.scrollLeft)+'px,'+(r.top-base.top-nav.clientTop+nav.scrollTop)+'px)';
     if(!nav.classList.contains('beta-tab-motion'))nav.classList.add('beta-tab-motion');
     if(!navReady){void capsule.offsetWidth;capsule.style.transition='';navReady=true}
-    if(lastNav!==item){lastNav=item;for(const tab of nav.querySelectorAll('.nav-item')){if(tab===item)tab.setAttribute('aria-current','page');else tab.removeAttribute('aria-current')}}
   }
   const queueCapsule=()=>{cancelAnimationFrame(navFrame);navFrame=requestAnimationFrame(positionCapsule)};
   const oldNavActive=updateNavActive;
@@ -3096,12 +3513,6 @@
             } catch (error) {
                 notify(error.message);
             }
-        }
-        // Load installability and iOS camera support exclusively for the PWA entry point.
-        if(!tg.initData && location.pathname.startsWith('/pwa/')){
-          const pwaScript=document.createElement('script');
-          pwaScript.src='/pwa/client.js?v=3';
-          document.body.append(pwaScript);
         }
         (async () => { await init(); await openReturnReminder(); })();
     </script>

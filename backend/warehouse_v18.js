@@ -15,7 +15,7 @@ function installV18(openRoleMenu){
   updateTheme();matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change',updateTheme);
   const accentKey='warehouse_main_accent';function accent(v){document.documentElement.style.setProperty('--primary',v);try{localStorage.setItem(accentKey,v)}catch(e){}}
   try{const v=localStorage.getItem(accentKey);if(/^#[0-9a-f]{6}$/i.test(v||''))accent(v)}catch(e){}
-  const nav=$('nav-main').parentElement;const navNames=[['nav-main','home','Главная'],['nav-platforms','pin','Площадки'],['nav-th','ship','Теплоходы'],['nav-rooms','box','Склад'],['nav-settings','settings','Настройки']];
+  const nav=$('nav-main').parentElement;const navNames=[['nav-main','home','Главная'],['nav-platforms','pin','Площадки'],['nav-th','ship','Теплоходы'],['nav-rooms','box','Склад'],['nav-buyout-sheet','file','Выкуп'],['nav-settings','settings','Настройки']];
   for(const [id,k,label] of navNames){const n=$(id);n.querySelector('.icon').innerHTML=ico(k);n.lastElementChild.textContent=label;n.tabIndex=0;n.setAttribute('role','button');n.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();n.click()}}}
   const brand=document.createElement('div');brand.className='v18-desktop-only v18-laptop-title';brand.textContent='Склад';nav.prepend(brand);
   function navExtra(label,k,fn,admin=false){const el=document.createElement('div');el.className='nav-item v18-desktop-only'+(admin?' v18-admin hidden':'');el.innerHTML='<span class="icon">'+ico(k)+'</span><span>'+safe(label)+'</span>';el.tabIndex=0;el.setAttribute('role','button');el.onclick=()=>{fn()};el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click()}};nav.append(el);return el}
@@ -23,6 +23,11 @@ function installV18(openRoleMenu){
   navExtra('Оборудование','take',()=>selectKind('equipment'));navExtra('Расходники','box',()=>selectKind('consumable'));navExtra('Финансы','chart',()=>showExtra('finance'),true);
   const main=$('screen-main'),qr=main.querySelector('.qr-btn-main'),take=main.querySelector('.take-btn');const quick=document.createElement('div');quick.className='v18-quick';qr.before(quick);quick.append(qr,take);qr.innerHTML=ico('scan')+' Сканировать';take.innerHTML=ico('take')+' Взять технику';
   const shortcuts=document.createElement('div');shortcuts.className='v18-shortcuts';quick.after(shortcuts);shortcuts.append(btn('Избранное',()=>showCollection('favorites'),'star'),btn('Недавние',()=>showCollection('recent'),'clock'),btn('Комплекты',showKits,'grid'),btn('Уведомления',showNotifications,'bell'),btn('Обновить',()=>refresh(true),'refresh'));
+  const userInfo=$('user-info');
+  const profileHeader=document.createElement('div');
+  profileHeader.className='beta-profile-header';
+  userInfo.before(profileHeader);
+  profileHeader.append(userInfo);
   const mainHeading=document.createElement('div');mainHeading.className='v18-desktop-heading';mainHeading.textContent='Склад';main.querySelector('.v18-header-left').append(mainHeading);
   const workspace=document.createElement('div');workspace.className='v18-workspace';const inventory=document.createElement('section');inventory.className='v18-inventory';const aside=document.createElement('aside');aside.className='v18-overview';
   const tableHead=document.createElement('div');tableHead.className='v18-title-row';const tableTitle=document.createElement('h2');tableTitle.textContent='Товары';tableHead.append(tableTitle);const addDesktop=btn('Добавить товар',()=>openAddItemModal(),'plus','v18-admin hidden v18-desktop-only');addDesktop.style.cssText='width:auto;margin:0;min-height:38px;font-size:13px';tableHead.append(addDesktop);
@@ -35,20 +40,24 @@ function installV18(openRoleMenu){
   const settings=$('screen-settings'),settings_header=settings.querySelector('.sticky-header'),site=$('web-login-btn');site.textContent='Сайт';const oldAction=main.querySelector('.header-actions');oldAction.classList.add('hidden');
   const byAction=action=>[...settings.querySelectorAll('button')].find(b=>b.getAttribute('onclick')===action);
   const groups=document.createElement('div');groups.className='v18-settings-layout';
-  function group(title,entries,owner=false){
+  function group(title,sectionIcon,entries,owner=false){
     const wrap=document.createElement('details');
     wrap.name='warehouse-settings';
     wrap.className='v18-settings-group beta-setting-details'+(owner?' owner-only hidden':'');
     const heading=document.createElement('summary');
     heading.className='v18-section-label';
-    heading.append(document.createTextNode(title));
+    const mark=document.createElement('span');
+    mark.className='beta-row-icon';
+    mark.dataset.sectionIcon=sectionIcon;
+    mark.innerHTML=ico(sectionIcon);
+    heading.append(mark,document.createTextNode(title));
     heading.insertAdjacentHTML('beforeend',ico('right'));
     const list=document.createElement('div');
     list.className='v18-settings-list';
     for(const [control,label,k] of entries){
       if(!control)continue;
       if(control.tagName==='BUTTON'){
-        control.innerHTML='<span class="v18-setting-icon">'+ico(k)+'</span><span class="v18-setting-label">'+safe(label)+'</span>'+ico('right');
+        control.innerHTML='<span class="v18-setting-icon" data-setting-icon="'+safe(k)+'">'+ico(k)+'</span><span class="v18-setting-label">'+safe(label)+'</span>'+ico('right');
         control.lastElementChild.classList.add('v18-chevron');
       }
       list.append(control);
@@ -58,27 +67,27 @@ function installV18(openRoleMenu){
     return list;
   }
   const action=(attr,label,k)=>[byAction(attr),label,k];
-  group('Приложение',[[site,'Сайт','web'],[btn('',()=>window.warehouseAppUpdate()),'Проверить обновление','refresh'],[btn('',showSessions),'Активные сеансы сайта','user'],[btn('',showAccent),'Акцентный цвет','sun'],[btn('',showChangelog),'Что нового','file']]);
-  group('Управление',[action('showUsers()','Пользователи','user'),action("showExtra('categories')",'Категории','grid'),[btn('',showBulk),'Массовое редактирование','edit'],action("showExtra('archive')",'Архив и восстановление','archive'),[btn('',showTemplates),'Шаблоны товаров','file']]);
-  const roomsInput=$('new-location-name').closest('.input-group');group('Помещения',[[roomsInput],[byAction('createLocation()'),'Добавить помещение','plus'],[$('locations-list')]]);
-  group('Учёт и аналитика',[action("showExtra('finance')",'Финансы','chart'),action("showExtra('purchases')",'Закупки','take'),[btn('',showUsage),'Использование техники','chart'],action('showInventory()','Инвентаризация','scan'),action("showExtra('inventorylog')",'История инвентаризаций','clock')]);
+  group('Приложение','settings',[[site,'Сайт','web'],[btn('',()=>window.warehouseAppUpdate()),'Проверить обновление','refresh'],[btn('',showSessions),'Активные сеансы сайта','user'],[btn('',showAccent),'Акцентный цвет','sun'],[btn('',showChangelog),'Что нового','file']]);
+  group('Управление','user',[action('showUsers()','Пользователи','user'),action("showExtra('categories')",'Категории','grid'),[btn('',showBulk),'Массовое редактирование','edit'],action("showExtra('archive')",'Архив и восстановление','archive'),[btn('',showTemplates),'Шаблоны товаров','file']]);
+  const roomsInput=$('new-location-name').closest('.input-group');group('Помещения','box',[[roomsInput],[byAction('createLocation()'),'Добавить помещение','plus'],[$('locations-list')]]);
+  group('Учёт и аналитика','chart',[action("showExtra('finance')",'Финансы','chart'),action("showExtra('purchases')",'Закупки','take'),[btn('',showUsage),'Использование техники','chart'],action('showInventory()','Инвентаризация','scan'),action("showExtra('inventorylog')",'История инвентаризаций','clock')]);
   const adminHistory=btn('',()=>showSettingsHistory('audit'));
   adminHistory.classList.add('owner-only','hidden');
-  group('История',[
+  group('История','clock',[
     [btn('',()=>showSettingsHistory('payments')),'История оплат','clock'],
     [btn('',()=>showSettingsHistory('additions')),'История добавлений товаров','clock'],
     [btn('',()=>showSettingsHistory('buyouts')),'История выкупа','clock'],
     [adminHistory,'История администратора','clock']
   ]);
-  group('Экспорт и печать',[
+  group('Экспорт и печать','file',[
     [$('export-stock-btn'),'Выгрузить склад в Excel','file'],
     [btn('',()=>downloadFile('/api/v18/history.xlsx','history.xlsx')),'История в Excel','file'],
     [btn('',()=>chooseLabels17('equipment')),'QR-этикетки техники','scan'],
-    [btn('',chooseConsumableLabels17),'QR-этикетки расходников','scan'],
+    [$('consumable-labels-btn'),'QR-этикетки расходников','scan'],
     [$('export-qr-btn'),'Все этикетки в PDF','file'],
-    [btn('',configureLabels),'Размер этикетки расходников','settings'],
+    [btn('',configureLabels),'Размер этикетки','settings'],
   ]);
-  const maintenance=group('Обслуживание',[[$('owner-terminal-btn'),'Терминал','web'],[btn('',sendOwnerBackup182),'Скачать резервную копию базы','file'],[btn('',()=>{if(confirm('Очистить настройки этого браузера?')){Object.keys(localStorage).filter(k=>k.startsWith('warehouse_main_')).forEach(k=>localStorage.removeItem(k));location.reload()}}),'Сбросить настройки браузера','refresh']],true);
+  const maintenance=group('Обслуживание','refresh',[[$('owner-terminal-btn'),'Терминал','web'],action("showExtra('audit')",'Журнал администратора','clock'),[btn('',sendOwnerBackup182),'Скачать резервную копию базы','file'],[btn('',()=>{if(confirm('Очистить настройки этого браузера?')){Object.keys(localStorage).filter(k=>k.startsWith('warehouse_main_')).forEach(k=>localStorage.removeItem(k));location.reload()}}),'Сбросить настройки браузера','refresh']],true);
   maintenance.id='beta-maintenance-settings';
   const footer=document.createElement('p');
   footer.className='v18-muted';
@@ -87,7 +96,6 @@ function installV18(openRoleMenu){
   const build=document.querySelector('meta[name="warehouse-app-version"]')?.content;
   footer.textContent=[release?'Склад v'+release:'Склад',build?'сборка '+build.slice(0,8):''].filter(Boolean).join(' · ');
   settings.replaceChildren(settings_header,groups,footer);
-  $('screen-login').querySelector('.login-card p').textContent='Открой склад в Telegram, выбери «Сайт» в настройках или профиле и введи одноразовый код.';$('screen-login').querySelector('.login-card h1').textContent='Склад';
   $('user-info').onclick=()=>{
     const {o,b}=overlay17('Мой профиль');
     const name=document.createElement('p');
@@ -114,6 +122,22 @@ function installV18(openRoleMenu){
   let profile={favorites:[],recent:[],kits:{},templates:{}},profileReady=false,profileQueue=Promise.resolve();
   async function loadProfile(){try{profile=await api('/api/v18/profile');cacheSet17('v18_profile',JSON.stringify(profile));profileReady=true}catch(e){try{profile=JSON.parse(cacheGet17('v18_profile')||'null')||profile}catch(_){}profileReady=false;showToast('Настройки профиля недоступны','error')}}
   function saveProfile(){const snapshot=JSON.stringify(profile);cacheSet17('v18_profile',snapshot);if(!profileReady)return;profileQueue=profileQueue.catch(()=>{}).then(()=>api('/api/v18/profile',{method:'PUT',body:snapshot})).catch(e=>notify('Не сохранено на сервере: '+e.message))}
+  function toggleFavorite(code){const n=profile.favorites.indexOf(code);if(n>=0)profile.favorites.splice(n,1);else profile.favorites.unshift(code);profile.favorites=profile.favorites.slice(0,300);saveProfile();renderFavorite();if(currentScreen==='screen-main')filterItems()}
+  function renderFavorite(){const f=$('v18-favorite');if(!f||!currentItem)return;const on=profile.favorites.includes(currentItem.code);f.querySelector('.beta-item-label').textContent=on?'В избранном':'В избранное';f.classList.toggle('v18-star',on);f.setAttribute('aria-pressed',String(on))}
+  const favorite=btn('В избранное',()=>{if(currentItem)toggleFavorite(currentItem.code)});
+  favorite.id='v18-favorite';
+  favorite.dataset.itemIcon='star';
+  favorite.setAttribute('aria-pressed','false');
+  $('beta-item-tools').prepend(favorite);
+  paths.message='<path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H10l-5 2 1.5-4.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M9 12h6"/>';
+  for(const row of $('screen-item').querySelectorAll('[data-item-icon]')){
+    const key=row.dataset.itemIcon;
+    const label=row.textContent.trim();
+    const arrow=row.tagName==='BUTTON'&&row!==favorite?ico('right'):'';
+    row.innerHTML='<span class="beta-item-icon">'+ico(key)+'</span><span class="beta-item-label">'+safe(label)+'</span>'+arrow;
+  }
+  const oldOpenItem=openItem;openItem=async code=>{await oldOpenItem(code);if(currentItem?.code===code&&currentScreen==='screen-item'){profile.recent=[code,...profile.recent.filter(x=>x!==code)].slice(0,30);saveProfile();renderFavorite()}};
+  function showCollection(key){const {o,b}=overlay17(key==='favorites'?'Избранное':'Недавно просмотренные');const rows=profile[key].map(c=>allItems.find(i=>i.code===c)).filter(Boolean);if(!rows.length)card17(b,'Пока пусто',key==='favorites'?'Добавляйте товары в избранное из карточки.':'Открывайте карточки товаров.');for(const i of rows){const c=card17(b,i.name,i.code);btn17(c,'Открыть',()=>{o.remove();openItem(i.code)});if(key==='favorites')btn17(c,'Убрать',()=>{toggleFavorite(i.code);o.remove();showCollection(key)})}}
   syncRenamedItemProfile=(oldCode,newCode)=>{
     const replace=codes=>[...new Set(codes.map(code=>code===oldCode?newCode:code))];
     profile.favorites=replace(profile.favorites||[]);
@@ -121,18 +145,13 @@ function installV18(openRoleMenu){
     for(const [name,codes] of Object.entries(profile.kits||{}))profile.kits[name]=replace(codes);
     saveProfile();
   };
-  function toggleFavorite(code){const n=profile.favorites.indexOf(code);if(n>=0)profile.favorites.splice(n,1);else profile.favorites.unshift(code);profile.favorites=profile.favorites.slice(0,300);saveProfile();renderFavorite();if(currentScreen==='screen-main')filterItems()}
-  function renderFavorite(){const f=$('v18-favorite');if(!f||!currentItem)return;const on=profile.favorites.includes(currentItem.code);f.innerHTML=ico('star')+' '+(on?'В избранном':'В избранное');f.classList.toggle('v18-star',on);f.setAttribute('aria-pressed',String(on))}
-  const favorite=btn('В избранное',()=>{if(currentItem)toggleFavorite(currentItem.code)},'star');favorite.id='v18-favorite';$('beta-item-tools').prepend(favorite);
-  const oldOpenItem=openItem;openItem=async code=>{await oldOpenItem(code);if(currentItem?.code===code&&currentScreen==='screen-item'){profile.recent=[code,...profile.recent.filter(x=>x!==code)].slice(0,30);saveProfile();renderFavorite()}};
-  function showCollection(key){const {o,b}=overlay17(key==='favorites'?'Избранное':'Недавно просмотренные');const rows=profile[key].map(c=>allItems.find(i=>i.code===c)).filter(Boolean);if(!rows.length)card17(b,'Пока пусто',key==='favorites'?'Добавляйте товары в избранное из карточки.':'Открывайте карточки товаров.');for(const i of rows){const c=card17(b,i.name,i.code);btn17(c,'Открыть',()=>{o.remove();openItem(i.code)});if(key==='favorites')btn17(c,'Убрать',()=>{toggleFavorite(i.code);o.remove();showCollection(key)})}}
   function norm(v){return String(v??'').toLocaleLowerCase('ru').replace(/ё/g,'е').trim()}
   function distance(a,b){let prev=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const row=[i];for(let j=1;j<=b.length;j++)row[j]=Math.min(prev[j]+1,row[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));prev=row}return prev[b.length]}
   function match(i,q){q=norm(q);if(!q)return true;const text=norm([i.name,i.code,i.serial_number,i.site,i.vessel,i.category,...(i.holders||[]).map(h=>h.full_name)].join(' '));if(text.includes(q))return true;const words=text.split(/[^\p{L}\p{N}]+/u).filter(Boolean);return q.split(/\s+/).every(t=>text.includes(t)||(t.length>=4&&t.length<=32&&words.some(w=>Math.abs(w.length-t.length)<=2&&distance(w,t)<=(t.length>=7?2:1))))}
   const sortRows=rows=>[...rows].sort((a,b)=>{const p=i=>i.kind==='equipment'&&i.needs_repair?4:!i.holders?.length?1:i.holders.some(h=>h.taken_for?.trim())?3:2;return p(a)-p(b)||a.name.localeCompare(b.name,'ru')});
   const wide=()=>document.body.classList.contains('web-mode')&&matchMedia('(min-width:900px)').matches;
-  const oldGrid=renderItemsGrid;renderItemsGrid=(rows,id)=>{if(id!=='items-list'||!wide()){oldGrid(rows,id);return}const list=$(id);list.replaceChildren();if(!rows.length){const p=document.createElement('p');p.className='v18-muted';p.textContent='Ничего не найдено';list.append(p);return}const wrap=document.createElement('div');wrap.className='v18-table-wrap';const table=document.createElement('table');table.className='v18-table';const cols=['','Название','Код','Помещение / сотрудник','Статус','Количество'];if(currentUser?.role==='admin')cols.push('Цена');table.innerHTML='<thead><tr>'+cols.map(c=>'<th scope="col">'+safe(c)+'</th>').join('')+'</tr></thead>';const body=document.createElement('tbody');for(const i of sortRows(rows)){const r=document.createElement('tr');const cell=()=>{const td=document.createElement('td');r.append(td);return td};const star=iconButton('Избранное',e=>{e.stopPropagation();toggleFavorite(i.code)},'star');star.style.cssText='width:28px!important;height:28px;min-height:28px;min-width:0;flex:none';star.classList.toggle('v18-star',profile.favorites.includes(i.code));star.setAttribute('aria-pressed',String(profile.favorites.includes(i.code)));cell().append(star);const name=btn(i.name,e=>{e.stopPropagation();openItem(i.code)},null,'v18-link');cell().append(name);cell().textContent=i.code;cell().textContent=i.holders?.length?i.holders.map(h=>h.full_name||'—').join(', '):i.stocks?.map(s=>s.location_name).join(', ')||'—';const st=i.needs_repair?['Ремонт','repair']:i.holders?.length?['На руках','held']:booked17.has(i.code)?['Бронь','booked']:i.is_low?['Мало','low']:(i.total>0||i.quantity_many)?['Свободно','free']:['Нет','low'];const s=document.createElement('span');s.className='v18-state '+st[1];s.textContent=st[0];cell().append(s);cell().textContent=i.quantity_many?'Много':i.total+' '+(i.unit||'шт.');if(currentUser?.role==='admin')cell().textContent=i.price===undefined?'—':money17(i.price);r.onclick=()=>openItem(i.code);body.append(r)}table.append(body);wrap.append(table);list.append(wrap)};
-  filterItems=()=>{const q=$('search-input').value,loc=Number($('filter-location').value),k=$('filter-kind').value,c=$('filter-category').value,s=$('filter-status').value;renderItemsGrid(allItems.filter(i=>match(i,q)&&(!loc||i.stocks.some(v=>v.location_id===loc))&&(!k||i.kind===k)&&(!c||(c==='__without_category__'?!i.category:i.category===c))&&(!s||matchesStatus17(i,s))),'items-list')};
+  const oldGrid=renderItemsGrid;renderItemsGrid=(rows,id)=>{if(id!=='items-list'||!wide()){oldGrid(rows,id);return}const list=$(id);list.replaceChildren();if(!rows.length){const p=document.createElement('p');p.className='v18-muted';p.textContent='Ничего не найдено';list.append(p);return}const wrap=document.createElement('div');wrap.className='v18-table-wrap';const table=document.createElement('table');table.className='v18-table';const cols=['','Название','Код','Помещение / сотрудник','Статус','Количество'];if(currentUser?.role==='admin')cols.push('Цена');table.innerHTML='<thead><tr>'+cols.map(c=>'<th scope="col">'+safe(c)+'</th>').join('')+'</tr></thead>';const body=document.createElement('tbody');for(const i of sortRows(rows)){const r=document.createElement('tr');const cell=()=>{const td=document.createElement('td');r.append(td);return td};const star=iconButton('Избранное',e=>{e.stopPropagation();toggleFavorite(i.code)},'star');star.style.cssText='width:28px!important;height:28px;min-height:28px;min-width:0;flex:none';star.classList.toggle('v18-star',profile.favorites.includes(i.code));star.setAttribute('aria-pressed',String(profile.favorites.includes(i.code)));cell().append(star);const name=btn(i.name,e=>{e.stopPropagation();openItem(i.code)},null,'v18-link');cell().append(name);cell().textContent=i.code;cell().textContent=i.holders?.length?i.holders.map(h=>h.full_name||'—').join(', '):i.stocks?.map(s=>s.location_name).join(', ')||'—';const st=i.needs_repair?['Ремонт','repair']:i.holders?.length?['На руках','held']:booked17.has(i.code)?['Бронь','booked']:i.is_low?['Мало','low']:i.total>0?['Свободно','free']:['Нет','low'];const s=document.createElement('span');s.className='v18-state '+st[1];s.textContent=st[0];cell().append(s);cell().textContent=i.quantity_many?'Много':i.total+' '+(i.unit||'шт.');if(currentUser?.role==='admin')cell().textContent=i.price===undefined?'—':money17(i.price);r.onclick=()=>openItem(i.code);body.append(r)}table.append(body);wrap.append(table);list.append(wrap)};
+  filterItems=()=>{const q=$('search-input').value,loc=Number($('filter-location').value),k=$('filter-kind').value,c=$('filter-category').value,s=$('filter-status').value;renderItemsGrid(allItems.filter(i=>match(i,q)&&(!loc||i.stocks.some(v=>v.location_id===loc))&&(!k||i.kind===k)&&(!c||(c===cameraCategory182?i.kind==='equipment'&&isCameraCategory182(i.category):c==='__without_category__'?!i.category:i.category===c))&&(!s||matchesStatus17(i,s))),'items-list')};
   matchMedia('(min-width:900px)').addEventListener?.('change',()=>{if(currentUser)filterItems()});
   function chooseItems(b,rows,pre=[]){const box=document.createElement('div');box.className='v18-choices';const q=document.createElement('input');q.placeholder='Найти товар';const map=new Map();for(const i of rows){const l=document.createElement('label'),c=document.createElement('input'),span=document.createElement('span');c.type='checkbox';c.checked=pre.includes(i.code);span.textContent=i.name+' · '+i.code;l.append(c,span);box.append(l);map.set(i.code,{c,l,i})}q.oninput=()=>map.forEach(v=>v.l.classList.toggle('hidden',!match(v.i,q.value)));b.append(q,box);return ()=>[...map].filter(([,v])=>v.c.checked).map(([code])=>code)}
   function ask(title,message,label='Подтвердить',value=null){return new Promise(resolve=>{const {o,b}=overlay17(title);const done=v=>{o.remove();resolve(v)};b.querySelector('button').onclick=()=>done(null);if(message){const p=document.createElement('p');p.textContent=message;b.append(p)}const input=value===null?null:field17(b,'Значение',value);btn17(b,label,()=>done(input?input.value:true),'ok');btn17(b,'Отмена',()=>done(null));input?.focus()})}
@@ -146,7 +165,7 @@ function installV18(openRoleMenu){
   async function showNotifications(){const {b}=overlay17('Уведомления');const rows=allItems.filter(i=>i.is_low||i.needs_repair);if(!rows.length)card17(b,'Всё в порядке','Нет предупреждений о ремонте или низком остатке.');for(const i of rows){const c=card17(b,i.name,i.needs_repair?'В ремонте':`Остаток ${i.total}, минимум ${i.min_stock}`);btn17(c,'Открыть товар',()=>{b.parentElement.remove();openItem(i.code)})}}
   async function showSessions(){const {b}=overlay17('Активные сеансы сайта');try{const rows=await api('/api/v18/sessions');if(!rows.length)card17(b,'Нет активных браузерных сеансов');for(const r of rows){const c=card17(b,r.current?'Текущий браузер':'Другой браузер',`Действует до ${new Date(r.expires*1000).toLocaleString('ru-RU')}`);btn17(c,'Завершить сеанс',async()=>{if(!await ask('Завершить сеанс?','Потребуется новый код входа.','Завершить'))return;await api('/api/v18/sessions/'+r.id,{method:'DELETE'});if(r.current&&!tg.initData)location.reload();else c.remove()})}}catch(e){notify(e.message)}}
   function showAccent(){const {b}=overlay17('Акцентный цвет');const row=document.createElement('div');row.style.cssText='display:flex;flex-wrap:wrap;gap:7px';for(const v of ['#007aff','#5856d6','#0b8862','#c45d20','#b53b7b','#42647e']){const e=btn('',()=>accent(v),null,'v18-accent');e.style.background=v;e.setAttribute('aria-label','Цвет '+v);row.append(e)}b.append(row);btn17(b,'По умолчанию',()=>accent('#007aff'))}
-  function showChangelog(){const {b}=overlay17('Что нового');for(const [t,d]of [['QR-этикетки','Вертикальный код и крупный QR у техники. Экспорт для NIIMBOT из карточек и настроек.'],['v18.5.2','Реалистичные иллюстрации, Telegram-ники, блокировка по ID, обновлённые стили.'],['v18.4','Кнопки под обзором; расходники отдельным разделом; возврат расходников; автоматическое обновление площадок и теплоходов; массовые действия.'],['Liquid Glass','Компактная навигация, тема в верхнем углу, новая страница настроек.'],['Сайт','Боковая панель и таблица товаров для компьютера.'],['Рабочие инструменты','Избранное, недавние, комплекты, шаблоны, массовое редактирование, Excel.'],['Этикетки','Настраиваемая ширина и высота; PNG и PDF.']])card17(b,t,d)}
+  function showChangelog(){const {b}=overlay17('Что нового');for(const [t,d]of [['v18.5.2','Реалистичные иллюстрации, Telegram-ники, блокировка по ID, обновлённые стили.'],['v18.4','Кнопки под обзором; расходники отдельным разделом; возврат расходников; автоматическое обновление площадок и теплоходов; массовые действия.'],['Liquid Glass','Компактная навигация, тема в верхнем углу, новая страница настроек.'],['Сайт','Боковая панель и таблица товаров для компьютера.'],['Рабочие инструменты','Избранное, недавние, комплекты, шаблоны, массовое редактирование, Excel.'],['Этикетки','Настраиваемая ширина и высота; PNG и PDF.']])card17(b,t,d)}
   const labelQuery=(kind='consumable')=>{const d=labelSettings(kind);return 'width_mm='+d.width+'&height_mm='+d.height};
   function configureLabels(){
     const {o,b}=overlay17('Размер QR-этикетки расходников');
@@ -188,7 +207,7 @@ function installV18(openRoleMenu){
   const oldInit=init;let refreshing=false;
   async function refresh(manual=false){if(!currentUser?.is_registered||refreshing||!navigator.onLine)return;refreshing=true;try{await Promise.all([loadItems(),loadStats(),loadLowStock(),loadDashboard17(),loadMyBookings()]);if(manual)showToast('Обновлено')}catch(e){if(manual)notify(e.message)}finally{refreshing=false}}
   init=async()=>{await oldInit();if(!currentUser?.is_registered)return;clearInterval(autoRefreshInterval);autoRefreshInterval=setInterval(()=>{if(document.visibilityState==='visible'&&currentScreen==='screen-main')refresh()},60000);document.querySelectorAll('.v18-admin').forEach(e=>e.classList.toggle('hidden',currentUser.role!=='admin'));await loadProfile();filterItems()};
-  window.addEventListener('keydown',e=>{if(e.target.matches?.('input,select,textarea,[contenteditable]')||document.querySelector('.modal-overlay:not(.hidden),.v18-photo-overlay,dialog[open]'))return;if(e.key==='/'&&currentUser){e.preventDefault();if(currentScreen!=='screen-main')backToMain();$('search-input').focus()}if(e.key==='Escape'&&currentUser&&currentScreen!=='screen-main')goBack();if(e.key.toLowerCase()==='r'&&e.altKey&&currentUser){e.preventDefault();refresh(true)}});
+  window.addEventListener('keydown',e=>{if(e.defaultPrevented||e.target.matches?.('input,select,textarea,[contenteditable]')||document.querySelector('.modal-overlay:not(.hidden):not([inert]),.v18-photo-overlay,dialog[open]'))return;if(e.key==='/'&&currentUser){e.preventDefault();if(currentScreen!=='screen-main')backToMain();$('search-input').focus()}if(e.key==='Escape'&&currentUser&&currentScreen!=='screen-main')goBack();if(e.key.toLowerCase()==='r'&&e.altKey&&currentUser){e.preventDefault();refresh(true)}});
   let start=0;document.addEventListener('touchstart',e=>{start=window.scrollY===0&&currentScreen==='screen-main'&&!document.querySelector('.modal-overlay:not(.hidden)')?e.touches[0].clientY:0},{passive:true});document.addEventListener('touchend',e=>{if(start&&e.changedTouches[0].clientY-start>95&&window.scrollY===0)refresh(true);start=0},{passive:true});
   const search=main.querySelector('.search-icon');if(search)search.innerHTML=ico('search');
 }
@@ -223,7 +242,6 @@ async function chooseLabels17(kind){
   const {o,b}=overlay17(equipment?'QR-этикетки техники':'QR-этикетки расходников');
   const search=field17(b,'Поиск по названию или коду','');
   search.type='search';
-  search.setAttribute('aria-label','Поиск по названию или коду');
   const selectAllRow=document.createElement('label');
   selectAllRow.className='warehouse-label-row warehouse-label-select-all hidden';
   const selectAll=document.createElement('input');

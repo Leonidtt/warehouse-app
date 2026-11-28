@@ -1,4 +1,6 @@
 /* v18.2: presentation layer. Existing operations and permissions remain server-side. */
+const cameraCategory182 = '__all_cameras__';
+const isCameraCategory182 = category => ['фотокомплекты','фотоаппараты'].includes(String(category ?? '').trim().toLowerCase());
 const money182 = n => new Intl.NumberFormat('ru-RU', {maximumFractionDigits:2}).format(Number(n)||0)+' ₽';
 async function sendOwnerBackup182(){
   if(!currentUser?.is_owner)throw Error('Доступ только владельцу');
@@ -15,10 +17,24 @@ function installRelease182(){
   const main=$('screen-main'),quick=main.querySelector('.v18-quick');
   quick.prepend(quick.querySelector('.take-btn'));quick.before($('dashboard-v17'));quick.querySelector('.qr-btn-main').lastChild.textContent=' Сканировать QR';
   quick.before($('daily-report-box'));
-  const addNoCategory=()=>{if(![...$('filter-category').options].some(o=>o.value==='__without_category__'))$('filter-category').add(new Option('Без категории','__without_category__'))};const oldCategories=loadCategories17;loadCategories17=async()=>{await oldCategories();addNoCategory()};addNoCategory();
+  const addOverviewFilters=()=>{
+    const select=$('filter-category');
+    for(const [label,value] of [['Без категории','__without_category__'],['Все фотоаппараты',cameraCategory182]]){
+      if(![...select.options].some(option=>option.value===value))select.add(new Option(label,value));
+    }
+  };
+  const oldCategories=loadCategories17;
+  loadCategories17=async()=>{
+    const select=$('filter-category'),current=select.value;
+    await oldCategories();
+    addOverviewFilters();
+    if([cameraCategory182,'__without_category__'].includes(current))select.value=current;
+  };
+  addOverviewFilters();
   const filter=$('filter-status');filter.add(new Option('На складе','stock182'));filter.add(new Option('В работе','work182'));
   const prevMatches=matchesStatus17;matchesStatus17=(i,s)=>s==='stock182'?i.kind==='equipment'&&!i.needs_repair&&i.total>0:s==='work182'?i.kind==='equipment'&&!i.needs_repair&&i.holders.length>0:prevMatches(i,s);
   function filterTo(category,status=''){
+    window.dispatchEvent(new Event('warehouse-reset-catalog-filters'));
     const select=$('filter-category');
     if(![...select.options].some(option=>option.value===category))select.add(new Option(category,category));
     select.value=category;
@@ -28,19 +44,21 @@ function installRelease182(){
     $('filter-location').value='';
     $('search-input').value='';
     filterItems();
-    $('items-list').scrollIntoView({block:'start',behavior:'smooth'});
+    $('items-list').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   }
-  const historyType=el('select');historyType.id='history-type182';[['','Все действия'],['checkout','Выдача'],['return','Возврат'],['writeoff','Списание'],['move','Перемещение']].forEach(([v,t])=>historyType.add(new Option(t,v)));$('history-date').after(historyType);historyType.onchange=()=>renderHistory17();
+  const historyType=el('select');historyType.id='history-type182';[['','Все действия'],['checkout','Выдача'],['return','Возврат'],['repair','Ремонт'],['writeoff','Списание'],['move','Перемещение'],['buyout','Выкуп']].forEach(([v,t])=>historyType.add(new Option(t,v)));$('history-date').after(historyType);historyType.onchange=()=>renderHistory17();
   async function openDailyHistory(date,key){$('history-query').value='';$('history-date').value=date;historyType.value={taken:'checkout',returned:'return',written_off:'writeoff'}[key]||'';await showHistory()}
   const dashboard=$('dashboard-v17'),daily=$('daily-report-box'),low=$('low-stock-banner');
   const countNum=v=>new Intl.NumberFormat('ru-RU').format(Number(v)||0);
   function categoryWidget(category,label,counts={}){
     const widget=el('section','r182-summary-main');
+    widget.dataset.gear=category===cameraCategory182?'camera':category==='Вспышки'?'flash':category==='Ноутбуки'?'laptop':'printer';
     widget.setAttribute('aria-label',label);
     const content=el('div','r182-featured-card');
     widget.append(el('h2','r182-featured-title',label),content);
 
     const total=button('',()=>filterTo(category),'r182-total');
+    total.setAttribute('aria-label','Показать все товары: '+label);
     const totalCopy=el('span','r182-total-copy');
     totalCopy.append(el('strong','',countNum(counts.total)),el('span','r182-muted','Всего'));
     total.append(totalCopy);
@@ -51,6 +69,7 @@ function installRelease182(){
     const numbers=el('div','r182-numbers');
     for(const [key,statusLabel,status] of states){
       const tile=button('',()=>filterTo(category,status),'r182-stat');
+      tile.setAttribute('aria-label',label+': '+statusLabel+' — '+countNum(counts[key]));
       tile.append(el('strong','r182-color-'+key,countNum(counts[key])),el('span','',statusLabel));
       numbers.append(tile);
     }
@@ -61,24 +80,28 @@ function installRelease182(){
   function renderOverview(data){
     const {categories,booked,daily:d,low:short,consumables=0}=data;
     booked17=new Set(booked);
-    const expanded=dashboard.querySelector('details')?.open??false;
     const byName=new Map(categories.map(category=>[category.name,category]));
-    const primary=el('div','r182-summary r182-featured');
+    const cameras={total:0,stock:0,working:0,repair:0};
+    for(const category of categories.filter(row=>isCameraCategory182(row.name))){
+      for(const key of Object.keys(cameras))cameras[key]+=Number(category[key])||0;
+    }
+    // Preserve the open/closed state when overview data refreshes.
+    const expanded=dashboard.querySelector('details.r188-disclosure')?.open??false;
+    const primary=el('div','r182-summary r182-featured r188-top');
     primary.append(
-      categoryWidget('Фотокомплекты','Фотоаппараты',byName.get('Фотокомплекты')),
+      categoryWidget(cameraCategory182,'Фотоаппараты',cameras),
       categoryWidget('Вспышки','Вспышки',byName.get('Вспышки')),
     );
-
-    const detail=el('details','r182-disclosure');
+    const detail=el('details','r182-disclosure r188-disclosure');
     detail.open=expanded;
-    const detailTitle=el('summary');
-    detailTitle.append(el('span','','Ноутбуки и принтеры'),icon('right'));
-    const other=el('div','r182-summary r182-featured');
-    other.append(
+    const title=el('summary');
+    title.append(el('span','','Ноутбуки и принтеры'),icon('right'));
+    const secondary=el('div','r182-summary r182-featured r188-bottom');
+    secondary.append(
       categoryWidget('Ноутбуки','Ноутбуки',byName.get('Ноутбуки')),
       categoryWidget('Принтеры','Принтеры',byName.get('Принтеры')),
     );
-    detail.append(detailTitle,other);
+    detail.append(title,secondary);
     dashboard.className='r182-overview card';
     dashboard.replaceChildren(primary,detail);
 
@@ -143,7 +166,11 @@ function installRelease182(){
   function eventRows(key){let raw=key==='site'?cachedPlatforms:cachedTH;return raw.filter(r=>r&&typeof r==='object').map(row=>{
     if(key==='site')return {name:String(row['Площадка']||'—'),date:String(row['дата']||row['Дата']||''),status:String(row['чего не хватает']||''),fields:[['Администратор',row['админ']],['Счётчик',row['счетчик']],['Запас',row['запас']]].filter(x=>x[1]!==undefined&&x[1]!==''&&x[1]!==null)};
     const askKey=Object.keys(row).find(k=>/просят|нужно|статус|не хватает/i.test(k));const fallback=Object.entries(row).find(([k,v])=>/хватает|недостат/i.test(String(v)))?.[0];const statusKey=askKey||fallback;
-    return {name:String(row['Название']||Object.values(row)[0]||'—'),date:String(row['Дата']||row['дата']||''),status:String(statusKey?row[statusKey]||'':''),fields:Object.entries(row).filter(([k,v])=>!['Название','Дата','дата',statusKey].includes(k)&&v!==''&&v!=null)};
+    const deliveryKey=k=>/привез|достав|просят|не хватает|коммент|примечан|что нужно/i.test(k);
+    const entries=Object.entries(row).filter(([k,v])=>!['Название','Дата','дата'].includes(k)&&v!==''&&v!=null);
+    const deliveryFields=entries.filter(([k])=>deliveryKey(k));
+    const fields=entries.filter(([k])=>k!==statusKey&&!deliveryKey(k));
+    return {name:String(row['Название']||Object.values(row)[0]||'—'),date:String(row['Дата']||row['дата']||''),status:String(statusKey?row[statusKey]||'':''),statusKey,deliveryFields,fields};
   }).map(r=>({...r,state:classify(r.status)})).sort((a,b)=>({issue:0,unknown:1,ok:2}[a.state]-{issue:0,unknown:1,ok:2}[b.state])||dateKey(b.date)-dateKey(a.date));}
   function eventValue(key,label,value){
     const node=el('b','r182-event-value',value);
@@ -162,14 +189,31 @@ function installRelease182(){
     const title=el('div','r182-event-title');
     title.append(el('h3','',row.name));
     if(row.date)title.append(el('span','r182-event-date',row.date));
-    const bring=key==='site'&&row.state==='issue';
+    const vessel=key==='vessel';
+    const bring=row.state==='issue'&&(key==='site'||vessel);
+    const deliveryFields=row.deliveryFields||[];
+    const groupDelivery=vessel&&(bring||deliveryFields.length>0);
     const label=bring?'Нужно привезти':statusLabels[row.state];
     const status=el('span','r182-event-status r182-status-'+row.state,label);
-    header.append(title);
-    if(!bring)header.append(status);
+    const mark=el('span','beta-row-icon r182-event-glyph');
+    mark.append(icon(vessel?'ship':'pin'));
+    header.append(mark,title);
+    if(!bring&&!groupDelivery)header.append(status);
     card.append(header);
 
-    if(bring){
+    if(groupDelivery){
+      const delivery=el('section',bring?'r182-event-shortage r193-vessel-delivery':'r193-vessel-delivery');
+      delivery.append(status);
+      if(bring&&row.status.trim().toLowerCase()!==label.toLowerCase()&&!deliveryFields.some(([k])=>k===row.statusKey)){
+        delivery.append(el('p','r182-event-note',row.status));
+      }
+      for(const [heading,value] of deliveryFields){
+        const field=el('div','r193-vessel-delivery-field');
+        field.append(el('strong','',heading),el('p','r182-event-note',String(value)));
+        delivery.append(field);
+      }
+      card.append(delivery);
+    }else if(bring){
       const shortage=el('div','r182-event-shortage');
       shortage.append(status);
       if(row.status.trim().toLowerCase()!==label.toLowerCase()){
@@ -189,12 +233,14 @@ function installRelease182(){
       }
       card.append(fields);
     }
-    if(!bring && row.state==='issue' && row.status.trim().toLowerCase()!==label.toLowerCase()){
+    if(!groupDelivery && !bring && row.state==='issue' && row.status.trim().toLowerCase()!==label.toLowerCase()){
       card.append(el('p','r182-event-note',row.status));
     }
     if(key==='vessel' && currentUser?.role!=='employee'){
       const equipment=button('',()=>showLinked17(key,row.name),'r182-event-link');
-      equipment.append(el('span','','Оборудование теплохода'),icon('right'));
+      const mark=el('span','beta-row-icon');
+      mark.append(icon('box'));
+      equipment.append(mark,el('span','r182-event-link-label','Оборудование теплохода'),icon('right'));
       card.append(equipment);
     }
     return card;
@@ -204,7 +250,7 @@ function installRelease182(){
     const cfg=sections[key],all=eventRows(key),query=$(cfg.search).value.trim().toLowerCase();
     const filtered=all.filter(r=>(cfg.filter==='all'||r.state===cfg.filter)&&r.name.toLowerCase().includes(query));
     cfg.tabs.replaceChildren(...Object.entries(statusLabels).map(([status,label])=>{
-      const bring=key==='site'&&status==='issue';
+      const bring=status==='issue'&&(key==='site'||key==='vessel');
       const count=all.filter(r=>status==='all'||r.state===status).length;
       const title=(bring?'Нужно привезти':label)+' · '+count;
       const tab=button(title,()=>{cfg.filter=status;renderEvent(key)},'r182-event-tab');
@@ -261,8 +307,7 @@ function installRelease182(){
   const name=field('add-name'),photo=field('add-photo'),code=$('add-code'),codeRow=code.parentElement,gen=codeRow.querySelector('button');codeRow.classList.add('r182-code-row');codeRow.replaceChildren(code,gen);gen.textContent='Сгенерировать';code.removeAttribute('style');gen.removeAttribute('style');
   const codeSection=section('Код товара',codeRow,$('qr-preview-box'));codeSection.classList.add('r182-code-section');
   const category=field('add-category'),location=field('add-location');
-  const equipmentLocation=pair(category,location);
-  const basics=section('Основное',name,equipmentLocation,codeSection);type.after(basics);
+  const basics=section('Основное',name,category,codeSection);type.after(basics);
   const eq=$('equipment-fields'),cons=$('consumable-fields'),parts=['body','lens','flash','acc','add'];
   const eqInfo=section('Оборудование',field('add-serial-number'),field('add-price-eq'));
   const eqParts=section('Комплектация и стоимость',...parts.map(k=>pair(field('add-kit-'+k),field('add-price-'+k))));
@@ -273,6 +318,8 @@ function installRelease182(){
   duplicate.setAttribute('aria-live','polite');
   name.after(duplicate);
   const quantity=field('add-qty'),unit=field('add-unit'),units=el('div','warehouse-unit-options');
+  const uncounted=$('add-many');
+  quantity.append(uncounted.closest('label'));
   quantity.querySelector('label').textContent='Количество';
   location.querySelector('label').textContent='Помещение';
   $('add-qty').min='0';
@@ -291,7 +338,7 @@ function installRelease182(){
   },'secondary');
   units.append(...unitButtons,custom);
   const cMain=el('div','warehouse-consumable-fields');
-  cMain.append(quantity,unit);
+  cMain.append(quantity,unit,location);
   const cTotal=el('div','r182-form-total');
   const cExtra=el('details','r182-form-section');
   cExtra.append(el('summary','','Дополнительно'),pair(field('add-min-stock'),field('add-price')),field('add-supplier'),field('add-location-desc'),cTotal);
@@ -311,13 +358,13 @@ function installRelease182(){
       ? allItems.filter(item=>item.kind==='consumable' && normalize(item.name)===query)
       : [];
     duplicate.replaceChildren();
-    duplicate.classList.toggle('hidden',!matches.length || $('add-many').checked);
-    if(duplicate.classList.contains('hidden'))return;
+    duplicate.classList.toggle('hidden',!matches.length);
+    if(!matches.length)return;
     duplicate.append(el('strong','','Такой расходник уже есть'));
     for(const item of matches){
       const row=el('div','warehouse-duplicate-row');
-      row.append(el('span','meta',item.name+' · '+item.code+' · '+(item.quantity_many?'Много':item.total+' '+item.unit)));
-      if(!item.quantity_many)row.append(button('Пополнить остаток',()=>{
+      row.append(el('span','meta',item.name+' · '+item.code+' · '+item.total+' '+item.unit));
+      row.append(button('Пополнить остаток',()=>{
         const sameUnit=$('add-unit').value.trim()===item.unit;
         const qty=Number($('add-qty').value);
         replenish17(item.code,sameUnit&&Number.isInteger(qty)&&qty>0?qty:1,
@@ -334,27 +381,23 @@ function installRelease182(){
     if(kind!==previousKind){
       previousKind=kind;
       if(equipment){
-        equipmentLocation.append(category,location);
-        basics.append(equipmentLocation,codeSection);
+        basics.append(category,codeSection);
         extras.append(photo);
       }else{
-        cMain.append(location);
         cExtra.append(category,codeSection,photo);
         if(!$('add-category').value && categories17.includes('Расходники'))$('add-category').value='Расходники';
       }
+      $('qr-preview-box').classList.add('hidden');
       showDuplicate();
     }
     const value=$('add-unit').value;
-    const many=$('add-many').checked;
-    $('add-qty').classList.toggle('hidden',many);
-    cTotal.classList.toggle('hidden',many);
     unitButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(value===standardUnits[i])));
     custom.setAttribute('aria-pressed',String(!standardUnits.includes(value)));
     $('add-unit').classList.toggle('hidden',standardUnits.includes(value));
     field('add-price').querySelector('label').textContent='Цена за '+(value||'единицу');
-    const flashOnly=flashCategoryForm('add');
-    eqTotal.replaceChildren(el('span','',flashOnly?'Стоимость вспышки':'Стоимость комплекта'),el('b','',money182((flashOnly?['flash']:parts).reduce((a,k)=>a+n('add-price-'+k),0)||n('add-price-eq'))));
-    cTotal.replaceChildren(el('span','','Стоимость партии'),el('b','',money182(n('add-qty')*n('add-price'))));
+    $('add-qty').disabled=uncounted.checked;
+    eqTotal.replaceChildren(el('span','','Стоимость комплекта'),el('b','',money182(parts.reduce((a,k)=>a+n('add-price-'+k),0)||n('add-price-eq'))));
+    cTotal.replaceChildren(el('span','','Стоимость партии'),el('b','',uncounted.checked?'—':money182(n('add-qty')*n('add-price'))));
     for(const [value,b] of tabs){
       b.classList.toggle('active',kind===value);
       b.setAttribute('aria-pressed',String(kind===value));
@@ -368,23 +411,20 @@ function installRelease182(){
   const oldToggle=toggleFields;
   toggleFields=()=>{oldToggle();formTotals();showDuplicate()};
   $('add-name').addEventListener('input',showDuplicate);
-  $('add-many').addEventListener('change',showDuplicate);
   body.addEventListener('input',formTotals);
-  $('add-category').addEventListener('change',formTotals);
   formTotals();
   const edit=$('screen-edit-item');edit.classList.add('r182-edit');const editBody=$('edit-name').closest('.input-group').parentElement;const oldHeading=editBody.querySelector('h2');oldHeading.classList.add('r182-form-title');for(const k of parts){const a=field('edit-kit-'+k),b=field('edit-price-'+k);const marker=document.createComment('pair');a.before(marker);marker.replaceWith(pair(a,b))}
   const editFooter=el('div','r182-edit-footer');const editSave=edit.querySelector('button[onclick="saveEditItem()"]');editSave.before(editFooter);editFooter.append(editSave);
 }
 function showCreated182(code,name,kind){
-  const {o,b}=overlay17('Товар создан');const title=document.createElement('h3');title.textContent=name+' · '+code;b.append(title);const image=document.createElement('img');image.className='label-img r182-created-label';image.alt='QR-этикетка';b.append(image);showLabelPreview17(code,name,image,kind).catch(()=>notify('Не удалось загрузить этикетку'));
-  btn17(b,'Печать QR',()=>{
+  const {o,b}=overlay17('Товар создан');const title=document.createElement('h3');title.textContent=name+' · '+code;b.append(title);const image=document.createElement('img');image.className='label-img r182-created-label';image.alt='QR-этикетка';b.append(image);showLabelPreview17(code,name,image).catch(()=>notify('Не удалось загрузить этикетку'));
+  if(kind==='consumable')btn17(b,'Печать QR',()=>{
     if(image.dataset.objecturl)URL.revokeObjectURL(image.dataset.objecturl);
     o.remove();
     showLabelPrint17([{code,name,kind}]);
   },'ok');
-  btn17(b,'Скачать PNG',()=>downloadCreatedLabel182(code,'png',kind));btn17(b,'Скачать PDF',()=>downloadCreatedLabel182(code,'pdf',kind));btn17(b,'Готово',()=>{if(image.dataset.objecturl)URL.revokeObjectURL(image.dataset.objecturl);o.remove()});
+  btn17(b,'Скачать PNG',()=>downloadCreatedLabel182(code,'png'));btn17(b,'Скачать PDF',()=>downloadCreatedLabel182(code,'pdf'));btn17(b,'Готово',()=>{if(image.dataset.objecturl)URL.revokeObjectURL(image.dataset.objecturl);o.remove()});
 }
-async function downloadCreatedLabel182(code,format,kind){
-  const d=labelSettings(kind);
-  await downloadFile('/api/label/'+encodeURIComponent(code)+'?format='+format+'&width_mm='+encodeURIComponent(d.width)+'&height_mm='+encodeURIComponent(d.height),code+'.'+format);
+async function downloadCreatedLabel182(code,format){
+  await downloadFile('/api/label/'+encodeURIComponent(code)+'?format='+format,code+'.'+format);
 }

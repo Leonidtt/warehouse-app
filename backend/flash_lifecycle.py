@@ -19,6 +19,7 @@ LINK_TABLES = {
     "checkouts": "item_code", "movements": "item_code", "writeoffs": "item_code",
     "lost_items": "item_code", "receipts": "item_code",
     "consumable_returns": "item_code", "equipment_buyout_amounts": "item_code",
+    "equipment_buyout_payments": "item_code",
     "item_metadata": "code", "repair_records": "code",
     "equipment_archive_details": "item_code",
 }
