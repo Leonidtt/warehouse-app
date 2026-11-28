@@ -96,7 +96,7 @@ def label_image(code, name, kind, dpi=203):
 
     top = pad + heading if heading else 0
     bottom_height = height - top
-    qr_area = min(bottom_height, round(width * (.48 if heading else .52)))
+    qr_area = min(bottom_height, round(width * .48)) if heading else bottom_height
     qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=4, box_size=1)
     qr.add_data(str(code))
     qr.make(fit=True)
@@ -105,8 +105,17 @@ def label_image(code, name, kind, dpi=203):
         # The four-module quiet zone already provides the QR's outer print margin.
         image.paste(symbol, (0, top + (bottom_height - symbol.height) // 2))
         code_left = symbol.width + pad // 2
-    _draw_text(draw, str(code), (code_left, top, width - code_left - pad, bottom_height),
-               round(height * .40), 4, align="center")
+    code_width = width - code_left - pad
+    code_size = round(height * .40)
+    if heading:
+        _draw_text(draw, str(code), (code_left, top, code_width, bottom_height),
+                   code_size, 4, align="center")
+    else:
+        with Image.new("RGB", (height - 2 * pad, code_width), "white") as strip:
+            _draw_text(ImageDraw.Draw(strip), str(code), (0, 0, *strip.size),
+                       code_size, 4, align="center")
+            with strip.transpose(Image.Transpose.ROTATE_270) as vertical_code:
+                image.paste(vertical_code, (code_left, pad))
     return image
 
 
