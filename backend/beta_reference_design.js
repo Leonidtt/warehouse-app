@@ -240,7 +240,7 @@ function installBetaReferenceDesign(){
       art.append(svg(pict[oldRoomIcon[kind]]));
       button.append(art);
       button.onclick=async()=>{
-        if(currentUser?.role!=='admin')return;
+        if(!currentUser?.can_view_warehouse)return;
         const special={'Рамки':'frame-stock-button','Винил':'material-vinyl','Фотобумага':'material-paper46'}[name];
         if(special){const target=byId(special);if(target)target.click();else showToast('Раздел ещё загружается');return;}
         try{
@@ -294,7 +294,7 @@ function installBetaReferenceDesign(){
     const free=item=>!item.needs_repair&&!(item.holders||[]).length&&Number(item.total||0)>0;
     const held=item=>(item.holders||[]).length>0;
     function renderStock(){
-      if(!stock.classList.contains('hidden')&&currentUser?.role!=='admin')return;
+      if(!currentUser?.can_view_warehouse)return;
       let items=Array.isArray(allItems)?allItems.filter(item=>!item.is_archived):[];
       const term=searchInput.value.trim().toLocaleLowerCase('ru-RU');
       items=items.filter(item=>groupFor(item)===activeCategory);
@@ -344,7 +344,7 @@ function installBetaReferenceDesign(){
     searchInput.oninput=renderStock;
     const previousShowRooms=showRooms;
     showRooms=async function(){
-      if(currentUser?.role!=='admin')return;
+      if(!currentUser?.can_view_warehouse)return;
       renderStock();
       return previousShowRooms.apply(this,arguments);
     };

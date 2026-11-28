@@ -376,6 +376,15 @@ def check_admin(x_init_data: Optional[str]):
     if user["role"] != "admin": raise HTTPException(status_code=403, detail="Доступ только для администратора")
     return user
 
+def can_view_warehouse(user):
+    return bool(user["is_registered"]) and user["role"] in ("admin", "boss", "employee")
+
+def check_warehouse_view(x_init_data: Optional[str]):
+    user = get_user(x_init_data)
+    if not can_view_warehouse(user):
+        raise HTTPException(status_code=403, detail="Склад доступен зарегистрированным сотрудникам")
+    return user
+
 def check_owner(x_init_data: Optional[str]):
     user = get_user(x_init_data)
     if not user["is_owner"]:
@@ -500,7 +509,11 @@ class LogErrorRequest(BaseModel):
 @app.get("/api/me")
 def get_me(x_init_data: Optional[str] = Header(None)):
     user = get_user(x_init_data)
-    return {**user, "can_view_delivery_schedule": can_view_delivery_schedule(user)}
+    return {
+        **user,
+        "can_view_delivery_schedule": can_view_delivery_schedule(user),
+        "can_view_warehouse": can_view_warehouse(user),
+    }
 
 @app.post("/api/log_error")
 async def log_error(req: LogErrorRequest, x_init_data: Optional[str] = Header(None)):
@@ -775,15 +788,15 @@ def list_locations(x_init_data: Optional[str] = Header(None)):
 
 @app.get("/api/locations_view")
 def locations_view(x_init_data: Optional[str] = Header(None)):
-    check_admin(x_init_data)
+    check_warehouse_view(x_init_data)
     with contextmanager_session() as conn:
         return list_stock_rooms(conn)
 
 @app.get("/api/room_detail/{location_id}")
 def room_detail(location_id: int, x_init_data: Optional[str] = Header(None)):
-    check_admin(x_init_data)
+    user = check_warehouse_view(x_init_data)
     with contextmanager_session() as conn:
-        result = stock_room_detail(conn, location_id)
+        result = stock_room_detail(conn, location_id, include_prices=user["role"] == "admin")
     if result is None:
         raise HTTPException(404, "Комната не найдена")
     return result
@@ -2101,8 +2114,8 @@ with transaction() as conn:
     )""")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_buyout_payments_item ON equipment_buyout_payments(item_code)")
 register_delivery_schedule(app, get_user, transaction, audit, contextmanager_session)
-register_frames(app, check_admin, transaction, audit)
-register_materials(app, check_admin, transaction, audit)
+register_frames(app, check_admin, check_warehouse_view, transaction, audit)
+register_materials(app, check_admin, check_warehouse_view, transaction, audit)
 register_v18(app, get_user, check_admin, transaction, active_item, audit, web_digest, WEB_COOKIE, _checkout_one, get_history)
 register_owner_backup(app, DB_PATH, BOT_TOKEN, get_user)
 register_snapshot_export(app, DB_PATH)

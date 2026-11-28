@@ -3,9 +3,9 @@
     const host=document.querySelector('#screen-rooms .warehouse-room-actions');
     if(!host||document.getElementById('frame-stock-button'))return;
     const launch=document.createElement('button');launch.id='frame-stock-button';launch.className='secondary';launch.textContent='Рамки';host.after(launch);launch.style.cssText='width:calc(100% - 32px);margin:8px 16px';
-    launch.onclick=()=>{if(currentUser?.role==='admin')open()};
+    launch.onclick=()=>{if(currentUser?.can_view_warehouse)open()};
     for(const [name,positions] of [['Винил',['vinyl']],['Фотобумага',['paper46','paper68']]]){
-      const button=launch.cloneNode(false);button.id='material-'+positions[0];button.textContent=name;launch.parentNode.insertBefore(button,launch.nextSibling);button.onclick=()=>{if(currentUser?.role==='admin')openMaterials(name,positions)};
+      const button=launch.cloneNode(false);button.id='material-'+positions[0];button.textContent=name;launch.parentNode.insertBefore(button,launch.nextSibling);button.onclick=()=>{if(currentUser?.can_view_warehouse)openMaterials(name,positions)};
     }
   }
   const fmt=n=>n==null?'Не посчитано':Number(n).toLocaleString('ru-RU');
@@ -93,15 +93,17 @@
   const detail=r=>r.total==null?'Не посчитано':`${fmt(r.boxes)} кор. · ${fmt(r.packs)} уп. · ${fmt(r.loose)} шт.\nВсего: ${fmt(r.total)} шт.`;
   function summary(rows){const known=rows.filter(r=>r.total!=null);return ['РАМКИ · остатки склада · '+date(new Date().toISOString()),...rows.map(r=>label(r)+'\n'+detail(r)),'Итого '+(known.length===rows.length?'':'по посчитанным позициям: ')+fmt(known.reduce((s,r)=>s+r.total,0))+' шт.','Проверено: '+known.length+' из '+rows.length].join('\n\n')}
   async function open(tab='Остатки'){
+    const canEdit=currentUser.role==='admin';
     const {b}=sheet('Рамки');
     const tabs=el('div','beta-material-tabs');
     tabs.setAttribute('role','group');
     tabs.setAttribute('aria-label','Разделы учёта рамок');
     const content=el('div','beta-supply-content');
-    b.append(tabs,content);
-    let data;let active=tab;
+    if(canEdit)b.append(tabs);
+    b.append(content);
+    let data;let active=canEdit?tab:'Остатки';
     const controls=new Map();
-    for(const t of ['Остатки','Движение','Инвентаризация','Статистика']){
+    for(const t of canEdit?['Остатки','Движение','Инвентаризация','Статистика']:[]){
       const button=btn17(tabs,t==='Инвентаризация'?'Проверка':t,()=>render(t));
       button.setAttribute('aria-label',t);
       button.setAttribute('aria-pressed',String(t===active));
@@ -123,7 +125,7 @@
         if(r.minimum!=null)valueRow(details,'Минимальный остаток',fmt(r.minimum)+' шт.');
         if(r.low)empty(details,'Заканчивается');
         if(active==='Инвентаризация')valueRow(details,'Последняя проверка',date(r.counted_at));
-        if(active==='Остатки')action(details,kinds.minimum,'minimum',()=>edit(r,'minimum'));
+        if(canEdit&&active==='Остатки')action(details,kinds.minimum,'minimum',()=>edit(r,'minimum'));
         if(active==='Инвентаризация')action(details,'Пересчитать','inventory',()=>edit(r,'inventory'));
         if(active==='Движение'&&r.total!=null){
           for(const kind of ['receipt','issue','transfer','unpack'])action(details,kinds[kind],kind,()=>edit(r,kind));
@@ -181,6 +183,7 @@
     await refresh();
   }
   async function openMaterials(name,positions){
+    const canEdit=currentUser.role==='admin';
     const {b}=sheet(name);
     const host=el('div','beta-supply-content');
     b.append(host);
@@ -222,10 +225,12 @@
             valueRow(group,'Минимальный остаток',fmt(r.minimum)+' '+unit(r.position));
           }
           if(low)empty(group,'Заканчивается');
+          if(!canEdit)continue;
           const actions=['inventory','minimum'];
           if(counted)actions.push('receipt','transfer','issue',r.position==='vinyl'?'cut':'unpack');
           for(const kind of actions)action(group,ops[kind],kind,()=>edit(r,kind));
         }
+        if(!canEdit)return;
         const events=data.events.filter(e=>positions.includes(e.position));
         const periods=usagePeriods();
         const stats=section(host,'Расход со склада');

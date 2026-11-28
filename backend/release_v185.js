@@ -95,10 +95,10 @@ function installRooms1851(){
   }
   const section=$('screen-rooms'),list=$('rooms-list'),add=$('add-item-btn');section.querySelector('.sticky-title').textContent='Склад';add.parentElement.classList.add('r1851-add-wrap');add.prepend(icon1851('plus'));const label=document.createElement('h2');label.className='r1851-rooms-label';label.textContent='ПОМЕЩЕНИЯ';list.before(label);
   let request=0;showRooms=async()=>{
-    if(currentUser?.role!=='admin')return;
+    if(!currentUser?.can_view_warehouse)return;
     const id=++request;showScreen('screen-rooms');updateNavActive('nav-rooms');$('batch-actions').style.display='none';
     loadLowStock();
     if(!list.querySelector('.r1851-room-card')){const skeleton=document.createElement('div');skeleton.className='card';skeleton.textContent='Загрузка помещений…';list.replaceChildren(skeleton)}
-    try{const rooms=await api('/api/locations_view');if(id!==request||currentUser?.role!=='admin')return;list.replaceChildren(...rooms.map(roomCard1851));if(!rooms.length)list.textContent='Нет помещений'}catch(e){if(id!==request)return;if(list.querySelector('.r1851-room-card'))notify(e.message||'Не удалось обновить помещения');else list.textContent=e.message||'Не удалось загрузить помещения'}
+    try{const rooms=await api('/api/locations_view');if(id!==request||!currentUser?.can_view_warehouse)return;list.replaceChildren(...rooms.map(roomCard1851));if(!rooms.length)list.textContent='Нет помещений'}catch(e){if(id!==request)return;if(list.querySelector('.r1851-room-card'))notify(e.message||'Не удалось обновить помещения');else list.textContent=e.message||'Не удалось загрузить помещения'}
   };
 }

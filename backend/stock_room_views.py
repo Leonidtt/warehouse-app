@@ -36,13 +36,15 @@ def list_stock_rooms(conn):
     return result
 
 
-def stock_room_detail(conn, location_id):
+def stock_room_detail(conn, location_id, *, include_prices):
     location = conn.execute("SELECT name FROM locations WHERE id=?", (location_id,)).fetchone()
     if location is None:
         return None
     name = location["name"]
     columns = """i.code, i.name, i.kind, i.category, i.serial_number,
-                 i.needs_repair, i.price, i.budget_tag, i.buyout_status, i.quantity_many"""
+                 i.needs_repair, i.budget_tag, i.buyout_status, i.quantity_many"""
+    if include_prices:
+        columns += ", i.price"
     if normalize_location(name) == "техника":
         # Open checkouts can still reference their original room after consolidation.
         available = conn.execute(f"""

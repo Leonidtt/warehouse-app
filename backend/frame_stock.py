@@ -84,7 +84,7 @@ def apply_change(conn, req, actor):
     return {'before':before,'after':after,'difference':None if before is None else after-before}
 
 
-def read_frames(conn):
+def read_frames(conn, *, include_history):
     now = datetime.now(timezone(timedelta(hours=3)))
     day = now.replace(hour=0,minute=0,second=0,microsecond=0)
     bounds = [day, day-timedelta(days=day.weekday()), day.replace(day=1)]
@@ -95,13 +95,16 @@ def read_frames(conn):
         r.update(group=GROUPS[i//2],orientation=ORIENTATIONS[i%2])
         r['total']=total(r['boxes'],r['packs'],r['loose']) if r['counted_at'] else None
         r['low']=r['total'] is not None and r['minimum'] is not None and r['total']<r['minimum']
-        r['usage']=[conn.execute("SELECT COALESCE(SUM(-delta),0) FROM frame_events WHERE position=? AND kind IN ('issue','transfer') AND created_at>=?",(r['id'],d)).fetchone()[0] for d in bounds]
+        if include_history:
+            r['usage']=[conn.execute("SELECT COALESCE(SUM(-delta),0) FROM frame_events WHERE position=? AND kind IN ('issue','transfer') AND created_at>=?",(r['id'],d)).fetchone()[0] for d in bounds]
         rows.append(r)
+    if not include_history:
+        return {'rows':rows}
     shipments=[dict(r) for r in conn.execute("SELECT destination, SUM(-delta) AS quantity FROM frame_events WHERE kind='transfer' AND created_at>=? GROUP BY destination ORDER BY quantity DESC,destination",(bounds[2],))]
     return {'rows':rows,'shipments':shipments,'events':[dict(r) for r in conn.execute('SELECT * FROM frame_events ORDER BY id DESC LIMIT 100')]}
 
 
-def register_frames(app, check_admin, transaction, audit):
+def register_frames(app, check_admin, check_view, transaction, audit):
     with transaction() as conn:
         init_frames(conn)
 
@@ -117,9 +120,9 @@ def register_frames(app, check_admin, transaction, audit):
 
     @app.get('/api/frames')
     def frames_get(x_init_data: Optional[str]=Header(None)):
-        admin(x_init_data)
+        actor=check_view(x_init_data)
         with transaction() as conn:
-            return read_frames(conn)
+            return read_frames(conn, include_history=actor['role']=='admin')
 
     @app.post('/api/frames')
     def frames_change(req: Change,x_init_data: Optional[str]=Header(None)):
@@ -140,7 +143,7 @@ class MaterialChange(BaseModel):
     destination: constr(max_length=200) = ''
     comment: constr(max_length=500) = ''
 
-def register_materials(app, check_admin, transaction, audit):
+def register_materials(app, check_admin, check_view, transaction, audit):
     with transaction() as conn:
         conn.execute("""CREATE TABLE IF NOT EXISTS material_stock (
             position TEXT PRIMARY KEY, boxes INTEGER NOT NULL DEFAULT 0 CHECK(boxes>=0),
@@ -156,10 +159,12 @@ def register_materials(app, check_admin, transaction, audit):
 
     @app.get('/api/materials')
     def materials_get(x_init_data: Optional[str]=Header(None)):
-        check_admin(x_init_data)
+        actor=check_view(x_init_data)
         with transaction() as conn:
-            return {'rows':[dict(r) for r in conn.execute('SELECT * FROM material_stock ORDER BY position')],
-                    'events':[dict(r) for r in conn.execute('SELECT * FROM material_events ORDER BY id DESC LIMIT 500')]}
+            result={'rows':[dict(r) for r in conn.execute('SELECT * FROM material_stock ORDER BY position')]}
+            if actor['role']=='admin':
+                result['events']=[dict(r) for r in conn.execute('SELECT * FROM material_events ORDER BY id DESC LIMIT 500')]
+            return result
 
     @app.post('/api/materials')
     def materials_change(req: MaterialChange, x_init_data: Optional[str]=Header(None)):
