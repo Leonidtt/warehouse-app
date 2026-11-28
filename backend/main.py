@@ -2004,6 +2004,10 @@ def main_pwa_redirect():
 
 _WAREHOUSE_VERSION_FILES=tuple(sorted(p for p in _MAIN_PWA_DIR.iterdir() if p.suffix in (".py",".html",".css",".js")))
 _WAREHOUSE_VERSION=hashlib.sha256(b"".join(p.name.encode("utf-8")+b"\\0"+hashlib.sha256(p.read_bytes()).digest() for p in _WAREHOUSE_VERSION_FILES)).hexdigest()[:20]
+_WAREHOUSE_VERSION_META = (
+    f'<meta name="warehouse-app-version" content="{_WAREHOUSE_VERSION}">'
+    f'<meta name="warehouse-release-version" content="{APP_VERSION}">'
+)
 
 @app.get("/app/version", include_in_schema=False)
 def warehouse_version():
@@ -2050,7 +2054,7 @@ def main_pwa_home():
     </style>'''
     html=html.replace(title_marker,title_marker+'\n    '+meta,1)
     html=html.replace(login_marker,"JSON.stringify({code:$('web-code').value,pwa:true})",1)
-    html=html.replace('</head>',styles+'<meta name="warehouse-app-version" content="'+_WAREHOUSE_VERSION+'"></head>',1)
+    html=html.replace('</head>',styles+_WAREHOUSE_VERSION_META+'</head>',1)
     html=html.replace('</body>','<script src="/pwa/client.js?v=2"></script>\n</body>',1)
     return HTMLResponse(html,headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"})
 
@@ -2083,5 +2087,5 @@ def main_pwa_icon(size:int):
 @app.get("/index.html")
 def serve_main():
     html=(_MAIN_PWA_DIR / "index.html").read_text(encoding="utf-8")
-    html=html.replace("</head>",'<meta name="warehouse-app-version" content="'+_WAREHOUSE_VERSION+'"></head>',1)
+    html=html.replace("</head>",_WAREHOUSE_VERSION_META+'</head>',1)
     return HTMLResponse(html,headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"})

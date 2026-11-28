@@ -73,10 +73,14 @@ class WarehouseSmokeTest(unittest.TestCase):
         version = self.client.get("/app/version").json()["version"]
         self.assertRegex(version, r"^[0-9a-f]{20}$")
         marker = f'<meta name="warehouse-app-version" content="{version}">'
+        release_marker = f'<meta name="warehouse-release-version" content="{self.main["APP_VERSION"]}">'
         for path in ("/", "/pwa/"):
             response = self.client.get(path)
             self.assertEqual(response.status_code, 200)
             self.assertIn(marker, response.text)
+            self.assertIn(release_marker, response.text)
+            self.assertIn('id="app-update-notice"', response.text)
+            self.assertEqual(response.headers["cache-control"], "no-store")
         self.assertIn("/pwa/manifest.webmanifest", response.text)
         assets = ("/pwa/manifest.webmanifest", "/pwa/sw.js", "/warehouse-v18.js", "/warehouse-v18.css")
         for path in assets:
