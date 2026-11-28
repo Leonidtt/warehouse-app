@@ -191,8 +191,8 @@
         @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .calendar-grid17{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0;text-align:center}.calendar-grid17 button{font-size:12px;padding:8px 2px;margin:0;box-shadow:none}.calendar-grid17 span{font-size:12px;color:var(--text-muted)}
 </style>
-    <link rel="stylesheet" href="/warehouse-v18.css?v=1904">
-    <script src="/warehouse-v18.js?v=20261128-stock-ui"></script>
+    <link rel="stylesheet" href="/warehouse-v18.css?v=20261128-item-card">
+    <script src="/warehouse-v18.js?v=20261128-item-card"></script>
     <link rel="stylesheet" href="/release-v182.css?v=1875">
     <script src="/release-v182.js?v=20261128-stock8"></script>
     <link rel="stylesheet" href="/release-v183.css">
@@ -200,11 +200,11 @@
     <link rel="stylesheet" href="/release-v184.css?v=20261126-apple">
     <script src="/release-v184.js?v=20261126-apple"></script>
     <link rel="stylesheet" href="/release-v185.css?v=1873">
-    <script src="/release-v185.js?v=1902"></script>
+    <script src="/release-v185.js?v=20261128-room-controls"></script>
     <link rel="stylesheet" href="/delivery_schedule.css?v=20261128-ui1">
     <script src="/delivery_schedule.js?v=20261128-ui1"></script>
     <link rel="stylesheet" href="/catalog_refinements.css?v=5">
-    <script src="/catalog_refinements.js?v=6"></script>
+    <script src="/catalog_refinements.js?v=7"></script>
 <script src="/beta_reference_design.js?v=20261128-unified-ui"></script>
 <style>
 .screen .card{padding:10px;border-radius:12px;margin-bottom:6px;box-shadow:none}
@@ -337,7 +337,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
 </style>
     <link rel="stylesheet" href="/beta_appearance.css?v=1">
     <link rel="stylesheet" href="/beta_refined_ui.css?v=20261128-rx1hs">
-<link rel="stylesheet" href="/beta_reference_design.css?v=20261128-stock-ui">
+<link rel="stylesheet" href="/beta_reference_design.css?v=20261128-interface-review">
 <script src="/frame-stock.js?v=5" defer></script>
 </head>
 <body>
@@ -428,14 +428,13 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         </div>
     </div>
 
-    <div id="screen-register" class="screen hidden" style="padding-top: 40px;">
-        <h1 style="text-align: center; margin-bottom: 10px; font-size: 28px; letter-spacing: -1px;">Регистрация</h1>
-        <p style="text-align: center; color: var(--text-muted); margin-bottom: 30px; font-size: 15px;">Пожалуйста, укажите вашу Фамилию и Имя</p>
-        <div class="input-group">
-            <label>Ваша Фамилия и Имя</label>
-            <input id="reg-name" placeholder="Например, Петров Иван">
-        </div>
-        <button onclick="doRegister()" id="reg-btn" style="margin-top: 10px;">Зарегистрироваться</button>
+    <div id="screen-register" class="screen hidden">
+        <section class="beta-entry-card" aria-labelledby="register-title">
+            <h1 id="register-title">Регистрация</h1>
+            <label for="reg-name" class="beta-entry-label">Фамилия и имя</label>
+            <input id="reg-name" autocomplete="name" placeholder="Например, Петров Иван">
+            <button type="button" onclick="doRegister()" id="reg-btn">Зарегистрироваться</button>
+        </section>
     </div>
 
     <div id="screen-main" class="screen hidden">
@@ -660,52 +659,58 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         </div>
 
         <article class="beta-item-card" aria-labelledby="item-title">
-            <div class="beta-item-hero">
-                <div>
-                    <h2 id="item-title">Товар</h2>
-                    <div class="warehouse-item-code">
+            <section class="beta-item-overview" aria-labelledby="item-title">
+                <div class="beta-item-hero">
+                    <div>
+                        <h2 id="item-title">Товар</h2>
                         <div class="meta" id="item-code-category"></div>
-                        <button class="secondary compact hidden" type="button" id="item-qr-quick" onclick="showQr()" aria-label="QR-этикетка расходника">QR</button>
                     </div>
+                    <span class="status-badge" id="item-status-box"></span>
                 </div>
-                <span class="status-badge" id="item-status-box"></span>
-            </div>
-            <div id="item-stock-rows" class="beta-item-tiles"></div>
-            <div id="actions"></div>
+                <div id="item-stock-rows" class="beta-item-details"></div>
+                <div id="actions"></div>
+            </section>
 
             <details class="beta-item-disclosure hidden" id="item-kit-section" open>
-                <summary>Комплектация</summary>
-                <div id="kit-box" class="beta-item-tiles"></div>
+                <summary data-item-icon="grid">Комплектация</summary>
+                <div id="kit-box" class="beta-item-details"></div>
             </details>
             <details class="beta-item-disclosure" id="item-extra-section">
-                <summary>Дополнительно</summary>
-                <div id="item-facts" class="beta-item-tiles"></div>
-                <div id="beta-item-tools">
-                    <button type="button" class="secondary hidden" onclick="showEditForm()" id="edit-btn">Редактировать</button>
-                    <button type="button" class="secondary" id="item-qr-details" onclick="showQr()">QR-этикетка</button>
+                <summary data-item-icon="file">Дополнительно</summary>
+                <div id="item-facts" class="beta-item-details"></div>
+                <div class="beta-item-section-body">
+                    <div id="item-additional-actions"></div>
+                    <div id="repairs-v17"></div>
+                    <button type="button" class="danger" onclick="markRepair()" id="repair-btn">Отметить как «Требует ремонта»</button>
+                    <button type="button" class="secondary" onclick="markLost()" id="lost-btn">Не нашёл на месте</button>
                 </div>
-                <div id="item-additional-actions"></div>
-                <div id="repairs-v17"></div>
+            </details>
 
-                <div id="booking-section">
-                    <h2 style="font-size: 18px; margin: 24px 0 12px; font-weight: 700; letter-spacing: -0.5px;">Бронирование</h2>
+            <div id="beta-item-tools" role="group" aria-label="Действия с товаром">
+                <button type="button" class="secondary hidden" data-item-icon="edit" onclick="showEditForm()" id="edit-btn">Редактировать</button>
+                <button type="button" class="secondary" data-item-icon="scan" id="item-qr-details" onclick="showQr()">QR-этикетка</button>
+                <button type="button" class="secondary" data-item-icon="clock" onclick="showItemHistory()">История</button>
+            </div>
+
+            <details class="beta-item-disclosure" id="booking-section">
+                <summary data-item-icon="calendar">Бронирование</summary>
+                <div class="beta-item-section-body">
                     <div id="bookings-list"></div>
                     <div class="date-row">
                         <div class="input-group"><label for="book-from">От</label><input type="date" id="book-from"></div>
                         <div class="input-group"><label for="book-to">До</label><input type="date" id="book-to"></div>
                     </div>
-                    <button class="secondary" onclick="doBook()" style="margin-top: 10px;">Забронировать</button>
+                    <button type="button" class="secondary" onclick="doBook()">Забронировать</button>
                 </div>
-
-                <h2 style="font-size: 18px; margin: 24px 0 12px; font-weight: 700; letter-spacing: -0.5px;">Комментарии</h2>
-                <div id="comments-list"></div>
-                <div class="input-group"><input id="comment-text" placeholder="Написать комментарий..."></div>
-                <button class="secondary" onclick="doComment()">Отправить</button>
-
-                <button class="danger" onclick="markRepair()" id="repair-btn" style="margin-bottom:10px;">🔧 Отметить как «Требует ремонта»</button>
-                <button class="secondary" onclick="markLost()" id="lost-btn">Не нашёл на месте</button>
             </details>
-            <button type="button" class="beta-item-history" onclick="showItemHistory()">История</button>
+            <details class="beta-item-disclosure" id="item-comments-section">
+                <summary data-item-icon="message">Комментарии</summary>
+                <div class="beta-item-section-body">
+                    <div id="comments-list"></div>
+                    <input type="text" id="comment-text" aria-label="Комментарий" placeholder="Написать комментарий">
+                    <button type="button" class="secondary" onclick="doComment()">Отправить</button>
+                </div>
+            </details>
         </article>
     </div>
 
@@ -866,7 +871,16 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         </div>
     </div>
 
-    <div id="screen-login" class="screen hidden"><div class="login-card card"><h1>Склад</h1><p>Открой склад в Telegram, нажми «Вход на сайт» на Главной и введи полученный код.</p><input id="web-code" autocomplete="one-time-code" placeholder="XXXX-XXXX-XXXX" maxlength="16"><button onclick="webLogin(this)">Войти</button><p class="meta">Код действует 5 минут и только один раз.</p></div></div>
+    <div id="screen-login" class="screen hidden">
+        <section class="login-card beta-entry-card" aria-labelledby="login-title">
+            <h1 id="login-title">Вход в Склад</h1>
+            <p>Открой Склад в Telegram, выбери «Сайт» в настройках или профиле и введи одноразовый код.</p>
+            <label for="web-code" class="beta-entry-label">Код входа</label>
+            <input id="web-code" autocomplete="one-time-code" placeholder="XXXX-XXXX-XXXX" maxlength="16">
+            <button type="button" onclick="webLogin(this)">Войти</button>
+            <p class="meta">Код действует 5 минут и только один раз.</p>
+        </section>
+    </div>
     <div id="screen-extra" class="screen hidden"><div class="sticky-header"><button class="sticky-back" onclick="goBack()">← Назад</button><div id="extra-title" class="sticky-title"></div></div><div id="extra-content"></div></div>
     <section id="screen-buyout-sheet" class="screen hidden">
         <div class="sticky-header">
@@ -1117,36 +1131,40 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             } catch (e) { notify(e.message); setLoading(btn, false); } 
         }
 
-        function editMyName() {
-            const overlayId = 'modal-myname-' + Date.now();
-            const overlay = document.createElement('div');
-            overlay.id = overlayId;
-            overlay.style.cssText = 'position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:10000; display:flex; align-items:center; justify-content:center; padding:20px; backdrop-filter: blur(5px);';
-            overlay.innerHTML = `
-                <div style="background:var(--card-bg); padding:20px; border-radius:20px; width:100%; max-width:400px; box-shadow:0 10px 30px rgba(0,0,0,0.3); border: 1px solid var(--border);">
-                    <h3 style="margin-top:0; margin-bottom:16px; font-size:18px;">Изменить моё имя</h3>
-                    <input id="edit-myname-input-${overlayId}" type="text" value="${escapeOwnerText(currentUser.full_name || '')}" style="width:100%; padding:14px; margin-bottom:16px; border-radius:12px; border:1px solid var(--border); background:var(--skeleton-bg); color:var(--text); font-size:16px;">
-                    <div style="display:flex; gap:10px;">
-                        <button class="secondary" style="margin:0; flex:1;" onclick="document.getElementById('${overlayId}').remove()">Отмена</button>
-                        <button class="ok" style="margin:0; flex:1;" onclick="saveMyName('${overlayId}', this)">Сохранить</button>
-                    </div>
-                </div>
-            `;
-            document.body.appendChild(overlay);
-            document.getElementById(`edit-myname-input-${overlayId}`).focus();
+        function nameSheet17(title, initial, save, minimumLength = 1) {
+            const {o, b} = overlay17(title);
+            const input = field17(b, 'Фамилия и имя', initial);
+            input.autocomplete = 'name';
+            const actions = document.createElement('div');
+            actions.className = 'beta-sheet-actions';
+            b.append(actions);
+            btn17(actions, 'Отмена', () => o.remove());
+            const submit = btn17(actions, 'Сохранить', async () => {
+                const name = input.value.trim();
+                if (name.length < minimumLength) {
+                    notify('Введите фамилию и имя');
+                    input.focus();
+                    return;
+                }
+                await save(name);
+                o.remove();
+                showToast('Имя сохранено');
+            }, 'ok');
+            input.addEventListener('keydown', event => {
+                if (event.key === 'Enter' && !event.isComposing) {
+                    event.preventDefault();
+                    submit.click();
+                }
+            });
+            input.focus();
         }
 
-        async function saveMyName(overlayId, btn) {
-            const name = document.getElementById(`edit-myname-input-${overlayId}`).value.trim();
-            if (name.length < 3) { notify("Введите Фамилию и Имя"); return; }
-            setLoading(btn, true, '...');
-            try {
-                await api("/api/register", { method: "POST", body: JSON.stringify({ full_name: name }) });
+        function editMyName() {
+            nameSheet17('Изменить моё имя', currentUser.full_name || '', async name => {
+                await api('/api/register', {method: 'POST', body: JSON.stringify({full_name: name})});
                 currentUser.full_name = name;
-                document.getElementById("user-info").innerHTML = `${escapeOwnerText(name)}<br><span style="color:var(--primary); font-size:10px;">${currentUser.is_owner ? 'Кладовщик' : ''}</span>`;
-                document.getElementById(overlayId).remove();
-                showToast("Имя сохранено");
-            } catch (e) { notify(e.message); setLoading(btn, false); }
+                $('user-info').innerHTML = `${escapeOwnerText(name)}<br><span style="color:var(--primary); font-size:10px;">${currentUser.is_owner ? 'Кладовщик' : ''}</span>`;
+            }, 3);
         }
 
         async function loadDailyReport() { try { const res = await api("/api/daily_report"); if (res.report) { document.getElementById("daily-report-box").classList.remove("hidden"); document.getElementById("report-text").innerHTML = escapeOwnerText(res.report).replace(/\n/g, '<br>'); } } catch (e) { console.log(e); } }
@@ -1270,7 +1288,10 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     const isOwner = u.is_owner === true;
                     const card = document.createElement('div');
                     card.className = 'card r185-user-card';
-                    const info = document.createElement('div'); info.className='r185-user-info'; info.style.cursor="pointer"; info.addEventListener("click",()=>userCard17(u));
+                    const info = document.createElement('button');
+                    info.type='button';
+                    info.className='r185-user-info';
+                    info.addEventListener('click',()=>userCard17(u));
                     const name = document.createElement('b'); name.textContent = u.full_name || '—'; info.appendChild(name);
                     const label = document.createElement('span');
                     label.className='r185-user-role';
@@ -1278,19 +1299,19 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     info.appendChild(label);
                     if(u.blocked){const blocked=document.createElement('span');blocked.className='r185-blocked';blocked.textContent='Заблокирован';info.append(blocked);}
                     if (u.held_items && u.held_items.length) {
-                        const held = document.createElement('div');
-                        held.style.cssText = 'font-size:11px; color:var(--warning); margin-top:4px;';
-                        held.textContent = 'Держит: ' + u.held_items.join(', '); info.appendChild(held);
+                        const held = document.createElement('span');
+                        held.className = 'r185-user-held';
+                        held.textContent = 'На руках: ' + u.held_items.join(', '); info.appendChild(held);
                     }
                     const controls = document.createElement('div'); controls.className='r185-user-controls';
                     const addButton = (label, cls, action) => {
-                        const button = document.createElement('button'); button.className = cls; button.textContent = label;
+                        const button = document.createElement('button'); button.type = 'button'; button.className = cls; button.textContent = label;
                         button.classList.add('r184-admin-dot');
                         button.addEventListener('click', action); controls.appendChild(button);
                     };
                     if (currentUser.is_owner && !isGuest && !isOwner) addButton('Роль', 'secondary', () => {const {o,b}=overlay17('Роль · '+u.full_name);for(const [v,l] of [['employee','Сотрудник'],['boss','Босс'],['admin','Администратор']])btn17(b,l,async()=>{if(!confirm('Назначить роль: '+l+'?'))return;await api('/api/users/'+u.tg_id+'/update',{method:'POST',body:JSON.stringify({full_name:u.full_name,role:v})});o.remove();loadUsers()})});
-                    if (currentUser.is_owner || (!isOwner && !isAdmin && !isBoss)) addButton('✏️', 'secondary', () => editUserNameModal(u.tg_id, u.full_name, u.role));
-                    if (currentUser.role === 'admin' && ((!isAdmin && !isBoss) || currentUser.is_owner) && !isOwner) addButton('🗑', 'danger', () => deleteUser(u.tg_id));
+                    if (currentUser.is_owner || (!isOwner && !isAdmin && !isBoss)) addButton('Изменить имя', 'secondary', () => editUserNameModal(u.tg_id, u.full_name, u.role));
+                    if (currentUser.role === 'admin' && ((!isAdmin && !isBoss) || currentUser.is_owner) && !isOwner) addButton('Удалить', 'danger', () => deleteUser(u.tg_id));
                     if(currentUser.is_owner && !isOwner && !isGuest && u.tg_id>0) addButton(u.blocked?'Разблокировать':'Блокировать',u.blocked?'secondary':'danger',async()=>{try{if(await block185(u.tg_id,!u.blocked,u.full_name||u.username||'Пользователь'))loadUsers()}catch(e){notify(e.message)}});
                     card.append(info, telegramNick185(u), controls); list.appendChild(card);
                 }
@@ -1308,35 +1329,13 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             try { await api(`/api/users/${tg_id}`, { method: "DELETE" }); showToast("Пользователь удален"); loadUsers(); } catch (e) { notify(e.message); }
         }
 
-        function editUserNameModal(tg_id, oldName, role) {
-            const overlayId = 'modal-user-' + Date.now();
-            const overlay = document.createElement('div');
-            overlay.id = overlayId;
-            overlay.style.cssText = 'position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:10000; display:flex; align-items:center; justify-content:center; padding:20px; backdrop-filter: blur(5px);';
-            overlay.innerHTML = `
-                <div style="background:var(--card-bg); padding:20px; border-radius:20px; width:100%; max-width:400px; box-shadow:0 10px 30px rgba(0,0,0,0.3); border: 1px solid var(--border);">
-                    <h3 style="margin-top:0; margin-bottom:16px; font-size:18px;">Изменить имя</h3>
-                    <input id="edit-user-input-${overlayId}" type="text" value="${escapeOwnerText(oldName)}" style="width:100%; padding:14px; margin-bottom:16px; border-radius:12px; border:1px solid var(--border); background:var(--skeleton-bg); color:var(--text); font-size:16px;">
-                    <div style="display:flex; gap:10px;">
-                        <button class="secondary" style="margin:0; flex:1;" onclick="document.getElementById('${overlayId}').remove()">Отмена</button>
-                        <button class="ok" style="margin:0; flex:1;" onclick="saveUserName(${tg_id}, '${role}', '${overlayId}', this)">Сохранить</button>
-                    </div>
-                </div>
-            `;
-            document.body.appendChild(overlay);
-            document.getElementById(`edit-user-input-${overlayId}`).focus();
-        }
-
-        async function saveUserName(tg_id, role, overlayId, btn) {
-            const name = document.getElementById(`edit-user-input-${overlayId}`).value.trim();
-            if (!name) return;
-            setLoading(btn, true, '...');
-            try { 
-                await api(`/api/users/${tg_id}/update`, { method: "POST", body: JSON.stringify({ full_name: name, role: role }) }); 
-                showToast("Имя сохранено"); 
-                document.getElementById(overlayId).remove();
-                loadUsers(); 
-            } catch (e) { notify(e.message); setLoading(btn, false); }
+        function editUserNameModal(tgId, oldName, role) {
+            nameSheet17('Изменить имя', oldName, async name => {
+                await api(`/api/users/${tgId}/update`, {
+                    method: 'POST', body: JSON.stringify({full_name: name, role}),
+                });
+                await loadUsers();
+            });
         }
 
         function showUsers() { if(currentUser?.role!=="admin")return; loadUsers(); showScreen("screen-users"); }
@@ -1968,18 +1967,18 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             return amount;
         }
 
-        function itemTile(label, value, price = false) {
-            const tile = document.createElement('div');
-            tile.className = 'beta-item-tile';
+        function itemDetailRow(label, value, price = false) {
+            const row = document.createElement('div');
+            row.className = 'beta-item-detail-row';
             const caption = document.createElement('span');
-            caption.className = price ? 'beta-admin-price' : 'beta-item-tile-label';
+            caption.className = price ? 'beta-admin-price' : 'beta-item-detail-label';
             if (price) caption.title = 'Только для администраторов';
             caption.textContent = label;
             const amount = document.createElement('strong');
-            amount.className = 'beta-item-tile-value';
+            amount.className = 'beta-item-detail-value';
             amount.textContent = value;
-            tile.append(amount, caption);
-            return tile;
+            row.append(caption, amount);
+            return row;
         }
 
         async function openItem(code) {
@@ -1990,8 +1989,6 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 const data=await api(`/api/items/${encodeURIComponent(code)}`);
                 if(requestId!==itemRequest184||epoch!==screenEpoch184)return;
                 currentItem=data;
-                $('item-qr-quick').classList.toggle('hidden', data.kind !== 'consumable');
-                $('item-qr-details').classList.toggle('hidden', data.kind === 'consumable');
                 document.getElementById("item-title").textContent = currentItem.name; 
                 
                 document.getElementById("repair-btn").style.display = currentItem.kind === 'consumable' ? 'none' : 'block'; 
@@ -2002,8 +1999,8 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 const canSeePrices = currentUser.role === 'admin';
                 $('item-code-category').textContent = [item.code, item.category || (isEquipment ? 'Оборудование' : 'Расходники')].join(' · ');
 
-                const factTiles = $('item-facts');
-                factTiles.replaceChildren();
+                const factRows = $('item-facts');
+                factRows.replaceChildren();
                 const facts = [
                     ['Тип', isEquipment ? 'Оборудование' : 'Расходник'],
                     ['Бюджет', item.budget_tag],
@@ -2012,7 +2009,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     ['На выкупе у', isEquipment && item.buyout_status],
                 ];
                 for (const [label, value] of facts) {
-                    if (value) factTiles.append(itemTile(label, value));
+                    if (value) factRows.append(itemDetailRow(label, value));
                 }
 
                 const kit = $('kit-box');
@@ -2024,14 +2021,14 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                         const name = key==='flash' ? flashModelLabel1853(item.kit_flash) : item['kit_' + key];
                         const price = canSeePrices ? Number(item['price_' + key]) || 0 : 0;
                         if (!name && !price) continue;
-                        const tile = name
-                            ? itemTile(label, name)
-                            : itemTile(label + ' · админы', money17(price), true);
-                        if (name && price > 0) tile.append(adminPrice(price));
-                        kit.append(tile);
+                        const row = name
+                            ? itemDetailRow(label, name)
+                            : itemDetailRow(label + ' · админы', money17(price), true);
+                        if (name && price > 0) row.append(adminPrice(price));
+                        kit.append(row);
                         componentTotal += price;
                     }
-                    if (componentTotal > 0) kit.append(itemTile('Комплект · админы', money17(componentTotal), true));
+                    if (componentTotal > 0) kit.append(itemDetailRow('Комплект · админы', money17(componentTotal), true));
                 }
                 kitSection.classList.toggle('hidden', !kit.childElementCount);
                 kitSection.open = true;
@@ -2052,19 +2049,19 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 $('repair-btn').textContent = item.needs_repair ? 'Вернуть в строй' : 'Отметить как «Требует ремонта»';
                 const stocks = $('item-stock-rows');
                 const unit = isEquipment ? 'шт.' : item.unit;
-                stocks.replaceChildren(...item.stocks.map(stock => itemTile(stock.location_name, stock.quantity + ' ' + unit)));
-                if (!isEquipment) stocks.append(itemTile('Минимальный остаток', item.min_stock + ' ' + unit));
+                stocks.replaceChildren(...item.stocks.map(stock => itemDetailRow(stock.location_name, stock.quantity + ' ' + unit)));
+                if (!isEquipment) stocks.append(itemDetailRow('Минимальный остаток', item.min_stock + ' ' + unit));
                 if (holder?.taken_for) {
-                    stocks.append(itemTile(holder.handed_at ? 'Передано' : 'Получатель', holder.taken_for));
+                    stocks.append(itemDetailRow(holder.handed_at ? 'Передано' : 'Получатель', holder.taken_for));
                 }
-                if (holder?.return_plan) stocks.append(itemTile('Ответ о возврате', holder.return_plan));
-                if (canSeePrices && item.price) stocks.append(itemTile('Цена · админы', money17(item.price), true));
+                if (holder?.return_plan) stocks.append(itemDetailRow('Ответ о возврате', holder.return_plan));
+                if (canSeePrices && item.price) stocks.append(itemDetailRow('Цена · админы', money17(item.price), true));
                 if (canSeePrices && item.buyout) {
                     for (const [label, value] of [
                         ['Сумма выкупа', item.buyout.total],
                         ['Выплачено', item.buyout.paid],
                         ['Осталось выплатить', item.buyout.remaining],
-                    ]) stocks.append(itemTile(label, money17(value), true));
+                    ]) stocks.append(itemDetailRow(label, money17(value), true));
                 }
 
                 const bookingSection = $('booking-section');
@@ -3129,9 +3126,23 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             }
             box.append(list);
         }
-        async function showExtra(section){const titles={categories:'Категории',finance:'Финансы',purchases:'Закупки',archive:'Архив',audit:'Журнал администратора',bookings:'Календарь бронирований',inventorylog:'История инвентаризации'};$('extra-title').textContent=titles[section];showScreen('screen-extra');const box=$('extra-content');box.className='data-list';box.textContent='Загрузка…';try{if(section==='categories'){await renderCategorySettings(box);}else if(section==='finance'){const [r,items]=await Promise.all([api('/api/dashboard'),api('/api/items')]);box.replaceChildren();const f=r.finance;if(!f)throw Error('Нет доступа');for(const [label,key]of [['Стоимость всего','total'],['На руках','on_hand'],['В ремонте','repair'],['Расходники','consumables'],['Учтённые закупки за 30 дней','receipt_cost_30_days']])card17(box,label).append(adminPrice(f[key]));renderFinanceBars17(box,f.by_category);renderFinanceEquipment17(box,items);}else if(section==='purchases'){const rows=await api('/api/purchases');box.replaceChildren();if(!rows.length)box.textContent='Все запасы выше минимума';for(const r of rows){const c=card17(box,r.name,`Осталось: ${r.remaining} ${r.unit}\nМинимум: ${r.min_stock}\nРасход за 30 дней: ${r.used_30_days}\nДокупить: ${r.suggested_quantity}\nПоставщик: ${r.supplier||'—'}`);if(r.price!==undefined)c.append(adminPrice(r.suggested_quantity*r.price));btn17(c,'Открыть товар',()=>openItem(r.code));if(currentUser.role==='admin')btn17(c,'Принять закупку',()=>replenish17(r.code,r.suggested_quantity,r.price,()=>showExtra('purchases')))}}else if(section==='archive'){const rows=await api('/api/archive');box.replaceChildren();if(!rows.length)box.textContent='Архив пуст';for(const r of rows){const c=card17(box,r.name,r.code);btn17(c,'Восстановить',async()=>{await api('/api/archive/'+encodeURIComponent(r.code)+'/restore',{method:'POST'});showToast('Восстановлено');showExtra(section);loadItems()})}}else if(section==='audit'){const rows=await api('/api/audit');box.replaceChildren();if(!rows.length)box.textContent='Нет записей';for(const r of rows)card17(box,r.action,`${r.created_at} · ${r.full_name||'—'}\n${r.subject}`)}else if(section==='inventorylog'){const rows=await api('/api/inventory_runs');box.replaceChildren();if(!rows.length)box.textContent='Нет проверок';for(const r of rows)card17(box,r.name||'Комната',`${r.created_at} · ${r.full_name||'—'}\n${r.report.differences?.length? r.report.differences.map(d=>d.code+': '+d.actual+' / '+d.expected).join('\n'):'Без расхождений'}`)}else if(section==='bookings'){const rows=await api('/api/booking_calendar');box.replaceChildren();renderCalendar17(box,rows);if(!rows.length)card17(box,'Нет предстоящих броней');for(const r of rows){const c=card17(box,r.name,`${r.date_from} — ${r.date_to}\n${r.full_name||'—'}`);btn17(c,'Открыть товар',()=>openItem(r.item_code));if(r.user_id===currentUser.tg_id||currentUser.role==='admin')btn17(c,'Отменить бронь',async()=>{if(confirm('Отменить бронь?')){await api('/api/bookings/id/'+r.id,{method:'DELETE'});showExtra(section);loadMyBookings();loadDashboard17()}})}}}catch(e){box.textContent=e.message}}
+        async function showExtra(section){const titles={categories:'Категории',finance:'Финансы',purchases:'Закупки',archive:'Архив',audit:'Журнал администратора',bookings:'Календарь бронирований',inventorylog:'История инвентаризации'};$('extra-title').textContent=titles[section];showScreen('screen-extra');const box=$('extra-content');box.className='data-list';box.textContent='Загрузка…';try{if(section==='categories'){await renderCategorySettings(box);}else if(section==='finance'){const [r,items]=await Promise.all([api('/api/dashboard'),api('/api/items')]);box.replaceChildren();const f=r.finance;if(!f)throw Error('Нет доступа');const costs=card17(box,'Стоимость');const costRows=document.createElement('div');costRows.className='beta-item-details';for(const [label,key]of [['Всего','total'],['На руках','on_hand'],['В ремонте','repair'],['Расходники','consumables'],['Учтённые закупки за 30 дней','receipt_cost_30_days']])costRows.append(itemDetailRow(label,money17(f[key]),true));costs.append(costRows);renderFinanceBars17(box,f.by_category);renderFinanceEquipment17(box,items);}else if(section==='purchases'){const rows=await api('/api/purchases');box.replaceChildren();if(!rows.length)box.textContent='Все запасы выше минимума';for(const r of rows){const c=card17(box,r.name,`Осталось: ${r.remaining} ${r.unit}\nМинимум: ${r.min_stock}\nРасход за 30 дней: ${r.used_30_days}\nДокупить: ${r.suggested_quantity}\nПоставщик: ${r.supplier||'—'}`);if(r.price!==undefined)c.append(adminPrice(r.suggested_quantity*r.price));btn17(c,'Открыть товар',()=>openItem(r.code));if(currentUser.role==='admin')btn17(c,'Принять закупку',()=>replenish17(r.code,r.suggested_quantity,r.price,()=>showExtra('purchases')))}}else if(section==='archive'){const rows=await api('/api/archive');box.replaceChildren();if(!rows.length)box.textContent='Архив пуст';for(const r of rows){const c=card17(box,r.name,r.code);btn17(c,'Восстановить',async()=>{await api('/api/archive/'+encodeURIComponent(r.code)+'/restore',{method:'POST'});showToast('Восстановлено');showExtra(section);loadItems()})}}else if(section==='audit'){const rows=await api('/api/audit');box.replaceChildren();if(!rows.length)box.textContent='Нет записей';for(const r of rows)card17(box,r.action,`${r.created_at} · ${r.full_name||'—'}\n${r.subject}`)}else if(section==='inventorylog'){const rows=await api('/api/inventory_runs');box.replaceChildren();if(!rows.length)box.textContent='Нет проверок';for(const r of rows)card17(box,r.name||'Комната',`${r.created_at} · ${r.full_name||'—'}\n${r.report.differences?.length? r.report.differences.map(d=>d.code+': '+d.actual+' / '+d.expected).join('\n'):'Без расхождений'}`)}else if(section==='bookings'){const rows=await api('/api/booking_calendar');box.replaceChildren();renderCalendar17(box,rows);if(!rows.length)card17(box,'Нет предстоящих броней');for(const r of rows){const c=card17(box,r.name,`${r.date_from} — ${r.date_to}\n${r.full_name||'—'}`);btn17(c,'Открыть товар',()=>openItem(r.item_code));if(r.user_id===currentUser.tg_id||currentUser.role==='admin')btn17(c,'Отменить бронь',async()=>{if(confirm('Отменить бронь?')){await api('/api/bookings/id/'+r.id,{method:'DELETE'});showExtra(section);loadMyBookings();loadDashboard17()}})}}}catch(e){box.textContent=e.message}}
         function userCard17(u){const {b}=overlay17(u.full_name||'Пользователь');if(currentUser.is_owner&&u.role)card17(b,'Роль',u.is_owner?'Главный администратор':u.role==='admin'?'Администратор':u.role==='guest'?'Гость':u.role==='boss'?'Босс':'Сотрудник');for(const code of u.held_items||[]){const item=allItems.find(i=>i.code===code);btn17(b,item?.name||code,()=>{b.parentElement.remove();openItem(code)})}if(!u.held_items?.length)card17(b,'На руках','Нет оборудования')}
-        function field17(parent,label,value='',type='text'){const g=document.createElement('div');g.className='input-group';const l=document.createElement('label');l.textContent=label;const e=document.createElement(type==='textarea'?'textarea':'input');if(type!=='textarea')e.type=type;if(type!=='file')e.value=value??'';g.append(l,e);parent.append(g);return e;}
+        let formFieldCount = 0;
+        function field17(parent, label, value = '', type = 'text') {
+            const group = document.createElement('div');
+            group.className = 'input-group';
+            const caption = document.createElement('label');
+            caption.textContent = label;
+            const field = document.createElement(type === 'textarea' ? 'textarea' : 'input');
+            field.id = 'beta-field-' + (++formFieldCount);
+            caption.htmlFor = field.id;
+            if (type !== 'textarea') field.type = type;
+            if (type !== 'file') field.value = value ?? '';
+            group.append(caption, field);
+            parent.append(group);
+            return field;
+        }
         async function loadRepairs17(code){const box=$('repairs-v17');box.replaceChildren();if(currentItem?.kind!=='equipment')return;try{const rows=await api(itemPath17(code,'/repairs'));if(currentItem?.code!==code)return;for(const r of rows){const c=card17(box,r.finished_at?'Завершённый ремонт':'Ремонт',`${r.description}\n${r.started_at}${r.finished_at?' — '+r.finished_at:''}`);if(currentUser.role==='admin'&&r.cost!==undefined)c.append(adminPrice(r.cost));if(r.has_photo){const im=document.createElement('img');im.alt='Фото ремонта';im.style.cssText='max-width:100%;max-height:220px;object-fit:contain';c.append(im);image17(im,'/api/repairs/'+r.id+'/photo').catch(()=>im.remove())}if(currentUser.role==='admin'||currentUser.tg_id===r.user_id){const f=field17(c,'Фото поломки','','file');f.accept='image/*';btn17(c,'Сохранить фото',async()=>{if(!f.files[0])throw Error('Выберите фото');const data=new FormData();data.append('photo',f.files[0]);await api('/api/repairs/'+r.id+'/photo',{method:'PUT',body:data});loadRepairs17(code);showToast('Фото сохранено')})}}}catch(e){console.log(e)}}
 
         async function markRepair(){const code=currentItem.code;try{const rows=await api(itemPath17(code,'/repairs'));const active=rows.find(r=>!r.finished_at);if(active){if(currentUser.role!=='admin')return notify('Завершить ремонт может администратор');const cost=prompt('Итоговая стоимость ремонта',String(active.cost||0));if(cost===null)return;await api(itemPath17(code,'/repairs/finish'),{method:'POST',body:JSON.stringify({description:active.description,cost:Number(cost)})})}else if(currentItem.needs_repair){await api(itemPath17(code,'/repair'),{method:'POST'})}else{const description=prompt('Что сломалось?');if(!description?.trim())return;await api(itemPath17(code,'/repairs'),{method:'POST',body:JSON.stringify({description:description.trim(),cost:0})})}showToast('Статус обновлён');openItem(code);loadItems();loadDashboard17()}catch(e){notify(e.message)}}

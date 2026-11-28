@@ -38,6 +38,7 @@
     const e=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node};
     sortSelect.classList.add('r186-sort-select');
     sortSelect.setAttribute('aria-label','Сортировка товаров');
+    sortSelect.querySelector('option[value="default"]').textContent='По статусу';
     filterButton.classList.add('r186-filter');
     filterButton.setAttribute('aria-label','Фильтры товаров');
     filterButton.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg><span>Фильтры</span>';
