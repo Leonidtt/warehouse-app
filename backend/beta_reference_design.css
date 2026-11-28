@@ -788,6 +788,14 @@ body #r191-stock-catalog .r191-stock-item .r1857-state{min-width:0;max-width:65%
 .r182-event-screen .r182-event-card .r182-event-field{
  padding:6px 8px;border:0;border-radius:8px;background:var(--beta-panel-raised);
 }
+#screen-th .r182-event-field{
+ grid-template-rows:1fr auto;gap:4px;
+}
+#screen-th .r182-event-field dt{
+ grid-row:1;color:var(--text);font-size:14px;font-weight:650;
+}
+#screen-th .r182-event-field dd{grid-row:2}
+#screen-th .r182-event-field .r182-event-value{font-size:12px}
 #screen-th .r182-event-card .r182-event-link{
  justify-content:flex-start;gap:var(--beta-control-gap);min-height:var(--beta-tap-size);
  padding:7px 8px!important;border:0;border-radius:var(--beta-control-radius)!important;
