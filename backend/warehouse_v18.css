@@ -85,11 +85,11 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
   list-style: none;
 }
 #screen-settings .v18-settings-group>summary::-webkit-details-marker { display: none; }
-#screen-settings .v18-settings-group>summary .v18-icon {
+#screen-settings .v18-settings-group>summary > .v18-icon {
   color: var(--text-muted);
   transition: transform 220ms ease;
 }
-#screen-settings .v18-settings-group[open]>summary .v18-icon { transform: rotate(90deg); }
+#screen-settings .v18-settings-group[open]>summary > .v18-icon { transform: rotate(90deg); }
 #screen-settings .v18-settings-group[open]>summary,
 .beta-category-settings details[open]>summary {
   background: var(--skeleton-bg);

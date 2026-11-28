@@ -191,10 +191,10 @@
         @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .calendar-grid17{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0;text-align:center}.calendar-grid17 button{font-size:12px;padding:8px 2px;margin:0;box-shadow:none}.calendar-grid17 span{font-size:12px;color:var(--text-muted)}
 </style>
-    <link rel="stylesheet" href="/warehouse-v18.css?v=20261128-item-form">
-    <script src="/warehouse-v18.js?v=20261128-labels"></script>
+    <link rel="stylesheet" href="/warehouse-v18.css?v=20261128-tab-groups">
+    <script src="/warehouse-v18.js?v=20261128-tab-groups"></script>
     <link rel="stylesheet" href="/release-v182.css?v=1875">
-    <script src="/release-v182.js?v=20261128-item-form"></script>
+    <script src="/release-v182.js?v=20261128-tab-groups"></script>
     <link rel="stylesheet" href="/release-v183.css">
     <script src="/release-v183.js?v=20261128-labels"></script>
     <link rel="stylesheet" href="/release-v184.css?v=20261126-apple">
@@ -205,7 +205,7 @@
     <script src="/delivery_schedule.js?v=20261128-ui1"></script>
     <link rel="stylesheet" href="/catalog_refinements.css?v=20261128-sort-menu">
     <script src="/catalog_refinements.js?v=20261128-sort-menu"></script>
-<script src="/beta_reference_design.js?v=20261128-unified-ui"></script>
+<script src="/beta_reference_design.js?v=20261128-tab-groups"></script>
 <style>
 .screen .card{padding:10px;border-radius:12px;margin-bottom:6px;box-shadow:none}
 #my-items-list .my-item-card{padding:7px 9px;margin-bottom:5px;border-radius:9px;gap:8px;box-shadow:none}
@@ -337,7 +337,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
 </style>
     <link rel="stylesheet" href="/beta_appearance.css?v=1">
     <link rel="stylesheet" href="/beta_refined_ui.css?v=20261128-rx1hs">
-<link rel="stylesheet" href="/beta_reference_design.css?v=20261128-item-form">
+<link rel="stylesheet" href="/beta_reference_design.css?v=20261128-tab-groups">
 <script src="/frame-stock.js?v=5" defer></script>
 </head>
 <body>
@@ -417,7 +417,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
     <div id="take-batch-actions" class="floating-bar">
         <div class="take-batch-layout">
             <div class="take-batch-primary">
-                <button type="button" class="secondary" onclick="openBatchTakeFor()">Взять для</button>
+                <button type="button" onclick="openBatchTakeFor()">Взять для</button>
                 <button type="button" onclick="executeBatchTake()">Взять себе</button>
             </div>
             <span id="batch-take-status" class="beta-batch-status" role="status"></span>
@@ -2304,7 +2304,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     if (currentItem.stocks.some(s => s.quantity > 0)) {
                         html += `<div class="beta-checkout-actions">
                             <button type="button" onclick="doCheckout()">Взять технику</button>
-                            <button type="button" class="secondary" onclick="doCheckoutFor()">Взять для…</button>
+                            <button type="button" onclick="doCheckoutFor()">Взять для…</button>
                         </div>`;
                     } else {
                         html += `<div class="status-badge status-broken" style="margin-top:20px;">На складе: 0 шт.</div>`;
@@ -2886,7 +2886,9 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 }else if(entry.total!==null){
                     state.append(element('strong','buyout-balance-source-total',money(entry.total)));
                 }
-                summary.append(identity,state,element('span','buyout-balance-chevron'));
+                const glyph=element('span','beta-row-icon');
+                glyph.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>';
+                summary.append(glyph,identity,state,element('span','buyout-balance-chevron'));
                 const fields=element('dl','buyout-balance-fields');
                 for(const column of columns){
                     if(column===buyer&&entry.name)continue;
@@ -2914,6 +2916,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             ]){
                 if(!group.length)continue;
                 const section=element('section','buyout-balance-group');
+                section.dataset.balanceKind=kind;
                 section.append(element('h2','buyout-balance-heading',label));
                 const recordsList=element('ul','buyout-balance-rows');
                 for(const entry of group)recordsList.append(buildEntry(entry,kind));
@@ -3264,7 +3267,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
       const preview=document.createElement('span');preview.className='beta-settings-preview';
       heading.append(name,preview);
       for(const n of [...summary.childNodes])if(n.nodeType===3)n.remove();
-      summary.prepend(heading);
+      summary.insertBefore(heading,summary.querySelector(':scope > .v18-icon'));
     }
     const refreshPreviews=()=>{
       for(const group of groups){

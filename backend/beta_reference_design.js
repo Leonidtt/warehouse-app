@@ -236,7 +236,7 @@ function installBetaReferenceDesign(){
       const button=make('button','r191-category');
       button.type='button';button.classList.add('r192-room-tile');button.dataset.roomKind=kind;
       button.append(make('span','r192-room-title',name));
-      const art=make('span','r192-room-art');art.setAttribute('aria-hidden','true');
+      const art=make('span','r192-room-art beta-row-icon');art.setAttribute('aria-hidden','true');
       art.append(svg(pict[oldRoomIcon[kind]]));
       button.append(art);
       button.onclick=async()=>{
