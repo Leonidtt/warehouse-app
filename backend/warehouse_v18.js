@@ -73,7 +73,6 @@ function installV18(openRoleMenu){
   const maintenance=group('Обслуживание',[[$('owner-terminal-btn'),'Терминал','web'],action("showExtra('audit')",'Журнал администратора','clock'),[btn('',sendOwnerBackup182),'Скачать резервную копию базы','file'],[btn('',()=>{if(confirm('Очистить настройки этого браузера?')){Object.keys(localStorage).filter(k=>k.startsWith('warehouse_main_')).forEach(k=>localStorage.removeItem(k));location.reload()}}),'Сбросить настройки браузера','refresh']],true);
   maintenance.id='beta-maintenance-settings';
   const footer=document.createElement('p');footer.className='v18-muted';footer.style.textAlign='center';footer.textContent='Склад Бета v18.5.9';settings.replaceChildren(settings_header,groups,footer);
-  $('screen-login').querySelector('.login-card p').textContent='Открой склад в Telegram, выбери «Сайт» в настройках или профиле и введи одноразовый код.';$('screen-login').querySelector('.login-card h1').textContent='Склад · v18.4';
   $('user-info').onclick=()=>{
     const {o,b}=overlay17('Мой профиль');
     const name=document.createElement('p');
@@ -101,8 +100,19 @@ function installV18(openRoleMenu){
   async function loadProfile(){try{profile=await api('/api/v18/profile');cacheSet17('v18_profile',JSON.stringify(profile));profileReady=true}catch(e){try{profile=JSON.parse(cacheGet17('v18_profile')||'null')||profile}catch(_){}profileReady=false;showToast('Настройки профиля недоступны','error')}}
   function saveProfile(){const snapshot=JSON.stringify(profile);cacheSet17('v18_profile',snapshot);if(!profileReady)return;profileQueue=profileQueue.catch(()=>{}).then(()=>api('/api/v18/profile',{method:'PUT',body:snapshot})).catch(e=>notify('Не сохранено на сервере: '+e.message))}
   function toggleFavorite(code){const n=profile.favorites.indexOf(code);if(n>=0)profile.favorites.splice(n,1);else profile.favorites.unshift(code);profile.favorites=profile.favorites.slice(0,300);saveProfile();renderFavorite();if(currentScreen==='screen-main')filterItems()}
-  function renderFavorite(){const f=$('v18-favorite');if(!f||!currentItem)return;const on=profile.favorites.includes(currentItem.code);f.innerHTML=ico('star')+' '+(on?'В избранном':'В избранное');f.classList.toggle('v18-star',on);f.setAttribute('aria-pressed',String(on))}
-  const favorite=btn('В избранное',()=>{if(currentItem)toggleFavorite(currentItem.code)},'star');favorite.id='v18-favorite';$('beta-item-tools').prepend(favorite);
+  function renderFavorite(){const f=$('v18-favorite');if(!f||!currentItem)return;const on=profile.favorites.includes(currentItem.code);f.querySelector('.beta-item-label').textContent=on?'В избранном':'В избранное';f.classList.toggle('v18-star',on);f.setAttribute('aria-pressed',String(on))}
+  const favorite=btn('В избранное',()=>{if(currentItem)toggleFavorite(currentItem.code)});
+  favorite.id='v18-favorite';
+  favorite.dataset.itemIcon='star';
+  favorite.setAttribute('aria-pressed','false');
+  $('beta-item-tools').prepend(favorite);
+  paths.message='<path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H10l-5 2 1.5-4.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M9 12h6"/>';
+  for(const row of $('screen-item').querySelectorAll('[data-item-icon]')){
+    const key=row.dataset.itemIcon;
+    const label=row.textContent.trim();
+    const arrow=row.tagName==='BUTTON'&&row!==favorite?ico('right'):'';
+    row.innerHTML='<span class="beta-item-icon">'+ico(key)+'</span><span class="beta-item-label">'+safe(label)+'</span>'+arrow;
+  }
   const oldOpenItem=openItem;openItem=async code=>{await oldOpenItem(code);if(currentItem?.code===code&&currentScreen==='screen-item'){profile.recent=[code,...profile.recent.filter(x=>x!==code)].slice(0,30);saveProfile();renderFavorite()}};
   function showCollection(key){const {o,b}=overlay17(key==='favorites'?'Избранное':'Недавно просмотренные');const rows=profile[key].map(c=>allItems.find(i=>i.code===c)).filter(Boolean);if(!rows.length)card17(b,'Пока пусто',key==='favorites'?'Добавляйте товары в избранное из карточки.':'Открывайте карточки товаров.');for(const i of rows){const c=card17(b,i.name,i.code);btn17(c,'Открыть',()=>{o.remove();openItem(i.code)});if(key==='favorites')btn17(c,'Убрать',()=>{toggleFavorite(i.code);o.remove();showCollection(key)})}}
   function norm(v){return String(v??'').toLocaleLowerCase('ru').replace(/ё/g,'е').trim()}
