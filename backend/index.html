@@ -185,12 +185,12 @@
         @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .calendar-grid17{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0;text-align:center}.calendar-grid17 button{font-size:12px;padding:8px 2px;margin:0;box-shadow:none}.calendar-grid17 span{font-size:12px;color:var(--text-muted)}
 </style>
-    <link rel="stylesheet" href="/warehouse-v18.css?v=18514">
-    <script src="/warehouse-v18.js?v=20261126labels"></script>
+    <link rel="stylesheet" href="/warehouse-v18.css?v=20261128-niimbot">
+    <script src="/warehouse-v18.js?v=20261128-niimbot"></script>
     <link rel="stylesheet" href="/release-v182.css?v=1877">
     <script src="/release-v182.js?v=20261126labels"></script>
     <link rel="stylesheet" href="/release-v183.css?v=1877">
-    <script src="/release-v183.js?v=18516"></script>
+    <script src="/release-v183.js?v=20261128-niimbot"></script>
     <link rel="stylesheet" href="/release-v184.css?v=18513">
     <script src="/release-v184.js?v=18516"></script>
     <link rel="stylesheet" href="/release-v185.css?v=1877">
@@ -560,7 +560,7 @@
         
         <h2 style="font-size: 20px; margin-top: 32px; color: var(--primary); font-weight: 700; letter-spacing: -0.5px;">Экспорт</h2>
         <button class="ok" onclick="exportStock()" id="export-stock-btn">📥 Выгрузить склад в Excel</button>
-        <button class="secondary" onclick="downloadFile('/api/export_labels','labels.pdf')" id="export-qr-btn">🖨️ Скачать этикетки 50 × 80 (PDF)</button>
+        <button class="secondary" onclick="downloadFile('/api/export_labels','labels.pdf')" id="export-qr-btn">Все этикетки в PDF</button>
         
         <h2 style="font-size: 20px; margin-top: 32px; color: var(--warning); font-weight: 700; letter-spacing: -0.5px;">Проверка</h2>
         <button class="secondary" onclick="showInventory()">📋 Инвентаризация</button><button class="secondary" onclick="showExtra('inventorylog')">История инвентаризаций</button>
@@ -616,7 +616,7 @@
                     <h2 id="item-title">Товар</h2>
                     <div class="warehouse-item-code">
                         <div class="meta" id="item-code-category"></div>
-                        <button class="secondary compact hidden" type="button" id="item-qr-quick" onclick="showQr()" aria-label="QR-этикетка расходника">QR</button>
+                        <button class="secondary compact" type="button" id="item-qr-quick" onclick="showQr()" aria-label="Открыть QR-этикетку">QR</button>
                     </div>
                 </div>
                 <span class="status-badge" id="item-status-box"></span>
@@ -1838,7 +1838,6 @@
                 const data=await api(`/api/items/${encodeURIComponent(code)}`);
                 if(requestId!==itemRequest184||epoch!==screenEpoch184)return;
                 currentItem=data;
-                $('item-qr-quick').classList.toggle('hidden', data.kind !== 'consumable');
                 $('item-qr-details').classList.toggle('hidden', data.kind === 'consumable');
                 document.getElementById("item-title").textContent = currentItem.name; 
                 

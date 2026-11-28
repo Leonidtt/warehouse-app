@@ -70,7 +70,14 @@ function installV18(openRoleMenu){
     [btn('',()=>showSettingsHistory('buyouts')),'История выкупа','clock'],
     [adminHistory,'История администратора','clock']
   ]);
-  group('Экспорт и печать',[[ $('export-stock-btn'),'Выгрузить склад в Excel','file'],[btn('',()=>downloadFile('/api/v18/history.xlsx','history.xlsx')),'История в Excel','file'],[$('export-qr-btn'),'Печать QR-этикеток','scan'],[btn('',configureLabels),'Размер этикетки','settings']]);
+  group('Экспорт и печать',[
+    [$('export-stock-btn'),'Выгрузить склад в Excel','file'],
+    [btn('',()=>downloadFile('/api/v18/history.xlsx','history.xlsx')),'История в Excel','file'],
+    [btn('',()=>chooseLabels17('equipment')),'QR-этикетки техники','scan'],
+    [btn('',chooseConsumableLabels17),'QR-этикетки расходников','scan'],
+    [$('export-qr-btn'),'Все этикетки в PDF','file'],
+    [btn('',configureLabels),'Размер этикетки расходников','settings'],
+  ]);
   const maintenance=group('Обслуживание',[[$('owner-terminal-btn'),'Терминал','web'],[btn('',sendOwnerBackup182),'Скачать резервную копию базы','file'],[btn('',()=>{if(confirm('Очистить настройки этого браузера?')){Object.keys(localStorage).filter(k=>k.startsWith('warehouse_main_')).forEach(k=>localStorage.removeItem(k));location.reload()}}),'Сбросить настройки браузера','refresh']],true);
   maintenance.id='beta-maintenance-settings';
   const footer=document.createElement('p');footer.className='v18-muted';footer.style.textAlign='center';footer.textContent='Склад v18.5.14';settings.replaceChildren(settings_header,groups,footer);
@@ -135,10 +142,39 @@ function installV18(openRoleMenu){
   function showAccent(){const {b}=overlay17('Акцентный цвет');const row=document.createElement('div');row.style.cssText='display:flex;flex-wrap:wrap;gap:7px';for(const v of ['#007aff','#5856d6','#0b8862','#c45d20','#b53b7b','#42647e']){const e=btn('',()=>accent(v),null,'v18-accent');e.style.background=v;e.setAttribute('aria-label','Цвет '+v);row.append(e)}b.append(row);btn17(b,'По умолчанию',()=>accent('#007aff'))}
   function showChangelog(){const {b}=overlay17('Что нового · v18.5.2');for(const [t,d]of [['v18.5.2','Реалистичные иллюстрации, Telegram-ники, блокировка по ID, обновлённые стили.'],['v18.4','Кнопки под обзором; расходники отдельным разделом; возврат расходников; автоматическое обновление площадок и теплоходов; массовые действия.'],['Liquid Glass','Компактная навигация, тема в верхнем углу, новая страница настроек.'],['Сайт','Боковая панель и таблица товаров для компьютера.'],['Рабочие инструменты','Избранное, недавние, комплекты, шаблоны, массовое редактирование, Excel.'],['Этикетки','Настраиваемая ширина и высота; PNG и PDF.']])card17(b,t,d)}
   const labelQuery=(kind='consumable')=>{const d=labelSettings(kind);return 'width_mm='+d.width+'&height_mm='+d.height};
-  function configureLabels(){const {o,b}=overlay17('Размер QR-этикетки расходников');const d=labelSettings(),w=field17(b,'Ширина, мм (30–100)',d.width,'number'),h=field17(b,'Высота, мм (40–150)',d.height,'number');btn17(b,'Сохранить',()=>{const width=Number(w.value),height=Number(h.value);if(!Number.isInteger(width)||!Number.isInteger(height)||width<30||width>100||height<40||height>150)throw Error('Проверьте размеры');cacheSet17('label_dimensions',JSON.stringify({width,height}));o.remove();showToast('Размер сохранён')},'ok');btn17(b,'По умолчанию 50 × 80 мм',()=>{w.value=50;h.value=80})}
+  function configureLabels(){
+    const {o,b}=overlay17('Размер QR-этикетки расходников');
+    const current=labelSettings();
+    const w=field17(b,'Ширина, мм',current.width,'number');
+    const h=field17(b,'Высота, мм',current.height,'number');
+    btn17(b,'Сохранить',()=>{
+      const width=w.valueAsNumber,height=h.valueAsNumber;
+      requireLabelSize(width,height);
+      cacheSet17('label_dimensions',JSON.stringify({width,height}));
+      o.remove();
+      showToast('Размер сохранён');
+    },'ok');
+    btn17(b,'По умолчанию 50 × 80 мм',()=>{w.value=80;h.value=50});
+  }
   showLabelPreview17=async(code,name,img,kind=$('add-kind')?.value||'consumable')=>image17(img,'/api/label/'+encodeURIComponent(code)+'?'+new URLSearchParams({name,kind})+'&'+labelQuery(kind));
-  showQr=async()=>{const {code,name,kind}=currentItem;if(currentUser.role==='admin')return showLabelPrint17([{code,name,kind}]);const {b}=overlay17('Этикетка');const d=labelSettings(kind);card17(b,name,code+' · '+d.width+' × '+d.height+' мм');const img=document.createElement('img');img.className='label-img';img.alt='QR-этикетка';b.append(img);const p='/api/label/'+encodeURIComponent(code)+'?'+labelQuery(kind);try{await image17(img,p)}catch(e){img.remove();card17(b,'Не удалось создать этикетку',e.message)}btn17(b,'Копировать код',()=>copyText(code));btn17(b,'Копировать название',()=>copyText(name))};
-  $('export-qr-btn').onclick=()=>{const {o,b}=overlay17('Печать QR-этикеток');btn17(b,'Техника · 30 × 50 мм',()=>{o.remove();chooseConsumableLabels17('equipment')});btn17(b,'Расходники',()=>{o.remove();chooseConsumableLabels17()});btn17(b,'Все этикетки (PDF)',()=>downloadFile('/api/export_labels','labels.pdf'))};exportStock=()=>downloadFile('/api/v18/stock.xlsx','warehouse_stock.xlsx');
+  showQr=async()=>{
+    const {code,name,kind}=currentItem;
+    if(currentUser.role==='admin')return showLabelPrint17([{code,name,kind}]);
+    const {b}=overlay17('QR-этикетка');
+    b.classList.add('warehouse-label-sheet');
+    const {width,height}=labelSettings(kind);
+    card17(b,name,code+' · '+labelSizeText(width,height));
+    const img=document.createElement('img');
+    img.className='label-img';
+    img.alt='QR-этикетка';
+    b.append(img);
+    try{await image17(img,'/api/label/'+encodeURIComponent(code)+'?'+labelQuery(kind))}
+    catch(error){img.remove();card17(b,'Не удалось создать этикетку',error.message)}
+    btn17(b,'Копировать код',()=>copyText(code));
+    btn17(b,'Копировать название',()=>copyText(name));
+  };
+  $('export-qr-btn').onclick=()=>downloadFile('/api/export_labels','labels.pdf');
+  exportStock=()=>downloadFile('/api/v18/stock.xlsx','warehouse_stock.xlsx');
   downloadFile=async(url,filename)=>{try{const response=await fetch(url,{headers:authHeaders17(),credentials:'same-origin'});if(!response.ok){const e=await response.json().catch(()=>({}));throw Error(e.detail||'HTTP '+response.status)}const blob=await response.blob(),a=document.createElement('a'),obj=URL.createObjectURL(blob);a.href=obj;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(obj),10000)}catch(e){notify('Ошибка скачивания: '+e.message)}};
   deleteItemFromEdit=async()=>{const {code,name}=currentItem;if(!await ask('Отправить в архив?',name,'В архив'))return;try{await api('/api/items/'+encodeURIComponent(code),{method:'DELETE'});backToMain();const {o,b}=overlay17('Товар в архиве');card17(b,name,'Можно восстановить без потери остатка.');btn17(b,'Отменить архивирование',async()=>{await api('/api/archive/'+encodeURIComponent(code)+'/restore',{method:'POST'});o.remove();showToast('Товар восстановлен');refresh(true)},'ok')}catch(e){notify(e.message)}};
   renameLocation=async(id,oldName)=>{const name=await ask('Переименовать помещение','','Сохранить',oldName);if(!name?.trim()||name===oldName)return;try{await api('/api/locations/update',{method:'POST',body:JSON.stringify({id,name:name.trim()})});await loadLocations();showToast('Обновлено')}catch(e){notify(e.message)}};
@@ -151,43 +187,75 @@ function installV18(openRoleMenu){
   const search=main.querySelector('.search-icon');if(search)search.innerHTML=ico('search');
 }
 
-function labelSettings(kind='consumable'){
-  if(kind==='equipment')return {width:30,height:50};
-  try{
-    const settings=JSON.parse(cacheGet17('label_dimensions')||'{}');
-    if(settings.width>=30&&settings.width<=100&&settings.height>=40&&settings.height<=150)return settings;
-  }catch(error){}
-  return {width:50,height:80};
+function requireLabelSize(width,height){
+  const short=Math.min(width,height),long=Math.max(width,height);
+  if(!Number.isInteger(short)||!Number.isInteger(long)||short<30||short>100||long<40||long>150)
+    throw Error('Введите размер от 30 × 40 до 100 × 150 мм');
 }
 
-async function chooseConsumableLabels17(kind='consumable'){
+function labelSizeText(width,height){
+  return Math.min(width,height)+' × '+Math.max(width,height)+' мм';
+}
+
+function labelSettings(kind='consumable'){
+  if(kind==='equipment')return {width:50,height:30};
+  try{
+    const {width,height}=JSON.parse(cacheGet17('label_dimensions')||'{}');
+    requireLabelSize(width,height);
+    return {width,height};
+  }catch(error){}
+  return {width:80,height:50};
+}
+
+async function chooseConsumableLabels17(){
+  return chooseLabels17('consumable');
+}
+
+async function chooseLabels17(kind){
   if(currentUser?.role!=='admin')return;
   const equipment=kind==='equipment';
-  const {o,b}=overlay17(equipment?'QR техники':'QR расходников');
-  const search=field17(b,equipment?'Найти технику':'Найти расходник','');
+  const {o,b}=overlay17(equipment?'QR-этикетки техники':'QR-этикетки расходников');
+  const search=field17(b,'Поиск по названию или коду','');
   search.type='search';
+  search.setAttribute('aria-label','Поиск по названию или коду');
+  const selectAllRow=document.createElement('label');
+  selectAllRow.className='warehouse-label-row warehouse-label-select-all hidden';
+  const selectAll=document.createElement('input');
+  selectAll.type='checkbox';
+  selectAllRow.append(selectAll,'Выбрать все найденные');
   const list=document.createElement('div');
   list.className='warehouse-label-picker';
   const status=document.createElement('p');
   status.className='meta';
   status.setAttribute('aria-live','polite');
-  b.append(list,status);
+  b.append(selectAllRow,list,status);
   const selected=new Set();
-  let items=[];
+  let items=[], shown=[];
   const next=btn17(b,'Продолжить',()=>{
     if(!selected.size)return;
     o.remove();
     showLabelPrint17(items.filter(item=>selected.has(item.code)));
-  },'ok');
+  },'primary');
   next.disabled=true;
   list.textContent='Загрузка…';
   function updateSelection(){
-    status.textContent=selected.size?'Выбрано: '+selected.size:'';
-    next.disabled=!selected.size;
+    const selectedShown=shown.filter(item=>selected.has(item.code)).length;
+    selectAllRow.classList.toggle('hidden',!shown.length);
+    selectAll.checked=shown.length>0&&selectedShown===shown.length;
+    selectAll.indeterminate=selectedShown>0&&selectedShown<shown.length;
+    status.textContent=selected.size>500?'Выберите не больше 500 позиций':selected.size?'Выбрано: '+selected.size:'';
+    next.disabled=!selected.size||selected.size>500;
   }
+  selectAll.onchange=()=>{
+    for(const item of shown){
+      if(selectAll.checked)selected.add(item.code);
+      else selected.delete(item.code);
+    }
+    render();
+  };
   function render(){
     const query=search.value.trim().toLocaleLowerCase('ru-RU');
-    const shown=items.filter(item=>(item.name+' '+item.code).toLocaleLowerCase('ru-RU').includes(query));
+    shown=items.filter(item=>(item.name+' '+item.code).toLocaleLowerCase('ru-RU').includes(query));
     list.replaceChildren(...shown.map(item=>{
       const row=document.createElement('label');
       row.className='warehouse-label-row';
@@ -210,7 +278,8 @@ async function chooseConsumableLabels17(kind='consumable'){
       row.append(checkbox,text);
       return row;
     }));
-    if(!shown.length)list.textContent=items.length?'Ничего не найдено':equipment?'На складе нет техники':'На складе нет расходников';
+    if(!shown.length)list.textContent=items.length?'Ничего не найдено':equipment?'В каталоге нет техники':'В каталоге нет расходников';
+    updateSelection();
   }
   try{
     items=(await api('/api/items')).filter(item=>item.kind===kind);
@@ -221,6 +290,8 @@ async function chooseConsumableLabels17(kind='consumable'){
 
 async function downloadLabelExport17(items,format,settings={}){
   const excel=format==='xlsx';
+  const batch=items[0].kind==='equipment'?'equipment':'consumables';
+  const basename=items.length===1?items[0].code:'qr-'+batch;
   const response=await fetch('/api/export_labels'+(excel?'?format=xlsx':''),{
     method:'POST',
     credentials:'same-origin',
@@ -234,7 +305,7 @@ async function downloadLabelExport17(items,format,settings={}){
   const href=URL.createObjectURL(await response.blob());
   const link=document.createElement('a');
   link.href=href;
-  link.download=excel?'B21S-qr-labels.xlsx':items.length===1?items[0].code+'.pdf':'qr-labels.pdf';
+  link.download=excel?'NIIMBOT-'+basename+'.xlsx':basename+'.pdf';
   document.body.append(link);
   link.click();
   link.remove();
@@ -243,15 +314,16 @@ async function downloadLabelExport17(items,format,settings={}){
 
 function showLabelPrint17(items){
   if(currentUser?.role!=='admin'||!items.length)return;
-  const {o,b}=overlay17('Печать QR');
+  const {o,b}=overlay17(items.length===1?'QR-этикетка':'Печать QR-этикеток');
+  b.classList.add('warehouse-label-sheet');
   const header=document.createElement('p');
   header.className='warehouse-label-title';
-  header.textContent=items.length===1?items[0].name+' · '+items[0].code:'Выбрано позиций: '+items.length;
+  const selected=items.length===1?items[0].name+' · '+items[0].code:'Выбрано позиций: '+items.length;
   const image=document.createElement('img');
-  image.className='label-img';
+  image.className='label-img hidden';
   image.alt='Предпросмотр QR-этикетки';
   const status=document.createElement('p');
-  status.className='meta';
+  status.className='meta warehouse-label-status';
   status.setAttribute('aria-live','polite');
   b.append(header,image,status);
   const controls=document.createElement('div');
@@ -259,21 +331,26 @@ function showLabelPrint17(items){
   b.append(controls);
   const equipment=items.every(item=>item.kind==='equipment');
   const settings=labelSettings(equipment?'equipment':'consumable');
+  header.textContent=selected+' · '+labelSizeText(settings.width,settings.height);
   const width=field17(controls,'Ширина, мм',settings.width,'number');
   const height=field17(controls,'Высота, мм',settings.height,'number');
   const copies=field17(controls,items.length===1?'Копий':'Копий на позицию',1,'number');
   width.setAttribute('aria-label','Ширина, мм');
   height.setAttribute('aria-label','Высота, мм');
   copies.setAttribute('aria-label','Копий');
-  width.min=30;width.max=100;
-  height.min=40;height.max=150;
+  width.min=height.min=30;
+  width.max=height.max=150;
   copies.min=1;copies.max=20;
-  const density=document.createElement('label');
-  density.textContent='Разрешение';
+  const density=document.createElement('div');
+  density.className='input-group';
+  const densityLabel=document.createElement('label');
+  densityLabel.textContent='Разрешение';
   const dpi=document.createElement('select');
+  dpi.id='warehouse-label-dpi';
+  densityLabel.htmlFor=dpi.id;
   dpi.add(new Option('203 dpi',203));
   dpi.add(new Option('300 dpi',300));
-  density.append(dpi);
+  density.append(densityLabel,dpi);
   controls.append(density);
 
   function copyCount(){
@@ -284,7 +361,7 @@ function showLabelPrint17(items){
 
   function parameters(){
     const w=width.valueAsNumber,h=height.valueAsNumber,d=Number(dpi.value);
-    if(!Number.isInteger(w)||!Number.isInteger(h)||w<30||w>100||h<40||h>150)throw Error('Введите размер от 30 × 40 до 100 × 150 мм');
+    requireLabelSize(w,h);
     const n=copyCount();
     const pages=items.length*n;
     if(pages>500||pages*Math.round(w/25.4*d)*Math.round(h/25.4*d)>100000000)throw Error('Уменьшите число копий или размер этикетки');
@@ -305,6 +382,7 @@ function showLabelPrint17(items){
       previewUrl=URL.createObjectURL(blob);
       image.src=previewUrl;
       image.classList.remove('hidden');
+      header.textContent=selected+' · '+labelSizeText(p.width_mm,p.height_mm);
       status.textContent=items.length>1?'Предпросмотр первой этикетки · '+items.length*p.copies+' стр.':'';
     }catch(error){
       if(version!==previewVersion)return;
@@ -317,11 +395,15 @@ function showLabelPrint17(items){
     clearTimeout(previewTimer);
     previewTimer=setTimeout(preview,180);
   });
-  o.querySelector('.field-row button').addEventListener('click',()=>{
+  const remove=o.remove.bind(o);
+  o.remove=()=>{
+    ++previewVersion;
     clearTimeout(previewTimer);
     if(previewUrl)URL.revokeObjectURL(previewUrl);
-  });
+    remove();
+  };
 
+  btn17(b,'Excel для NIIMBOT',()=>downloadLabelExport17(items,'xlsx',{copies:copyCount()}),'primary');
   const actions=document.createElement('div');
   actions.className='warehouse-print-actions';
   b.append(actions);
@@ -358,22 +440,24 @@ function showLabelPrint17(items){
       window.addEventListener('afterprint',cleanup,{once:true});
       window.print();
     }catch(error){cleanup();throw error}
-  },'ok');
+  });
   btn17(actions,'Скачать PDF',()=>downloadLabelExport17(items,'pdf',parameters()));
-  btn17(actions,'Excel для B21S',()=>downloadLabelExport17(items,'xlsx',{copies:copyCount()}));
-  if(items.length===1)btn17(b,'Скачать PNG',()=>{
+  if(items.length===1)btn17(actions,'Скачать PNG',()=>{
     const path=previewPath(items[0].code,parameters());
     return downloadFile(path,items[0].code+'.png');
   });
   if(items.length===1){
-    btn17(b,'Копировать код',()=>copyText(items[0].code));
-    btn17(b,'Копировать название',()=>copyText(items[0].name));
+    const clipboard=document.createElement('div');
+    clipboard.className='warehouse-print-actions warehouse-label-copy';
+    btn17(clipboard,'Копировать код',()=>copyText(items[0].code));
+    btn17(clipboard,'Копировать название',()=>copyText(items[0].name));
+    b.append(clipboard);
   }
   const help=document.createElement('details');
   const summary=document.createElement('summary');summary.textContent='Как печатать в NIIMBOT';help.append(summary);
   const tip=document.createElement('p');tip.className='meta';
   tip.textContent=equipment
-    ? 'PNG: вставьте готовую этикетку как изображение на всю наклейку. Excel: откройте шаблон 30 × 50 мм, привяжите верхний текст к «Название», нижний элемент QR-кода к «QR». Для точного внешнего вида используйте PNG или один раз сохраните аналогичный шаблон в NIIMBOT.'
+    ? 'В шаблоне 30 × 50 мм подключите Excel через «Источник данных». Для крупного QR слева выберите колонку «QR». Для вертикальной надписи справа выберите «Код» и поверните её на 90°. Готовый PNG можно вставить на всю этикетку.'
     : 'PNG: вставьте готовую этикетку как изображение. Excel: подключите файл как источник данных, привяжите текстовые элементы к «Название» и «Код», элемент QR-кода к «QR».';
   help.append(tip);b.append(help);
   preview();

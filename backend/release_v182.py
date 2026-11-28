@@ -1,4 +1,5 @@
 """Production release guard, compact overview and print layout."""
+import io
 import os
 import sqlite3
 import tempfile
@@ -7,6 +8,7 @@ from zoneinfo import ZoneInfo
 from pathlib import Path
 from typing import Optional
 from contextlib import closing
+from functools import lru_cache
 
 import qrcode
 from PIL import Image, ImageDraw
@@ -44,202 +46,157 @@ def prepare_migration(path, version="18.2"):
                 os.unlink(pending)
 
 
+LABEL_SIZE_MM = {"equipment": (50, 30), "consumable": (80, 50)}
+
+
+def label_resolution(dpi):
+    if dpi not in (203, 300):
+        raise HTTPException(400, "Выберите 203 или 300 dpi")
+    # Whole dots per centimetre keep the standard PDF page sizes exact.
+    return round(dpi / 2.54) * 2.54
+
+
 def label_size(kind, width_mm=None, height_mm=None):
-    default_width, default_height = (30, 50) if kind == 'equipment' else (50, 80)
+    default_width, default_height = LABEL_SIZE_MM[kind]
+    if (width_mm is None) != (height_mm is None):
+        # Older callers overriding one edge used the portrait defaults.
+        default_width, default_height = default_height, default_width
     size = (default_width if width_mm is None else width_mm,
             default_height if height_mm is None else height_mm)
     label_dimensions(*size)
     return size
 
 
-def equipment_label_image(code, name, dpi, width_mm, height_mm):
-    width, height = (round(v / 25.4 * dpi) for v in (width_mm, height_mm))
-    image = Image.new('RGB', (width, height), 'white')
+def label_pixels(size_mm, dpi):
+    resolution = label_resolution(dpi)
+    return tuple(round(edge * resolution / 25.4) for edge in size_mm)
+
+
+@lru_cache(maxsize=128)
+def _font(size):
+    return label_font(size)
+
+
+def _wrap(draw, text, font, width):
+    lines = []
+    line = ""
+    for word in text.split():
+        joined = f"{line} {word}".strip()
+        if draw.textlength(joined, font=font) <= width:
+            line = joined
+            continue
+        if line:
+            lines.append(line)
+        if draw.textlength(word, font=font) <= width:
+            line = word
+            continue
+        line = ""
+        for char in word:
+            if line and draw.textlength(line + char, font=font) > width:
+                lines.append(line)
+                line = ""
+            line += char
+    return "\n".join([*lines, line])
+
+
+def _draw_text(draw, text, area, max_size, max_lines, *, align):
+    left, top, width, height = area
+    # Prefer a single line when it has room, then wrap longer product names or codes.
+    for limit, min_size in ((1, max(8, max_size // 3)), (max_lines, 8)):
+        largest = max_size
+        fitted = None
+        while min_size <= largest:
+            size = (min_size + largest) // 2
+            font = _font(size)
+            value = text if limit == 1 else _wrap(draw, text, font, width)
+            spacing = max(1, size // 8)
+            bounds = draw.multiline_textbbox(
+                (0, 0), value, font=font, spacing=spacing, align=align,
+            )
+            x0, y0, x1, y1 = bounds
+            if value.count("\n") < limit and x1 - x0 <= width and y1 - y0 <= height:
+                fitted = value, font, spacing, bounds
+                min_size = size + 1
+            else:
+                largest = size - 1
+
+        if fitted:
+            value, font, spacing, (x0, y0, x1, y1) = fitted
+            offset = (width - (x1 - x0)) / 2 if align == "center" else 0
+            draw.multiline_text(
+                (left + offset - x0, top + (height - (y1 - y0)) / 2 - y0),
+                value, font=font, spacing=spacing, align=align, fill="black",
+            )
+            return
+    raise HTTPException(400, "Текст не помещается на этикетке. Сократите название или код.")
+
+
+def label_image(code, name, dpi=203, width_mm=None, height_mm=None, kind="consumable"):
+    size = label_size(kind, width_mm, height_mm)
+    width, height = label_pixels(size, dpi)
+    if width >= height:
+        return _landscape_label(code, name, kind, dpi, width, height)
+    with _landscape_label(code, name, kind, dpi, height, width) as image:
+        return image.transpose(Image.Transpose.ROTATE_90)
+
+
+def _landscape_label(code, name, kind, dpi, width, height):
+    image = Image.new("RGB", (width, height), "white")
     draw = ImageDraw.Draw(image)
-    inset = max(1, round(dpi * .2 / 25.4))
-    stroke = max(1, round(dpi * .16 / 25.4))
-    edge = inset + stroke + 1
-    radius = max(4, round(dpi * 1.8 / 25.4))
-    gap = max(2, round(dpi * .6 / 25.4))
-    head_x = edge + gap
-    head_y = edge + gap
-    text_pad = max(3, gap)
-    text_width = width - 2 * (head_x + text_pad)
-    name = ' '.join(str(name).split())
+    pad = round(label_resolution(dpi) / 25.4)
+    heading = round(height * .25) if kind == "consumable" else 0
+    if heading:
+        _draw_text(draw, " ".join(str(name).split()), (pad, pad, width - 2 * pad, heading),
+                   round(heading * 1.15), 2, align="left")
+
+    top = pad + heading if heading else 0
+    bottom_height = height - top
+    qr_area = min(bottom_height, round(width * (.48 if heading else .60)))
     qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=4, box_size=1)
     qr.add_data(str(code))
     qr.make(fit=True)
-    modules = qr.modules_count + 8
-    fonts = {}
-
-    def text_layout(size, available_height):
-        if size not in fonts:
-            fonts[size] = label_font(size)
-        font = fonts[size]
-        # Keep a short inventory name/number on one line, as on the approved label.
-        if len(name) <= 16 and draw.textlength(name, font=font) > text_width:
-            return None
-        lines, line = [], ''
-        for word in name.split():
-            joined = (line + ' ' + word).strip()
-            if draw.textlength(joined, font=font) <= text_width:
-                line = joined
-                continue
-            if line:
-                lines.append(line)
-                line = ''
-            for char in word:
-                if line and draw.textlength(line + char, font=font) > text_width:
-                    lines.append(line)
-                    line = ''
-                line += char
-        if line:
-            lines.append(line)
-        value = '\n'.join(lines)
-        spacing = max(1, size // 12)
-        bbox = draw.multiline_textbbox((0, 0), value, font=font, spacing=spacing, align='center')
-        if bbox[2] - bbox[0] > text_width or bbox[3] - bbox[1] > available_height:
-            return None
-        return value, font, spacing, bbox
-
-    # Whole-pixel modules and an untouched four-module quiet zone.
-    # Maximize QR width first; shrink only if the full title cannot fit.
-    min_font = max(11, round(dpi * .055))
-    chosen = None
-    for scale in range(min((width - 2 * edge) // modules, (height - 2 * edge) // modules), 2, -1):
-        side = modules * scale
-        qr_y = height - edge - side
-        head_bottom = qr_y - gap
-        available = head_bottom - head_y - 2 * text_pad
-        if available < min_font or not text_layout(min_font, available):
-            continue
-        low, high = min_font, max(min_font, min(text_width * 2, available * 2))
-        best = text_layout(low, available)
-        while low <= high:
-            mid = (low + high) // 2
-            candidate = text_layout(mid, available)
-            if candidate:
-                best = candidate
-                low = mid + 1
-            else:
-                high = mid - 1
-        chosen = scale, qr_y, head_bottom, best
-        break
-    if not chosen:
-        raise HTTPException(400, 'Увеличьте этикетку или сократите название')
-    scale, qr_y, head_bottom, (value, font, spacing, bbox) = chosen
-    draw.rounded_rectangle((inset, inset, width - inset - 1, height - inset - 1),
-                           radius=radius, outline='black', width=stroke)
-    draw.rounded_rectangle((head_x, head_y, width - head_x - 1, head_bottom - 1),
-                           radius=max(3, radius - gap), fill='black')
-    draw.multiline_text(((width - (bbox[2] - bbox[0])) / 2 - bbox[0],
-                         head_y + (head_bottom - head_y - (bbox[3] - bbox[1])) / 2 - bbox[1]),
-                        value, font=font, spacing=spacing, align='center', fill='white')
-    qr.box_size = scale
-    rendered = qr.make_image(fill_color='black', back_color='white').convert('RGB')
-    image.paste(rendered, ((width - rendered.width) // 2, qr_y))
+    qr.box_size = qr_area // (qr.modules_count + 2 * qr.border)
+    with qr.make_image(fill_color="black", back_color="white").convert("RGB") as symbol:
+        # The four-module quiet zone already provides the QR's outer print margin.
+        image.paste(symbol, (0, top + (bottom_height - symbol.height) // 2))
+        code_left = symbol.width + pad // 2
+    code_width = width - code_left - pad
+    code_size = round(height * .40)
+    if heading:
+        _draw_text(draw, str(code), (code_left, top, code_width, bottom_height),
+                   code_size, 4, align="center")
+    else:
+        with Image.new("RGB", (height - 2 * pad, code_width), "white") as strip:
+            _draw_text(ImageDraw.Draw(strip), str(code), (0, 0, *strip.size),
+                       code_size, 4, align="center")
+            with strip.transpose(Image.Transpose.ROTATE_270) as vertical_code:
+                image.paste(vertical_code, (code_left, pad))
     return image
 
 
-def label_image(code, name, dpi=203, width_mm=None, height_mm=None, kind='consumable'):
-    width_mm, height_mm = label_size(kind, width_mm, height_mm)
-    if kind == 'equipment':
-        return equipment_label_image(code, name, dpi, width_mm, height_mm)
-    width, height = (round(v / 25.4 * dpi) for v in (width_mm, height_mm))
-    image = Image.new('RGB', (width, height), 'white')
-    draw = ImageDraw.Draw(image)
-    pad = max(2, round(dpi / 25.4))
-    usable = width - 2 * pad
-    code, name = str(code), ' '.join(str(name).split())
-    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=4, box_size=1)
-    qr.add_data(code)
-    qr.make(fit=True)
-    modules = qr.modules_count + 8
-    font_cache = {}
+def labels_pdf_bytes(rows, dpi, width_mm=None, height_mm=None, copies=1):
+    resolution = label_resolution(dpi)
+    if not rows:
+        raise HTTPException(400, "Нет товаров для печати")
+    if len(rows) * copies > 500:
+        raise HTTPException(400, "Выберите до 500 этикеток с учётом копий")
+    sizes = {kind: label_pixels(label_size(kind, width_mm, height_mm), dpi)
+             for kind in {row["kind"] for row in rows}}
+    if copies * sum(sizes[row["kind"]][0] * sizes[row["kind"]][1] for row in rows) > 100_000_000:
+        raise HTTPException(400, "Уменьшите число этикеток или разрешение печати")
 
-    def measure(text, size, wrap=True, break_words=True):
-        if size not in font_cache:
-            font_cache[size] = label_font(size)
-        font = font_cache[size]
-        lines = []
-        if draw.textlength(text, font=font) <= usable:
-            lines = [text]
-        elif not wrap:
-            return None
-        else:
-            line = ''
-            for word in text.split():
-                joined = (line + ' ' + word).strip()
-                if draw.textlength(joined, font=font) <= usable:
-                    line = joined
-                    continue
-                if line:
-                    lines.append(line)
-                    line = ''
-                if not break_words and draw.textlength(word, font=font) > usable:
-                    return None
-                for ch in word:
-                    if line and draw.textlength(line + ch, font=font) > usable:
-                        lines.append(line)
-                        line = ''
-                    line += ch
-            if line:
-                lines.append(line)
-        value = '\n'.join(lines)
-        spacing = max(2, size // 9)
-        box = draw.multiline_textbbox((0, 0), value, font=font, spacing=spacing, align='center')
-        if box[2] - box[0] > usable:
-            return None
-        return (value, font, spacing, box)
-
-    def height_of(layout):
-        return layout[3][3] - layout[3][1]
-
-    def best(text, limit, min_size, wrap=True):
-        # Prefer natural whole-word wrapping to a larger font with broken words.
-        for break_words in ((False, True) if wrap else (False,)):
-            for size in range(min(usable, max(12, limit * 2)), min_size - 1, -1):
-                item = measure(text, size, wrap, break_words)
-                if item and height_of(item) <= limit:
-                    return item
-        return None
-
-    # Reserve real readable text first, then use the largest whole-pixel module size.
-    min_name = max(11, round(dpi * .095))
-    min_code = max(11, round(dpi * .11))
-    min_top = measure(name, min_name)
-    min_bottom = measure(code, min_code)
-    if not min_top or not min_bottom:
-        raise HTTPException(400, 'Текст не помещается на выбранной этикетке')
-    chosen = None
-    for scale in range(min(usable // modules, (height - 4 * pad) // modules), 1, -1):
-        side = scale * modules
-        remaining = height - side - 2 * pad
-        if remaining < height_of(min_top) + height_of(min_bottom) + 2 * pad:
-            continue
-        # A long name may need several lines; prefer its intrinsic width when dividing the area.
-        lo, hi = height_of(min_top) + pad, remaining - height_of(min_bottom) - pad
-        top_area = max(lo, min(hi, round(remaining * .54)))
-        top = best(name, top_area - pad, min_name)
-        bottom = best(code, remaining - top_area - pad, min_code, wrap=False) or best(code, remaining - top_area - pad, min_code)
-        if top and bottom:
-            chosen = scale, top, bottom, top_area
-            break
-    if not chosen:
-        raise HTTPException(400, 'Увеличьте этикетку или сократите название')
-    scale, top, bottom, top_area = chosen
-    qr.box_size = scale
-    rendered = qr.make_image(fill_color='black', back_color='white').convert('RGB')
-    qr_y = pad + top_area
-    image.paste(rendered, ((width - rendered.width) // 2, qr_y))
-
-    def write(layout, y, area):
-        value, font, spacing, bbox = layout
-        draw.multiline_text(((width - (bbox[2] - bbox[0])) / 2 - bbox[0], y + (area - height_of(layout)) / 2 - bbox[1]), value, font=font, spacing=spacing, align='center', fill='black')
-
-    write(top, pad, top_area)
-    write(bottom, qr_y + rendered.height, height - pad - qr_y - rendered.height)
-    return image
+    images = []
+    try:
+        for row in rows:
+            images.append(label_image(row["code"], row["name"], dpi, width_mm, height_mm, row["kind"]))
+        pages = [image for image in images for _ in range(copies)]
+        output = io.BytesIO()
+        pages[0].save(output, format="PDF", resolution=resolution, save_all=True, append_images=pages[1:])
+        output.seek(0)
+        return output
+    finally:
+        for image in images:
+            image.close()
 
 
 def register_release(app, get_user, session):

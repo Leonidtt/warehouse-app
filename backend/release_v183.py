@@ -1,5 +1,4 @@
 """v18.3: atomic batch actions; existing endpoints remain compatible."""
-import io
 import math
 import re
 from typing import Literal, Optional
@@ -7,8 +6,7 @@ from pathlib import Path
 from fastapi import BackgroundTasks, Header, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
-from warehouse_v18 import label_dimensions
-from release_v182 import label_image
+from release_v182 import labels_pdf_bytes
 from flash_lifecycle import standalone_flash,flash_budget,flash_number,update_flash_identity,archive_flash_code
 
 
@@ -33,8 +31,8 @@ class BatchLabels(BaseModel):
     model_config = ConfigDict(extra='forbid')
     codes: list[str] = Field(min_length=1, max_length=200)
     dpi: Literal[203,300] = 203
-    width_mm: int = 50
-    height_mm: int = 80
+    width_mm: Optional[int] = None
+    height_mm: Optional[int] = None
 
 
 def register_183(app, get_user, check_admin, transaction, active_item, valid_location, move_one, audit, notify):
@@ -193,14 +191,7 @@ def register_183(app, get_user, check_admin, transaction, active_item, valid_loc
         actor=check_admin(x_init_data)
         if not actor.get('is_registered'): raise HTTPException(403,'Завершите регистрацию')
         codes=list(dict.fromkeys(req.codes))
-        label_dimensions(req.width_mm,req.height_mm)
-        if len(codes)*round(req.width_mm/25.4*req.dpi)*round(req.height_mm/25.4*req.dpi)>100_000_000:
-            raise HTTPException(400,'Выберите меньше товаров или меньший размер этикетки')
         with transaction() as conn:
-            rows=[(code,active_item(conn,code)['name']) for code in codes]
-        images=[label_image(code,name,req.dpi,req.width_mm,req.height_mm) for code,name in rows]
-        try:
-            buf=io.BytesIO(); images[0].save(buf,format='PDF',resolution=req.dpi,save_all=True,append_images=images[1:]); buf.seek(0)
-        finally:
-            for im in images: im.close()
+            rows = [active_item(conn, code) for code in codes]
+        buf = labels_pdf_bytes(rows, req.dpi, req.width_mm, req.height_mm)
         return StreamingResponse(buf,media_type='application/pdf',headers={'Cache-Control':'no-store','Content-Disposition':'attachment; filename=selected_labels.pdf'})

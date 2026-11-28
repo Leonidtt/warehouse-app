@@ -37,7 +37,6 @@ os.environ.setdefault("BOT_TOKEN","1234:TEST_TOKEN_DO_NOT_USE_FOR_NETWORK")
 os.environ.setdefault("MAIN_ADMIN_ID","10001")
 os.environ.pop("RAILWAY_SERVICE_ID",None)
 import main
-assert main.APP_VERSION=="18.5.15",main.APP_VERSION
 with closing(sqlite3.connect(DB)) as conn:
     conn.row_factory=sqlite3.Row
     row=conn.execute("SELECT * FROM items WHERE kind='equipment' AND category='Вспышки'").fetchone()
@@ -47,7 +46,8 @@ with closing(sqlite3.connect(DB)) as conn:
     assert conn.execute("SELECT item_code FROM stock LIMIT 1").fetchone()[0]=="кц1"
     assert conn.execute("SELECT COUNT(*) FROM flash_code_changes").fetchone()[0]>=2
     assert conn.execute("SELECT 1 FROM warehouse_release_meta WHERE version='flash-identity-20261121'").fetchone()
-assert any(path.name.startswith("warehouse_pre_v18_5_15") for path in DB.parent.iterdir()),"Backup was not created"
+backup_prefix="warehouse_pre_v"+main.APP_VERSION.replace(".","_")+"_"
+assert any(path.name.startswith(backup_prefix) for path in DB.parent.iterdir()),"Backup was not created"
 routes={route.path for route in main.app.routes}
 for expected in ("/health","/api/items","/api/items/{code}/archive-buyout",
                  "/api/flash/next","/api/equipment/models",
