@@ -26,8 +26,7 @@
     transfer:'<path d="M3 12h17m-6-6 6 6-6 6"/>',
     unpack:'<path d="m4 8 8-4 8 4v11H4zm0 0 8 4 8-4m-8 4v7"/>',
     cut:'<circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="m8.5 8.5 10.5 9m-10.5-2L19 6"/>',
-    copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
-    close:'<path d="m6 6 12 12m0-12L6 18"/>'
+    copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'
   };
   function icon(kind){
     const node=el('span','r191-line-icon');
@@ -39,10 +38,6 @@
     const dialog=overlay17(title);
     dialog.b.classList.add('beta-supply-sheet');
     if(form)dialog.b.classList.add('beta-supply-form');
-    const close=dialog.b.firstElementChild.querySelector('button');
-    close.classList.add('beta-supply-close');
-    close.setAttribute('aria-label','Закрыть');
-    close.replaceChildren(icon('close'));
     return dialog;
   }
   function section(parent,title){

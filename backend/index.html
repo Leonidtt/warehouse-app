@@ -192,7 +192,7 @@
 .calendar-grid17{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0;text-align:center}.calendar-grid17 button{font-size:12px;padding:8px 2px;margin:0;box-shadow:none}.calendar-grid17 span{font-size:12px;color:var(--text-muted)}
 </style>
     <link rel="stylesheet" href="/warehouse-v18.css?v=1904">
-    <script src="/warehouse-v18.js?v=20261128-stock9"></script>
+    <script src="/warehouse-v18.js?v=20261128-stock-ui"></script>
     <link rel="stylesheet" href="/release-v182.css?v=1875">
     <script src="/release-v182.js?v=20261128-stock8"></script>
     <link rel="stylesheet" href="/release-v183.css">
@@ -337,8 +337,8 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
 </style>
     <link rel="stylesheet" href="/beta_appearance.css?v=1">
     <link rel="stylesheet" href="/beta_refined_ui.css?v=20261128-rx1hs">
-<link rel="stylesheet" href="/beta_reference_design.css?v=20261128-material-sheets">
-<script src="/frame-stock.js?v=4" defer></script>
+<link rel="stylesheet" href="/beta_reference_design.css?v=20261128-stock-ui">
+<script src="/frame-stock.js?v=5" defer></script>
 </head>
 <body>
 
@@ -348,10 +348,10 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
 
     <!-- Модальное окно создания товара -->
     <div id="create-item-modal" class="modal-overlay hidden">
-        <div class="modal-content">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
-                <h2 style="margin:0; font-size:20px;">Новый товар</h2>
-                <button class="secondary" style="width:auto; padding:8px 12px; margin:0; border-radius:10px;" onclick="closeAddItemModal()">✕ Закрыть</button>
+        <div class="modal-content beta-app-sheet">
+            <div class="field-row beta-app-sheet-header">
+                <h2>Новый товар</h2>
+                <button class="secondary beta-sheet-close" type="button" aria-label="Закрыть" onclick="closeAddItemModal()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12m0-12L6 18"/></svg></button>
             </div>
             
             <div class="input-group"><label>Название</label><input id="add-name" placeholder="Например, Удлинители" oninput="onNameInput()"><button class="secondary compact" onclick="copyText(document.getElementById('add-name').value)">Копировать название</button></div>
@@ -638,7 +638,17 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         <div class="sticky-header">
             <button class="sticky-back" onclick="goBack()">← Назад</button>
             <div class="sticky-title" id="room-title">Комната</div>
-            <button class="secondary" style="width:auto; padding:6px 12px; margin:0; font-size:12px; border-radius:8px;" onclick="selectAllInRoom()">Выбрать все</button>
+            <button id="room-select-all" type="button" class="secondary" onclick="selectAllInRoom()">Выбрать все</button>
+        </div>
+        <div id="room-view-controls" class="beta-list-controls hidden" role="group" aria-label="Поиск и фильтры помещения">
+            <div class="search-wrapper" id="room-search-wrapper">
+                <span class="search-icon" aria-hidden="true"></span>
+                <input id="room-search-input" type="search" aria-label="Поиск в помещении" placeholder="Поиск по названию и коду" oninput="renderRoomItems()">
+            </div>
+            <div class="beta-room-filters">
+                <select id="room-category-filter" aria-label="Категория" onchange="renderRoomItems()"></select>
+                <select id="room-state-filter" aria-label="Наличие" onchange="renderRoomItems()"></select>
+            </div>
         </div>
         <div id="room-items" class="grid-container" style="padding:0;"></div>
     </div>
@@ -1814,52 +1824,114 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             } catch (e) { list.innerHTML = `<p style="color:var(--danger)">${escapeOwnerText(e.message)}</p>`; } 
         }
         
-        async function openRoom(id, name) { 
-            showScreen("screen-room-view"); currentRoomId = id; document.getElementById("room-title").textContent = name; 
-            selectedItems = []; updateBatchUI(); 
-            const list = document.getElementById("room-items"); list.innerHTML = `<p>Загрузка...</p>`; 
-            try { 
-                const data = await api(`/api/room_detail/${id}`); 
-                let items = [];
-                if (data.items) items = data.items;
-                else if (data.shelves) { items = Object.values(data.shelves).flat(); items = items.concat(data.no_shelf || []); }
-                
-                let html = ""; 
-                if (items && items.length > 0) {
-                    items.forEach(item => {
-                        let badges = "";
-                        if (item.category) badges += `<span class="badge category">${escapeOwnerText(item.category)}</span>`;
-                        if (currentUser.role === "admin" && item.price) badges += `<span class="badge price beta-admin-price" title="Только для администраторов">${item.price} ₽</span>`;
-                        if (item.budget_tag) badges += `<span class="badge ${item.budget_tag === 'КЦ' ? 'budget-kc' : 'budget-tx'}">${escapeOwnerText(item.budget_tag)}</span>`;
-                        if (item.buyout_status) badges += `<span class="badge buyout">💸 ${escapeOwnerText(item.buyout_status)}</span>`;
-                        if (item.serial_number) badges += `<span class="badge eq">S/N: ${escapeOwnerText(item.serial_number)}</span>`;
-                        if (item.needs_repair) badges += `<span class="badge repair">🔧 Ремонт</span>`;
-                        if (item.is_on_hand) badges += `<span class="badge on-hand">В работе у ${escapeOwnerText(item.holder)}</span>`;
+        let roomRequest = 0;
+        let roomItems = [];
+        const roomStateMatches = {
+            'in-stock': item => item.quantity > 0,
+            'out-of-stock': item => item.quantity === 0,
+            available: item => !item.is_on_hand && !item.needs_repair,
+            held: item => item.is_on_hand,
+            repair: item => item.needs_repair,
+        };
+        const roomItemSelectable = item => item.kind === 'consumable' && item.quantity > 0 && !item.is_on_hand;
+        const roomItemCategory = item => item.category || 'Без категории';
 
-                        html += `<div class="card room-item-card ${item.kind==='equipment'?'beta-fixed-office':''}"><input type="checkbox" class="room-item-checkbox" data-code="${escapeOwnerText(item.code)}" ${item.is_on_hand||item.kind==='equipment'?"disabled":""} onchange="toggleSelectItem(${jsArg17(item.code)}, this)"><div class="room-item-media" data-code="${escapeOwnerText(item.code)}" onclick="openItem(${jsArg17(item.code)})"></div><div class="room-item-content" onclick="openItem(${jsArg17(item.code)})"><div class="room-item-name">${escapeOwnerText(item.name)}</div><div class="room-item-meta">${escapeOwnerText(item.code)} ${item.is_on_hand ? '(На руках)' : `· ${item.quantity || 1} шт`}</div><div style="margin-top:auto; padding-top:8px; display:flex; flex-wrap:wrap;">${badges}</div></div><span class="room-item-tail" aria-hidden="true" onclick="openItem(${jsArg17(item.code)})">›</span></div>`; 
-                    });
-                } else { html = "<p>В этой комнате пусто.</p>"; }
-                list.innerHTML = html;
-                // Equipment has no batch checkbox; keep one shared card appearance.
-                if(typeof window.warehouseCompactItemCard==='function'){
-                    const itemsByCode=new Map(allItems.map(item=>[item.code,item]));
-                    for(const row of [...list.querySelectorAll('.room-item-card.beta-fixed-office')]){
-                        const code=row.querySelector('.room-item-media')?.dataset.code;
-                        const item=itemsByCode.get(code);
-                        if(item?.kind==='equipment')row.replaceWith(window.warehouseCompactItemCard(item));
+        async function openRoom(id, name) {
+            const request = ++roomRequest;
+            showScreen("screen-room-view");
+            currentRoomId = id;
+            $('room-title').textContent = name;
+            selectedItems = [];
+            roomItems = [];
+            updateBatchUI();
+            const controls = $('room-view-controls');
+            const selectAll = $('room-select-all');
+            controls.classList.add('hidden');
+            selectAll.disabled = true;
+            const list = $('room-items');
+            list.textContent = 'Загрузка…';
+            try { 
+                const data = await api(`/api/room_detail/${id}`);
+                if (request !== roomRequest) return;
+                let items = [];
+                if (Array.isArray(data.items)) items = data.items;
+                else if (data.shelves) items = Object.values(data.shelves).flat().concat(data.no_shelf || []);
+                roomItems = items.concat(data.out_of_stock || []);
+                const equipment = data.kind === 'equipment' || (data.kind == null && items.some(item => item.kind === 'equipment'));
+                $('room-title').textContent = data.location_name || name;
+                $('room-search-input').value = '';
+                const categories = [...new Set(roomItems.map(roomItemCategory))].sort((a,b)=>a.localeCompare(b,'ru'));
+                $('room-category-filter').replaceChildren(new Option('Все категории',''), ...categories.map(value=>new Option(value,value)));
+                const states = equipment
+                    ? [['','Все статусы'],['available','Свободно'],['held','На руках'],['repair','В ремонте']]
+                    : [['in-stock','В наличии'],['out-of-stock','Без остатка'],['','Все остатки']];
+                $('room-state-filter').replaceChildren(...states.map(([value,label])=>new Option(label,value)));
+                selectAll.classList.toggle('hidden', equipment);
+                controls.classList.remove('hidden');
+                renderRoomItems();
+            } catch (e) {
+                if (request !== roomRequest) return;
+                list.textContent = e.message;
+            }
+        }
+
+        function renderRoomItems() {
+            const list = $('room-items');
+            const normal = value => String(value ?? '').toLocaleLowerCase('ru').replaceAll('ё','е').trim();
+            const query = normal($('room-search-input').value);
+            const category = $('room-category-filter').value;
+            const matchesState = roomStateMatches[$('room-state-filter').value];
+            const items = roomItems.filter(item =>
+                (!query || [item.name, item.code, item.category, item.serial_number].some(value => normal(value).includes(query))) &&
+                (!category || roomItemCategory(item) === category) &&
+                (!matchesState || matchesState(item))
+            );
+            const selectable = new Set(items.filter(roomItemSelectable).map(item => item.code));
+            selectedItems = selectedItems.filter(code => selectable.has(code));
+            $('room-select-all').disabled = selectable.size === 0;
+
+            let html = "";
+            if (items.length > 0) {
+                items.forEach(item => {
+                    let badges = "";
+                    if (item.category) badges += `<span class="badge category">${escapeOwnerText(item.category)}</span>`;
+                    if (currentUser.role === "admin" && item.price) badges += `<span class="badge price beta-admin-price" title="Только для администраторов">${item.price} ₽</span>`;
+                    if (item.budget_tag) badges += `<span class="badge ${item.budget_tag === 'КЦ' ? 'budget-kc' : 'budget-tx'}">${escapeOwnerText(item.budget_tag)}</span>`;
+                    if (item.buyout_status) badges += `<span class="badge buyout">💸 ${escapeOwnerText(item.buyout_status)}</span>`;
+                    if (item.serial_number) badges += `<span class="badge eq">S/N: ${escapeOwnerText(item.serial_number)}</span>`;
+                    if (item.needs_repair) badges += `<span class="badge repair">🔧 Ремонт</span>`;
+                    if (item.is_on_hand) badges += `<span class="badge on-hand">В работе у ${escapeOwnerText(item.holder)}</span>`;
+
+                    html += `<div class="card room-item-card ${item.kind==='equipment'?'beta-fixed-office':''}"><input type="checkbox" class="room-item-checkbox" data-code="${escapeOwnerText(item.code)}" aria-label="Выбрать ${escapeOwnerText(item.name)}" ${selectable.has(item.code)?"":"disabled"} ${selectedItems.includes(item.code)?"checked":""} onchange="toggleSelectItem(${jsArg17(item.code)}, this)"><div class="room-item-media" data-code="${escapeOwnerText(item.code)}" onclick="openItem(${jsArg17(item.code)})"></div><div class="room-item-content" onclick="openItem(${jsArg17(item.code)})"><div class="room-item-name">${escapeOwnerText(item.name)}</div><div class="room-item-meta">${escapeOwnerText(item.code)} ${item.is_on_hand ? '(На руках)' : `· ${item.quantity ?? 0} шт`}</div><div style="margin-top:auto; padding-top:8px; display:flex; flex-wrap:wrap;">${badges}</div></div><span class="room-item-tail" aria-hidden="true" onclick="openItem(${jsArg17(item.code)})">›</span></div>`;
+                });
+            } else { html = roomItems.length ? '<p>По выбранным фильтрам ничего не найдено.</p>' : '<p>В этой комнате пусто.</p>'; }
+            list.innerHTML = html;
+            // Equipment has no batch checkbox; keep one shared card appearance.
+            if(typeof window.warehouseCompactItemCard==='function'){
+                const itemsByCode=new Map(allItems.map(item=>[item.code,item]));
+                const roomEquipment=items.filter(item=>item.kind==='equipment');
+                for(const [index,row] of [...list.querySelectorAll('.room-item-card.beta-fixed-office')].entries()){
+                    const code=row.querySelector('.room-item-media')?.dataset.code;
+                    const item=itemsByCode.get(code);
+                    const record=roomEquipment[index];
+                    if(item?.kind==='equipment' && record?.code===code){
+                        row.replaceWith(window.warehouseCompactItemCard({
+                            ...item, total:record.quantity, needs_repair:record.needs_repair,
+                            holders:record.is_on_hand?[{full_name:record.holder}]:[]
+                        }));
                     }
-                    list.classList.add('r190-room-list');
                 }
-                if (typeof window.betaMyPhoto === 'function') {
-                    // Reuse cached/lazy item photography. Never fetch the stock again.
-                    const byCode=new Map(allItems.map(item=>[item.code,item]));
-                    for(const media of list.querySelectorAll('.room-item-media')){
-                        const item=byCode.get(media.dataset.code);
-                        if(item)media.replaceChildren(window.betaMyPhoto(item));
-                    }
+                list.classList.add('r190-room-list');
+            }
+            if (typeof window.betaMyPhoto === 'function') {
+                // Reuse cached/lazy item photography. Never fetch the stock again.
+                const byCode=new Map(allItems.map(item=>[item.code,item]));
+                for(const media of list.querySelectorAll('.room-item-media')){
+                    const item=byCode.get(media.dataset.code);
+                    if(item)media.replaceChildren(window.betaMyPhoto(item));
                 }
-                setTimeout(updateBatchUI, 0);
-            } catch (e) { list.innerHTML = `<p style="color:var(--danger)">${escapeOwnerText(e.message)}</p>`; } 
+            }
+            updateBatchUI();
         }
 
         function updateBatchUI() {
@@ -2953,17 +3025,18 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             const o=document.createElement('div');
             o.className='modal-overlay';
             const b=document.createElement('div');
-            b.className='modal-content';
+            b.className='modal-content beta-app-sheet';
             b.style.height='auto';
             b.style.maxHeight='90vh';
             const header=document.createElement('div');
-            header.className='field-row';
+            header.className='field-row beta-app-sheet-header';
             const heading=document.createElement('h2');
             heading.textContent=title;
             const close=document.createElement('button');
             close.type='button';
-            close.className='secondary compact';
-            close.textContent='Закрыть';
+            close.className='secondary beta-sheet-close';
+            close.setAttribute('aria-label','Закрыть');
+            close.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12m0-12L6 18"/></svg>';
             const remove=o.remove.bind(o);
             o.remove=()=>{remove();releaseSheet(o);};
             close.onclick=()=>o.remove();
