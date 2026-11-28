@@ -115,8 +115,6 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
   background: transparent;
   box-shadow: none;
 }
-#screen-settings .v18-settings-list .r184-admin-dot::after { display: none; }
-
 .beta-category-settings summary {
   display: flex;
   justify-content: space-between;

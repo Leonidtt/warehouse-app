@@ -139,7 +139,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,chooseFi
   const panel=el('details','delivery-panel camera-schedule-panel hidden');
   panel.id='camera-schedule-entry';
   const heading=el('summary','delivery-heading');
-  heading.append(el('strong','','Фотоаппараты по графику'));
+  heading.append(el('strong','r184-admin-dot r184-admin-inline','Фотоаппараты по графику'));
   const body=el('div','delivery-body');
   const form=el('form','camera-schedule-form');
   const dayLabel=el('label','','Дата смены');
@@ -408,7 +408,7 @@ function installStaffSchedule(anchor,{el,localDate,offset,chooseDay,permitted,ch
   const panel=el('details','delivery-panel staff-panel hidden');
   panel.id='staff-schedule-panel';
   const heading=el('summary','delivery-heading');
-  heading.append(el('strong','','График сотрудников'));
+  heading.append(el('strong','r184-admin-dot r184-admin-inline','График сотрудников'));
   const body=el('div','delivery-body');
   const bar=el('div','delivery-bar');
   const datePicker=el('div','delivery-date-picker hidden');
