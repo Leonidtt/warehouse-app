@@ -307,7 +307,7 @@
  #screen-main.r191-reference-home .beta-profile-header #user-info span{
   font-size:11px!important;color:var(--r191-blue)!important;
  }
- #screen-rooms.r191-reference-stock .r191-add-button{
+ #screen-rooms.r191-reference-stock .r191-add-button:not(.hidden){
   display:inline-flex!important;align-items:center;justify-content:center;gap:6px;
   width:auto!important;min-width:0;
   min-height:37px!important;margin:0!important;padding:7px 12px!important;
@@ -758,7 +758,7 @@ body #room-items.r190-room-list>.room-item-card .room-item-media .r184-thumb{wid
 body #room-items.r190-room-list>.room-item-card .room-item-content{grid-column:2;grid-row:1;min-width:0;overflow-wrap:anywhere}
 body #room-items.r190-room-list>.room-item-card .room-item-checkbox{grid-column:3;grid-row:1;position:static}
 body #room-items.r190-room-list>.room-item-card .room-item-tail{grid-column:4;grid-row:1}
-body #room-items.r190-room-list>.room-item-card.beta-fixed-office .room-item-content{grid-column:2 / 4}
+body #room-items.r190-room-list>.room-item-card:not(:has(.room-item-checkbox)) .room-item-content{grid-column:2 / 4}
 body #my-items-list .r190-my-row .r184-item-main{width:100%;min-width:0}
 body #r191-stock-catalog .r191-stock-item .r1857-state{min-width:0;max-width:65%}
 @media(max-width:355px){

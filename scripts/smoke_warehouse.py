@@ -233,6 +233,76 @@ class WarehouseSmokeTest(unittest.TestCase):
             self.assertEqual(len(detail['buyout_payments']), 1)
             self.assertTrue(detail['has_photo'])
 
+    def test_registered_staff_can_read_warehouse(self):
+        with closing(sqlite3.connect(self.database)) as conn, conn:
+            conn.executemany("INSERT INTO users(tg_id,full_name,role,is_registered) VALUES(?,?,?,?)", [
+                (1, 'Admin', 'admin', 1), (2, 'Employee', 'employee', 1),
+                (3, 'Boss', 'boss', 1), (4, 'Guest', 'guest', 1),
+                (5, 'Pending', 'employee', 0),
+            ])
+            tokens = dict(admin=1, employee=2, boss=3, guest=4, pending=5)
+            conn.executemany("INSERT INTO web_sessions VALUES(?,?,?)", [
+                (self.main['web_digest'](token), user, int(time.time()) + 1800)
+                for token, user in tokens.items()
+            ])
+            conn.executemany("INSERT INTO items(code,name,kind,price) VALUES(?,?,?,?)", [
+                ('CAM-1', 'Камера', 'equipment', 17000),
+                ('PACK-1', 'Пакеты', 'consumable', 200),
+                ('EMPTY-1', 'Коробки', 'consumable', 250),
+            ])
+            conn.executemany("INSERT INTO stock VALUES(?,?,?)", [
+                ('CAM-1', 2, 1), ('PACK-1', 2, 7), ('EMPTY-1', 2, 0),
+            ])
+            equipment = conn.execute("SELECT id FROM locations WHERE name='Техника'").fetchone()[0]
+
+        def headers(token):
+            return {'Cookie': f"{self.main['WEB_COOKIE']}={token}", 'Origin': 'http://testserver'}
+
+        frames = {'position': 1, 'kind': 'inventory', 'revision': 0, 'loose': 37}
+        materials = {'position': 'vinyl', 'kind': 'inventory', 'revision': 0, 'boxes': 4}
+        admin = headers('admin')
+        self.assertEqual(self.client.post('/api/frames', headers=admin, json=frames).status_code, 200)
+        self.assertEqual(self.client.post('/api/materials', headers=admin, json=materials).status_code, 200)
+
+        equipment_path = f'/api/room_detail/{equipment}'
+        paths = ('/api/locations_view', equipment_path, '/api/room_detail/2',
+                 '/api/frames', '/api/materials')
+        self.assertEqual(self.client.get(equipment_path, headers=admin).json()['items'][0]['price'], 17000)
+        self.assertTrue(self.client.get('/api/frames', headers=admin).json()['events'])
+        self.assertTrue(self.client.get('/api/materials', headers=admin).json()['events'])
+
+        for token in ('employee', 'boss'):
+            with self.subTest(token=token):
+                staff = headers(token)
+                self.assertTrue(self.client.get('/api/me', headers=staff).json()['can_view_warehouse'])
+                for path in paths:
+                    self.assertEqual(self.client.get(path, headers=staff).status_code, 200, path)
+                camera = self.client.get(equipment_path, headers=staff).json()['items'][0]
+                self.assertEqual((camera['code'], camera['quantity']), ('CAM-1', 1))
+                self.assertNotIn('price', camera)
+                room = self.client.get('/api/room_detail/2', headers=staff).json()
+                self.assertEqual([(row['code'], row['quantity']) for row in room['items']], [('PACK-1', 7)])
+                self.assertEqual(room['out_of_stock'][0]['code'], 'EMPTY-1')
+                self.assertTrue(all('price' not in row for row in room['items'] + room['out_of_stock']))
+                self.assertNotIn('price', self.client.get('/api/items/PACK-1', headers=staff).json())
+                frame_stock = self.client.get('/api/frames', headers=staff).json()
+                self.assertEqual(set(frame_stock), {'rows'})
+                self.assertEqual(frame_stock['rows'][0]['total'], 37)
+                material_stock = self.client.get('/api/materials', headers=staff).json()
+                self.assertEqual(set(material_stock), {'rows'})
+                self.assertEqual(next(row for row in material_stock['rows'] if row['position'] == 'vinyl')['boxes'], 4)
+                for path, payload in (('/api/frames', frames), ('/api/materials', materials)):
+                    self.assertEqual(self.client.post(path, headers=staff, json=payload).status_code, 403, path)
+
+        for token in ('guest', 'pending'):
+            with self.subTest(token=token):
+                denied = headers(token)
+                self.assertFalse(self.client.get('/api/me', headers=denied).json()['can_view_warehouse'])
+                for path in paths:
+                    self.assertEqual(self.client.get(path, headers=denied).status_code, 403, path)
+        for path in paths:
+            self.assertEqual(self.client.get(path).status_code, 401, path)
+
     def test_snapshot_includes_only_buyout_amount_fields(self):
         with closing(sqlite3.connect(self.database)) as conn, conn:
             conn.execute("INSERT INTO items(code,name,buyout_status) VALUES ('CAM-1','Камера','Получатель')")
