@@ -1,6 +1,8 @@
 import re
 import unittest
 
+from PIL import ImageOps
+
 from beta_labels import label_image, labels_pdf_bytes
 
 
@@ -17,6 +19,15 @@ class BetaLabelTests(unittest.TestCase):
             self.assertEqual(first.size, (944, 590))
             with label_image(code, "Ножницы", "consumable", 300) as second:
                 self.assertNotEqual(first.tobytes(), second.tobytes())
+
+    def test_both_formats_use_the_larger_qr_area(self):
+        for code, name, kind, region, side in (
+            ("CAM-1", "Камера", "equipment", (0, 0, 203, 240), 147),
+            ("NOZ-1", "Ножницы", "consumable", (0, 108, 290, 400), 210),
+        ):
+            with label_image(code, name, kind) as image:
+                x0, y0, x1, y1 = ImageOps.invert(image.crop(region).convert("L")).getbbox()
+                self.assertEqual((x1 - x0, y1 - y0), (side, side))
 
     def test_mixed_pdf_has_exact_landscape_size_per_page(self):
         rows = [

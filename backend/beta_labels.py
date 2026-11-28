@@ -40,6 +40,9 @@ def _wrap(draw, text, font, width):
             continue
         if line:
             lines.append(line)
+        if draw.textlength(word, font=font) <= width:
+            line = word
+            continue
         line = ""
         for char in word:
             if line and draw.textlength(line + char, font=font) > width:
@@ -52,18 +55,26 @@ def _wrap(draw, text, font, width):
 def _draw_text(draw, text, area, max_size, max_lines, *, align):
     left, top, width, height = area
     # Prefer a single line when it has room, then wrap longer product names or codes.
-    for limit, min_size in ((1, max(8, max_size // 2)), (max_lines, 8)):
-        for size in range(max_size, min_size - 1, -1):
+    for limit, min_size in ((1, max(8, max_size // 3)), (max_lines, 8)):
+        largest = max_size
+        fitted = None
+        while min_size <= largest:
+            size = (min_size + largest) // 2
             font = _font(size)
             value = text if limit == 1 else _wrap(draw, text, font, width)
-            if value.count("\n") >= limit:
-                continue
             spacing = max(1, size // 8)
-            x0, y0, x1, y1 = draw.multiline_textbbox(
+            bounds = draw.multiline_textbbox(
                 (0, 0), value, font=font, spacing=spacing, align=align,
             )
-            if x1 - x0 > width or y1 - y0 > height:
-                continue
+            x0, y0, x1, y1 = bounds
+            if value.count("\n") < limit and x1 - x0 <= width and y1 - y0 <= height:
+                fitted = value, font, spacing, bounds
+                min_size = size + 1
+            else:
+                largest = size - 1
+
+        if fitted:
+            value, font, spacing, (x0, y0, x1, y1) = fitted
             offset = (width - (x1 - x0)) / 2 if align == "center" else 0
             draw.multiline_text(
                 (left + offset - x0, top + (height - (y1 - y0)) / 2 - y0),
@@ -77,24 +88,25 @@ def label_image(code, name, kind, dpi=203):
     width, height = label_pixels(kind, dpi)
     image = Image.new("RGB", (width, height), "white")
     draw = ImageDraw.Draw(image)
-    pad = round(height * .035)
-    heading = round(height * .27) if kind == "consumable" else 0
+    pad = round(label_resolution(dpi) / 25.4)
+    heading = round(height * .25) if kind == "consumable" else 0
     if heading:
         _draw_text(draw, " ".join(str(name).split()), (pad, pad, width - 2 * pad, heading),
-                   round(heading * .65), 2, align="left")
+                   round(heading * 1.15), 2, align="left")
 
-    top = pad + heading
-    bottom_height = height - top - pad
-    qr_area = min(bottom_height, round(width * .43))
+    top = pad + heading if heading else 0
+    bottom_height = height - top
+    qr_area = min(bottom_height, round(width * (.48 if heading else .52)))
     qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=4, box_size=1)
     qr.add_data(str(code))
     qr.make(fit=True)
     qr.box_size = qr_area // (qr.modules_count + 2 * qr.border)
     with qr.make_image(fill_color="black", back_color="white").convert("RGB") as symbol:
-        image.paste(symbol, (pad, top + (bottom_height - symbol.height) // 2))
-        code_left = pad + symbol.width + pad
+        # The four-module quiet zone already provides the QR's outer print margin.
+        image.paste(symbol, (0, top + (bottom_height - symbol.height) // 2))
+        code_left = symbol.width + pad // 2
     _draw_text(draw, str(code), (code_left, top, width - code_left - pad, bottom_height),
-               round(height * .18), 4, align="center")
+               round(height * .40), 4, align="center")
     return image
 
 
