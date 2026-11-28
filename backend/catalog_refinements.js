@@ -36,14 +36,39 @@
     const search=main.querySelector('#main-search-wrapper');
     if(!search||!filterPanel||!sortSelect||!filterButton)return;
     const e=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node};
-    sortSelect.classList.add('r186-sort-select');
-    sortSelect.setAttribute('aria-label','Сортировка товаров');
     sortSelect.querySelector('option[value="default"]').textContent='По статусу';
+    const sortControl=e('button','r186-sort-select');
+    sortControl.type='button';
+    sortControl.setAttribute('aria-haspopup','dialog');
+    sortControl.setAttribute('aria-expanded','false');
+    const sortCaption=e('span','r186-sort-caption');
+    sortControl.append(sortCaption);
+    sortControl.insertAdjacentHTML('beforeend','<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>');
+    sortControl.onclick=()=>{
+      const {o,b}=overlay17('Сортировка товаров');
+      sortControl.setAttribute('aria-expanded','true');
+      const remove=o.remove.bind(o);
+      o.remove=()=>{
+        sortControl.setAttribute('aria-expanded','false');
+        remove();
+      };
+      o.addEventListener('click',event=>{if(event.target===o)o.remove();});
+      for(const option of sortSelect.options){
+        if(option.hidden||option.disabled)continue;
+        const choice=btn17(b,option.label,()=>{
+          sortSelect.value=option.value;
+          sortSelect.dispatchEvent(new Event('change'));
+          o.remove();
+        },option.selected?'':'secondary');
+        choice.setAttribute('aria-pressed',String(option.selected));
+      }
+      b.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+    };
     filterButton.classList.add('r186-filter');
     filterButton.setAttribute('aria-label','Фильтры товаров');
     filterButton.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg><span>Фильтры</span>';
     toolbar.classList.add('r186-sort-tools');
-    toolbar.replaceChildren(sortSelect,filterButton);
+    toolbar.replaceChildren(sortControl,filterButton);
     const icons={
       camera:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M7 7l2-3h6l2 3"/><circle cx="12" cy="13.5" r="3.5"/>',
       flash:'<path d="m13 2-8 12h6l-1 8 9-12h-6l1-8z"/>',
@@ -153,6 +178,7 @@
       updateTakeTools();
     }
     function refresh(){
+      sortCaption.textContent=sortSelect.selectedOptions[0].label;
       for(const [key,b]of buttons){
         const selected=view.selected===key;
         b.classList.toggle('active',selected);

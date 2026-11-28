@@ -37,7 +37,8 @@ class BatchLabels(BaseModel):
     height_mm: int = 80
 
 
-def register_183(app, get_user, check_admin, transaction, active_item, valid_location, move_one, audit, notify):
+def register_183(app, get_user, check_admin, transaction, active_item, valid_location, move_one, audit, notify,
+                 fixed_labels_pdf=None):
     folder = Path(__file__).resolve().parent
 
     @app.get('/release-v183.css', include_in_schema=False)
@@ -170,6 +171,10 @@ def register_183(app, get_user, check_admin, transaction, active_item, valid_loc
         actor=check_admin(x_init_data)
         if not actor.get('is_registered'): raise HTTPException(403,'Завершите регистрацию')
         codes=list(dict.fromkeys(req.codes))
+        if fixed_labels_pdf is not None:
+            with transaction() as conn:
+                rows = [active_item(conn, code) for code in codes]
+            return fixed_labels_pdf(rows, req.dpi)
         label_dimensions(req.width_mm,req.height_mm)
         if len(codes)*round(req.width_mm/25.4*req.dpi)*round(req.height_mm/25.4*req.dpi)>100_000_000:
             raise HTTPException(400,'Выберите меньше товаров или меньший размер этикетки')

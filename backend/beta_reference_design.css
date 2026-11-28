@@ -716,7 +716,8 @@ body :is(#items-list,#room-items,#take-items-list,#my-items-list,#cat-stats-item
  display:flex;align-items:center;justify-content:flex-start!important;
  width:100%;max-width:100%;min-width:0;flex:1 1 0%;gap:8px;
 }
-body :is(#items-list,#room-items,#take-items-list,#my-items-list,#cat-stats-items,#cat-detailed-list,#r191-stock-catalog) .r1857-compact .r184-thumb{
+body :is(#items-list,#room-items,#take-items-list,#my-items-list,#cat-stats-items,#cat-detailed-list,#r191-stock-catalog) .r1857-compact .r184-thumb,
+body #screen-item #item-title-photo .r184-thumb{
  width:40px;height:40px;flex:0 0 40px;margin:0;border-radius:8px;align-self:center;
 }
 body :is(#items-list,#room-items,#take-items-list,#my-items-list,#cat-stats-items,#cat-detailed-list,#r191-stock-catalog) .r1857-compact .r184-item-info{
@@ -1067,10 +1068,34 @@ body .modal-overlay .beta-app-sheet{
 #create-item-modal .beta-app-sheet .r182-form-section{
  border-color:var(--beta-edge);background:var(--beta-panel);border-radius:var(--beta-group-radius);
 }
+#create-item-modal .beta-app-sheet .r182-code-section{
+ padding:0;border:0;background:transparent;
+}
+#create-item-modal .beta-app-sheet{
+ background:var(--beta-page);
+}
+#create-item-modal .beta-app-sheet :is(.r182-form-header,.r182-form-footer){
+ background:var(--beta-page);border-color:var(--beta-edge);
+}
+#create-item-modal .r182-types{
+ gap:var(--beta-control-gap);margin:0 0 var(--beta-section-gap);
+}
+#create-item-modal .r182-type{
+ min-height:50px;margin:0;padding:5px;gap:4px;border-radius:var(--beta-control-radius);
+}
+#create-item-modal .r182-type:not(.active){
+ background:var(--beta-panel-raised);border-color:var(--beta-edge);
+}
+#create-item-modal .r182-type .r182-icon{width:18px;height:18px}
+#create-item-modal .r182-code-row{
+ grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--beta-control-gap)!important;
+}
 #create-item-modal .beta-app-sheet :is(.input-group > button.compact,.r182-form-section > summary){
  min-height:var(--beta-tap-size);align-content:center;
 }
-#create-item-modal .beta-app-sheet .r182-form-header{background:var(--beta-page)}
+#create-item-modal .beta-app-sheet .input-group > button.compact{
+ width:100%;margin:var(--beta-control-gap) 0 0;border-radius:var(--beta-control-radius);
+}
 body .modal-overlay .beta-supply-sheet{
  padding:14px 16px max(16px,env(safe-area-inset-bottom));
 }
