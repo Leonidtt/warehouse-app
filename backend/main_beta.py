@@ -40,6 +40,7 @@ from release_v184 import active_checkout_rows, effective_user, held_camera_count
 from release_v185 import register_185, deny_blocked
 from release_v183 import register_183
 from fixed_office7 import normalize_office
+from stock_room_views import list_stock_rooms, stock_room_detail
 from owner_backup import register_owner_backup
 from telegram_beta import register_telegram_app_bot
 from snapshot_import import fetch_snapshot, import_snapshot, save_snapshot
@@ -823,40 +824,16 @@ def list_locations(x_init_data: Optional[str] = Header(None)):
 def locations_view(x_init_data: Optional[str] = Header(None)):
     check_admin(x_init_data)
     with contextmanager_session() as conn:
-        rows = conn.execute("""SELECT l.id, l.name, l.type,
-            COALESCE(SUM(CASE WHEN i.code IS NOT NULL THEN s.quantity ELSE 0 END),0) AS count,
-            COALESCE(SUM(CASE WHEN i.kind='equipment' THEN s.quantity ELSE 0 END),0) AS equipment_count,
-            COALESCE(SUM(CASE WHEN i.kind='consumable' THEN s.quantity ELSE 0 END),0) AS consumable_count
-            FROM locations l LEFT JOIN stock s ON s.location_id=l.id AND s.quantity>0
-            LEFT JOIN items i ON i.code=s.item_code AND i.is_archived=0
-            GROUP BY l.id,l.name,l.type ORDER BY l.id""").fetchall()
-        return [dict(row) for row in rows if normalize_office(row["name"]) not in ("этаж2","2этаж") or row["count"]>0]
+        return list_stock_rooms(conn)
 
 @app.get("/api/room_detail/{location_id}")
 def room_detail(location_id: int, x_init_data: Optional[str] = Header(None)):
-    check_admin(x_init_data); is_admin = True
-    conn = get_conn(x_init_data); location = conn.execute("SELECT name FROM locations WHERE id = ?", (location_id,)).fetchone()
-    if not location: conn.close(); raise HTTPException(404, "Комната не найдена")
-    items = conn.execute("SELECT s.item_code, s.quantity FROM stock s JOIN items i ON i.code = s.item_code WHERE s.location_id = ? AND s.quantity > 0 AND i.is_archived = 0", (location_id,)).fetchall()
-    checkouts = conn.execute("SELECT c.item_code, u.full_name, c.taken_for FROM checkouts c LEFT JOIN users u ON u.tg_id = c.user_id WHERE c.location_id = ? AND c.returned_at IS NULL", (location_id,)).fetchall()
-    item_details = {i["code"]: dict(i) for i in conn.execute("SELECT code, name, kind, category, serial_number, needs_repair, price, budget_tag, buyout_status FROM items").fetchall()}
-    conn.close()
-    
-    result_items = []
-    for item in items:
-        detail = item_details.get(item["item_code"], {})
-        data = {"code": item["item_code"], "name": detail.get("name", "—"), "category": detail.get("category", ""), "kind": detail.get("kind", "equipment"), "quantity": item["quantity"], "serial_number": detail.get("serial_number", ""), "needs_repair": detail.get("needs_repair", 0), "budget_tag": detail.get("budget_tag", ""), "buyout_status": detail.get("buyout_status", ""), "is_on_hand": False}
-        if is_admin: data["price"] = detail.get("price", 0)
-        result_items.append(data)
-        
-    for c in checkouts:
-        detail = item_details.get(c["item_code"], {})
-        holder_name = c["full_name"] or c["taken_for"] or "—"
-        data = {"code": c["item_code"], "name": detail.get("name", "—"), "category": detail.get("category", ""), "kind": detail.get("kind", "equipment"), "quantity": 0, "serial_number": detail.get("serial_number", ""), "needs_repair": detail.get("needs_repair", 0), "budget_tag": detail.get("budget_tag", ""), "buyout_status": detail.get("buyout_status", ""), "is_on_hand": True, "holder": holder_name}
-        if is_admin: data["price"] = detail.get("price", 0)
-        result_items.append(data)
-        
-    return {"location_name": location["name"], "items": result_items}
+    check_admin(x_init_data)
+    with contextmanager_session() as conn:
+        result = stock_room_detail(conn, location_id)
+    if result is None:
+        raise HTTPException(404, "Комната не найдена")
+    return result
 
 @app.post("/api/locations")
 def create_location(req: LocationCreate, x_init_data: Optional[str] = Header(None)):

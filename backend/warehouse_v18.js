@@ -55,7 +55,7 @@ function installV18(openRoleMenu){
     for(const [control,label,k] of entries){
       if(!control)continue;
       if(control.tagName==='BUTTON'){
-        control.innerHTML='<span class="v18-setting-icon">'+ico(k)+'</span><span class="v18-setting-label">'+safe(label)+'</span>'+ico('right');
+        control.innerHTML='<span class="v18-setting-icon" data-setting-icon="'+safe(k)+'">'+ico(k)+'</span><span class="v18-setting-label">'+safe(label)+'</span>'+ico('right');
         control.lastElementChild.classList.add('v18-chevron');
       }
       list.append(control);
