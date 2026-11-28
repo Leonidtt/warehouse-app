@@ -22,12 +22,18 @@ class BetaLabelTests(unittest.TestCase):
 
     def test_both_formats_use_the_larger_qr_area(self):
         for code, name, kind, region, side in (
-            ("CAM-1", "Камера", "equipment", (0, 0, 203, 240), 147),
+            ("CAM-1", "Камера", "equipment", (0, 0, 232, 240), 168),
             ("NOZ-1", "Ножницы", "consumable", (0, 108, 290, 400), 210),
         ):
             with label_image(code, name, kind) as image:
                 x0, y0, x1, y1 = ImageOps.invert(image.crop(region).convert("L")).getbbox()
                 self.assertEqual((x1 - x0, y1 - y0), (side, side))
+
+    def test_equipment_code_runs_vertically_beside_qr(self):
+        with label_image("CAM-1", "Камера", "equipment") as image:
+            code = image.crop((232, 0, 400, 240))
+            x0, y0, x1, y1 = ImageOps.invert(code.convert("L")).getbbox()
+            self.assertGreater(y1 - y0, 2 * (x1 - x0))
 
     def test_mixed_pdf_has_exact_landscape_size_per_page(self):
         rows = [
