@@ -32,8 +32,9 @@ def label_font(size):
 
 
 def label_dimensions(width_mm, height_mm):
-    if not 30 <= width_mm <= 100 or not 40 <= height_mm <= 150:
-        raise HTTPException(400, 'Ширина 30–100 мм, высота 40–150 мм')
+    short, long = sorted((width_mm, height_mm))
+    if not 30 <= short <= 100 or not 40 <= long <= 150:
+        raise HTTPException(400, 'Допустимый размер этикетки от 30 × 40 до 100 × 150 мм')
 
 
 class BulkEdit(BaseModel):

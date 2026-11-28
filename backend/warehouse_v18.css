@@ -451,12 +451,18 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
 .warehouse-consumable-form .r182-form-footer button { margin:0; padding:8px 4px; font-size:13px; }
 .warehouse-consumable-form #save-item-btn { background:var(--card-bg); color:var(--text); border:1px solid var(--border); }
 .warehouse-label-title { margin:4px 0 8px; font-weight:600; overflow-wrap:anywhere; }
+.warehouse-label-sheet .label-img { width:auto; max-width:min(100%,280px); max-height:210px; object-fit:contain; }
+.warehouse-label-status:empty { display:none; }
 .warehouse-label-controls, .warehouse-print-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
-.warehouse-label-controls input, .warehouse-label-controls select { width:100%; min-width:0; }
+.warehouse-label-controls .input-group { min-width:0; margin:0; }
+.warehouse-label-controls input, .warehouse-label-controls select { width:100%; min-width:0; height:48px; }
 .warehouse-label-controls label { font-size:12px; }
+.warehouse-label-controls { margin-bottom:10px; }
 .warehouse-print-actions button { margin:0; }
+.warehouse-print-actions button:nth-child(3) { grid-column:1 / -1; }
+.warehouse-label-copy { margin:7px 0 10px; }
 .warehouse-label-picker { display:grid; gap:4px; max-height:45vh; overflow:auto; }
-.warehouse-label-picker .warehouse-label-row {
+.warehouse-label-row {
   display:grid;
   grid-template-columns:20px minmax(0,1fr);
   align-items:center;
@@ -474,7 +480,7 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
   text-align:left;
   cursor:pointer;
 }
-.warehouse-label-picker input[type=checkbox] {
+.warehouse-label-row input[type=checkbox] {
   appearance:auto;
   justify-self:center;
   width:18px;
@@ -484,6 +490,7 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
   padding:0;
   accent-color:var(--primary);
 }
+.warehouse-label-select-all { margin-bottom:8px; font-weight:600; }
 .warehouse-label-info { display:grid; min-width:0; gap:2px; overflow-wrap:anywhere; }
 .warehouse-label-info small { color:var(--text-muted); font-size:11px; }
 .warehouse-print-labels { display:none; }

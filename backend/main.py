@@ -32,8 +32,8 @@ from urllib.parse import urlsplit
 from contextlib import closing, contextmanager
 from datetime import date
 from pathlib import Path
-from warehouse_v18 import label_font, label_dimensions, register_v18
-from release_v182 import label_image, label_size, prepare_migration, register_release
+from warehouse_v18 import label_font, register_v18
+from release_v182 import label_image, label_resolution, labels_pdf_bytes, prepare_migration, register_release
 from release_v184 import effective_user, is_standalone_flash, register_184
 from release_v185 import register_185, deny_blocked
 from flash_lifecycle import (
@@ -1595,9 +1595,13 @@ def print_label(code: str,name: Optional[str]=None,dpi: int=203,format: str='png
             item=conn.execute('SELECT kind FROM items WHERE code=? AND is_archived=0',(code,)).fetchone()
             kind=item['kind'] if item else 'consumable'
     if not name.strip() or len(name)>250: raise HTTPException(400,'Укажите название')
-    im=label_image(code,name,dpi,width_mm,height_mm,kind); buf=io.BytesIO()
-    if format=='pdf': im.save(buf,format='PDF',resolution=dpi)
-    else: im.save(buf,format='PNG',dpi=(dpi,dpi))
+    resolution = label_resolution(dpi)
+    buf = io.BytesIO()
+    with label_image(code, name, dpi, width_mm, height_mm, kind) as image:
+        if format == 'pdf':
+            image.save(buf, format='PDF', resolution=resolution)
+        else:
+            image.save(buf, format='PNG', dpi=(resolution, resolution))
     buf.seek(0)
     return StreamingResponse(buf,media_type='application/pdf' if format=='pdf' else 'image/png',headers={'Cache-Control':'no-store'})
 
@@ -1845,21 +1849,7 @@ def booking_calendar(x_init_data:Optional[str]=Header(None)):
         return [dict(r) for r in conn.execute("SELECT b.*,i.name,u.full_name FROM bookings b JOIN items i ON i.code=b.item_code LEFT JOIN users u ON u.tg_id=b.user_id WHERE i.is_archived=0 AND date_to>=date('now') ORDER BY date_from,name")]
 
 def labels_pdf(rows, dpi, width_mm, height_mm, copies=1):
-    if dpi not in (203, 300):
-        raise HTTPException(400, "Выберите 203 или 300 dpi")
-    pages = len(rows) * copies
-    if pages > 500:
-        raise HTTPException(400, "Выберите до 500 этикеток с учётом копий")
-    sizes = [label_size(row["kind"], width_mm, height_mm) for row in rows]
-    pixels = sum(round(w / 25.4 * dpi) * round(h / 25.4 * dpi) for w, h in sizes)
-    if copies * pixels > 100_000_000:
-        raise HTTPException(400, "Слишком большой PDF, уменьшите число этикеток, размер или dpi")
-    images = [label_image(row["code"], row["name"], dpi, w, h, row["kind"])
-              for row, (w, h) in zip(rows, sizes)]
-    ordered = [image for image in images for _ in range(copies)]
-    buf = io.BytesIO()
-    ordered[0].save(buf, format="PDF", resolution=dpi, save_all=True, append_images=ordered[1:])
-    buf.seek(0)
+    buf = labels_pdf_bytes(rows, dpi, width_mm, height_mm, copies)
     return StreamingResponse(buf, media_type="application/pdf", headers={"Cache-Control": "no-store"})
 
 
@@ -1894,7 +1884,8 @@ def labels_xlsx(rows, copies):
         sheet.column_dimensions[column].width = width
 
     for row in rows:
-        code, name = str(row["code"]), str(row["name"])
+        code = str(row["code"])
+        name = str(row["name"]) if row["kind"] == "consumable" else ""
         for _ in range(copies):
             # NIIMBOT reads cell values: QR must be the exact literal item code.
             sheet.append([code, name, code])

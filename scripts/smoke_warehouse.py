@@ -2,6 +2,7 @@
 
 import ast
 import os
+import re
 import sqlite3
 import sys
 import tempfile
@@ -15,7 +16,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageOps
 import qrcode
 
 
@@ -91,50 +92,77 @@ class WarehouseSmokeTest(unittest.TestCase):
             conn.execute("INSERT OR REPLACE INTO users(tg_id, full_name, role, is_registered) VALUES (1, 'Admin', 'admin', 1)")
             conn.execute("INSERT INTO web_sessions VALUES (?, ?, ?)",
                          (self.main["web_digest"](session), 1, int(time.time()) + 300))
+            conn.execute("INSERT INTO users(tg_id, full_name, role, is_registered) VALUES (2, 'Employee', 'employee', 1)")
+            conn.execute("INSERT INTO web_sessions VALUES (?, ?, ?)",
+                         (self.main["web_digest"]("label-employee-session"), 2, int(time.time()) + 300))
             conn.executemany("INSERT INTO items(code,name,kind) VALUES (?,?,?)", items)
         headers = {"Cookie": f"{self.main['WEB_COOKIE']}={session}", "Origin": "http://testserver"}
+        employee = {**headers, "Cookie": f"{self.main['WEB_COOKIE']}=label-employee-session"}
         self.assertEqual(self.client.post("/api/export_labels?format=xlsx",
                          json={"codes":["KAM-12"]}).status_code, 401)
+        self.assertEqual(self.client.post("/api/export_labels?format=xlsx",
+                         json={"codes":["KAM-12"]}, headers=employee).status_code, 403)
+        self.assertEqual(self.client.get("/api/label/KAM-12", headers=employee).status_code, 200)
         response = self.client.post("/api/export_labels?format=xlsx",
                                     json={"codes":[code for code, _, _ in items],"copies":2},headers=headers)
         self.assertEqual(response.status_code, 200, response.text if not response.is_success else "")
         with closing(load_workbook(BytesIO(response.content))) as workbook:
             sheet = workbook.active
             self.assertEqual(list(sheet.values), [("Код","Название","QR")] +
-                             [(code,name,code) for code,name,_ in items for _ in range(2)])
-            self.assertTrue(all(c.data_type == "s" and c.number_format == "@" for row in sheet.iter_rows(min_row=2) for c in row))
+                             [(code, name if kind == "consumable" else None, code)
+                              for code, name, kind in items for _ in range(2)])
+            self.assertTrue(all(c.number_format == "@" and (c.value is None or c.data_type == "s")
+                                for row in sheet.iter_rows(min_row=2) for c in row))
             self.assertEqual(len(sheet._images), 0)
 
         for dpi in (203,300):
-            for code, name, kind in (items[0],items[1],items[4]):
+            for code, _, kind in (items[0],items[1],items[4]):
                 response = self.client.get("/api/label/"+code,params={"dpi":dpi},headers=headers)
                 self.assertEqual(response.status_code,200)
                 with Image.open(BytesIO(response.content)) as image:
-                    w,h=(30,50) if kind=="equipment" else (50,80)
-                    self.assertEqual(image.size,(round(w/25.4*dpi),round(h/25.4*dpi)))
-                    if kind=="equipment":
-                        qr=qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M,border=4,box_size=1)
-                        qr.add_data(code);qr.make(fit=True)
-                        edge=max(1,round(dpi*.2/25.4))+max(1,round(dpi*.16/25.4))+1
-                        qr.box_size=(image.width-2*edge)//(qr.modules_count+8)
-                        expected=qr.make_image(fill_color='black',back_color='white').convert('RGB')
-                        x=(image.width-expected.width)//2
-                        y=image.height-edge-expected.height
-                        self.assertIsNone(ImageChops.difference(image.convert('RGB').crop((x,y,x+expected.width,y+expected.height)),expected).getbbox())
-                        head_y=edge+max(2,round(dpi*.6/25.4))
-                        self.assertEqual(image.convert('RGB').getpixel((image.width//2,head_y)),(0,0,0))
+                    equipment = kind == "equipment"
+                    w, h = (50, 30) if equipment else (80, 50)
+                    resolution = round(dpi / 2.54) * 2.54
+                    self.assertEqual(image.size, (round(w / 25.4 * resolution), round(h / 25.4 * resolution)))
+                    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=4, box_size=1)
+                    qr.add_data(code)
+                    qr.make(fit=True)
+                    top = 0 if equipment else round(resolution / 25.4) + round(image.height * .25)
+                    qr_height = image.height - top
+                    side_limit = qr_height if equipment else min(qr_height, round(image.width * .48))
+                    qr.box_size = side_limit // (qr.modules_count + 8)
+                    expected = qr.make_image(fill_color='black', back_color='white').convert('RGB')
+                    y = top + (qr_height - expected.height) // 2
+                    actual = image.crop((0, y, expected.width, y + expected.height))
+                    self.assertIsNone(ImageChops.difference(actual, expected).getbbox())
+                    if equipment:
+                        code_strip = image.crop((expected.width, 0, image.width, image.height))
+                        left, top, right, bottom = ImageOps.invert(code_strip.convert('L')).getbbox()
+                        self.assertGreater(bottom - top, right - left)
         custom=self.client.get("/api/label/KAM-12",params={"width_mm":40,"height_mm":60},headers=headers)
         self.assertEqual(custom.status_code,200)
         with Image.open(BytesIO(custom.content)) as image:
-            self.assertEqual(image.size,(round(40/25.4*203),round(60/25.4*203)))
-        provisional=self.client.get("/api/label/PREVIEW",params={"name":"КЦ-99","kind":"equipment"},headers=headers)
+            self.assertEqual(image.size,(320,480))
+        partial = self.client.get("/api/label/KAM-12", params={"width_mm": 30}, headers=headers)
+        self.assertEqual(partial.status_code, 200)
+        with Image.open(BytesIO(partial.content)) as image:
+            self.assertEqual(image.size, (240, 400))
+        provisional=self.client.get("/api/label/KAM-12",params={"name":"Другое название","kind":"equipment"},headers=headers)
         self.assertEqual(provisional.status_code,200)
-        with Image.open(BytesIO(provisional.content)) as image:
-            self.assertEqual(image.size,(round(30/25.4*203),round(50/25.4*203)))
+        self.assertEqual(provisional.content, self.client.get("/api/label/KAM-12", headers=headers).content)
+
+        def page_sizes(pdf):
+            pages = re.findall(rb"/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]", pdf)
+            return [tuple(round(float(edge) * 25.4 / 72, 4) for edge in page) for page in pages]
+
         pdf=self.client.post("/api/export_labels",json={"codes":["KAM-12","KOR-1"],"copies":2},headers=headers)
         self.assertEqual(pdf.status_code,200)
         self.assertTrue(pdf.content.startswith(b"%PDF-"))
         self.assertEqual(pdf.headers["content-type"],"application/pdf")
+        self.assertEqual(page_sizes(pdf.content), [(50, 30)] * 2 + [(80, 50)] * 2)
+        batch = self.client.post("/api/v18/batch-labels", json={"codes":["KAM-12","KOR-1"],"dpi":300}, headers=headers)
+        self.assertEqual(batch.status_code, 200)
+        self.assertEqual(page_sizes(batch.content), [(50, 30), (80, 50)])
 
     def test_snapshot_includes_only_buyout_amount_fields(self):
         with closing(sqlite3.connect(self.database)) as conn, conn:
