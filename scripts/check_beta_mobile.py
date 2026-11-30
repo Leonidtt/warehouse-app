@@ -94,7 +94,14 @@ def check_beta(browser, origin, module, screenshots):
         expect(page.locator('meta[name=warehouse-app-version]')).to_have_attribute('content','mobile-test-build')
         expect(update).to_be_hidden()
         camera.locator(':scope > summary').click()
-        expect(camera.get_by_role('heading', name='Сборка по площадкам')).to_be_visible()
+        try:
+            expect(camera.locator('.schedule-filename')).to_have_text('schedule.xlsx')
+            expect(camera.get_by_role('heading', name='Сборка по площадкам')).to_be_visible()
+        except AssertionError:
+            print('Camera contents after update:', camera.inner_text())
+            if screenshots:
+                page.screenshot(path=screenshots/'restore-failure.png')
+            raise
         camera.locator('.camera-packing-venue').filter(has_text=FIRST_SITE).locator('summary').click()
         expect(camera.get_by_text('CAM-FREE · Собрано')).to_be_visible()
     finally:

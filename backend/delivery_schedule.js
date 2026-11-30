@@ -1,19 +1,26 @@
 /* Beta: staff rota and camera delivery plan. */
-function scheduleWorkbookStorage(owner,file){
-  return new Promise((resolve,reject)=>{
+async function scheduleWorkbookStorage(owner,file){
+  const record=file===undefined?undefined:{
+    bytes:await file.arrayBuffer(),name:file.name,type:file.type,lastModified:file.lastModified,
+  };
+  const saved=await new Promise((resolve,reject)=>{
     const open=indexedDB.open('warehouse-beta-schedules',1);
     open.onupgradeneeded=()=>open.result.createObjectStore('workbooks');
     open.onerror=()=>reject(open.error);
     open.onsuccess=()=>{
       const db=open.result;
-      const write=file!==undefined;
+      const write=record!==undefined;
       const transaction=db.transaction('workbooks',write?'readwrite':'readonly');
       const store=transaction.objectStore('workbooks');
-      const operation=write?store.put(file,owner):store.get(owner);
+      const operation=write?store.put(record,owner):store.get(owner);
       transaction.oncomplete=()=>{db.close();resolve(operation.result);};
       transaction.onabort=()=>{db.close();reject(transaction.error);};
     };
   });
+  if(saved?.bytes instanceof ArrayBuffer){
+    return new File([saved.bytes],saved.name,{type:saved.type,lastModified:saved.lastModified});
+  }
+  return saved instanceof File?saved:null;
 }
 
 function installDeliverySchedule(){
