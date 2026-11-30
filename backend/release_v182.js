@@ -165,9 +165,12 @@ function installRelease182(){
   }
   function eventRows(key){let raw=key==='site'?cachedPlatforms:cachedTH;return raw.filter(r=>r&&typeof r==='object').map(row=>{
     if(key==='site')return {name:String(row['Площадка']||'—'),date:String(row['дата']||row['Дата']||''),status:String(row['чего не хватает']||''),fields:[['Администратор',row['админ']],['Счётчик',row['счетчик']],['Запас',row['запас']]].filter(x=>x[1]!==undefined&&x[1]!==''&&x[1]!==null)};
-    const askKey=Object.keys(row).find(k=>/просят|нужно|статус|не хватает/i.test(k));const fallback=Object.entries(row).find(([k,v])=>/хватает|недостат/i.test(String(v)))?.[0];const statusKey=askKey||fallback;
+    const visible=Object.entries(row).filter(([name])=>!/^возврат\s+долга\s*(?:$|[,(:])/iu.test(name.trim()));
+    const askKey=visible.find(([k])=>/просят|нужно|статус|не хватает/i.test(k))?.[0];
+    const fallback=visible.find(([,v])=>/хватает|недостат/i.test(String(v)))?.[0];
+    const statusKey=askKey||fallback;
     const deliveryKey=k=>/привез|достав|просят|не хватает|коммент|примечан|что нужно/i.test(k);
-    const entries=Object.entries(row).filter(([k,v])=>!['Название','Дата','дата'].includes(k)&&v!==''&&v!=null);
+    const entries=visible.filter(([k,v])=>!['Название','Дата','дата'].includes(k)&&v!==''&&v!=null);
     const deliveryFields=entries.filter(([k])=>deliveryKey(k));
     const fields=entries.filter(([k])=>k!==statusKey&&!deliveryKey(k));
     return {name:String(row['Название']||Object.values(row)[0]||'—'),date:String(row['Дата']||row['дата']||''),status:String(statusKey?row[statusKey]||'':''),statusKey,deliveryFields,fields};

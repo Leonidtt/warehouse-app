@@ -1,5 +1,6 @@
 """Exercise the Beta shift workflow with a disposable warehouse and synthetic Excel."""
 
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from datetime import date, datetime, time as wall_time, timedelta
 from importlib import reload
@@ -163,6 +164,12 @@ class ShiftWorkflowTest(unittest.TestCase):
             self.assertEqual(list(map(tuple, conn.execute('SELECT * FROM checkouts'))), original)
             self.assertEqual(list(map(tuple, conn.execute('SELECT * FROM stock'))), stock)
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM camera_packing').fetchone()[0], 1)
+
+    def test_same_camera_cannot_be_prepared_twice_concurrently(self):
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            responses = [workers.submit(self.pack), workers.submit(self.pack, SECOND_SITE, 'Егоров')]
+            statuses = sorted(response.result().status_code for response in responses)
+        self.assertEqual(statuses, [200, 409])
 
     def test_shift_quantities_and_pwa_version(self):
         response = self.client.get('/api/delivery-schedule/shift-attention',

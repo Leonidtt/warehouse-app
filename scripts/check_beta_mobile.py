@@ -23,6 +23,7 @@ def check_beta(browser, origin, module, screenshots):
     page.route('**/api/sync_google?*', lambda route: route.fulfill(json={'status': 'ok', 'data': [
         {'Название': 'Судно А', 'Дата': TODAY.strftime('%d.%m.%Y'), 'Что просят': 'Довезти винил'},
         {'Название': 'Судно Б', 'Дата': TODAY.strftime('%d.%m.%Y'), 'Что просят': 'Всё есть'},
+        {'Название': 'Судно В', 'Дата': TODAY.strftime('%d.%m.%Y'), 'Возврат долга': 'Не хватает оплаты'},
     ]}))
     page.route('https://**/*', lambda route: route.abort())
     page.goto(origin+'/pwa/', wait_until='domcontentloaded')
@@ -70,6 +71,7 @@ def check_beta(browser, origin, module, screenshots):
     attention.locator('summary').click()
     expect(attention.get_by_text('Довезти винил', exact=False)).to_be_visible()
     expect(attention.get_by_text('Судно Б', exact=True)).to_have_count(0)
+    expect(attention.get_by_text('Судно В', exact=True)).to_have_count(0)
     expect(attention.get_by_text('Непосчитанный расходник')).to_be_visible()
     expect(attention.get_by_text('CAM-HELD · Canon')).to_be_visible()
     if screenshots:
