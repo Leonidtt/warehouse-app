@@ -83,7 +83,7 @@ function installV18(openRoleMenu){
   ]);
   const maintenance=group('Обслуживание','refresh',[[$('owner-terminal-btn'),'Терминал','web'],action("showExtra('audit')",'Журнал администратора','clock'),[btn('',sendOwnerBackup182),'Скачать резервную копию базы','file'],[btn('',()=>{if(confirm('Очистить настройки этого браузера?')){Object.keys(localStorage).filter(k=>k.startsWith('warehouse_main_')).forEach(k=>localStorage.removeItem(k));location.reload()}}),'Сбросить настройки браузера','refresh']],true);
   maintenance.id='beta-maintenance-settings';
-  const footer=document.createElement('p');footer.className='v18-muted';footer.style.textAlign='center';footer.textContent='Склад Бета v18.5.9';settings.replaceChildren(settings_header,groups,footer);
+  const footer=document.createElement('p');footer.className='v18-muted';footer.style.textAlign='center';footer.textContent='Склад Бета v'+(document.querySelector('meta[name="warehouse-release-version"]')?.content||'18.6.2');settings.replaceChildren(settings_header,groups,footer);
   $('user-info').onclick=()=>{
     const {o,b}=overlay17('Мой профиль');
     const name=document.createElement('p');

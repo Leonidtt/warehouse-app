@@ -1,0 +1,65 @@
+name: Проверки Беты
+
+on:
+  pull_request:
+    branches: [beta-v18]
+  push:
+    branches: [beta-v18]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shift:
+    name: Камеры, склад и мобильный WebKit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Установить зависимости
+        run: |
+          python -m pip install -r backend/requirements.txt playwright==1.58.0
+          python -m playwright install --with-deps webkit
+      - name: Проверить сервер на временной базе
+        run: PYTHONPATH=backend python -m unittest discover -s backend/tests
+      - name: Проверить синтаксис JavaScript
+        run: |
+          for file in backend/beta_reference_design.js backend/delivery_schedule.js backend/pull_refresh.js backend/release_v182.js backend/warehouse_v18.js; do
+            node --check "$file"
+          done
+      - name: Проверить интерфейс в мобильном WebKit
+        run: python scripts/check_beta_mobile.py --screenshots beta-screenshots
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: beta-mobile-screenshots
+          path: beta-screenshots/
+          if-no-files-found: ignore
+
+  release:
+    if: github.ref == 'refs/heads/beta-v18' && github.event_name != 'pull_request'
+    name: Версия Беты на Railway
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Сверить отпечаток и страницы выпущенной Беты
+        run: python3 scripts/verify_beta_release.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: beta-release
+          path: beta-release.json
+          if-no-files-found: ignore

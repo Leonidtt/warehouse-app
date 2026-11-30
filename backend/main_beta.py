@@ -48,6 +48,7 @@ from snapshot_import import fetch_snapshot, import_snapshot, save_snapshot
 from return_reminders import PLANS, init_return_reminders, queue_return_reminder, register_return_reminders
 from pwa_assets import render_icon_png
 from delivery_schedule import can_view_delivery_schedule, init_delivery_schedule, register_delivery_schedule
+from camera_packing import init_camera_packing
 
 import urllib3
 urllib3.disable_warnings()
@@ -66,7 +67,8 @@ except ValueError:
 
 SPREADSHEET_ID = os.environ.get("SPREADSHEET_ID", "").strip()
 
-app = FastAPI(title="Склад Бета", version="18.5.9-beta")
+BETA_VERSION = "18.6.2"
+app = FastAPI(title="Склад Бета", version=BETA_VERSION + "-beta")
 
 async def notify_admin_about_error(error_text: str, user_info: str = "Неизвестно"):
     try:
@@ -261,6 +263,7 @@ if os.path.exists(DB_PATH):
     prepare_migration(DB_PATH, "18.5.4")
     prepare_migration(DB_PATH, DELIVERY_ROSTER_RELEASE)
     prepare_migration(DB_PATH, "18.6.1-beta-equipment-room")
+    prepare_migration(DB_PATH, BETA_VERSION)
 init_db(DB_PATH)
 
 import uuid
@@ -2077,6 +2080,8 @@ register_184(app, get_user, real_user, contextmanager_session, transaction, web_
 register_185(app, check_owner, contextmanager_session, transaction, audit, MAIN_ADMIN_ID)
 with transaction() as conn:
     init_delivery_schedule(conn)
+    init_camera_packing(conn)
+    conn.execute("INSERT OR IGNORE INTO warehouse_release_meta(version) VALUES (?)", (BETA_VERSION,))
     conn.execute("INSERT OR IGNORE INTO warehouse_release_meta(version) VALUES (?)", (DELIVERY_ROSTER_RELEASE,))
 register_delivery_schedule(app, get_user, transaction, audit, contextmanager_session)
 with transaction() as conn:
@@ -2156,7 +2161,9 @@ def beta_appearance_styles():
 
 def warehouse_versioned_html():
     html=(_PWA_DIR / "index.html").read_text(encoding="utf-8")
-    return html.replace("</head>",'<meta name="warehouse-app-version" content="'+_WAREHOUSE_VERSION+'"></head>',1)
+    marker = f'<meta name="warehouse-app-version" content="{_WAREHOUSE_VERSION}">\n'
+    marker += f'<meta name="warehouse-release-version" content="{BETA_VERSION}">'
+    return html.replace("</head>", marker + "</head>", 1)
 
 @app.get("/pwa/", include_in_schema=False)
 def pwa_home():

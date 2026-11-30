@@ -11,7 +11,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Склад Бета">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <script src="/pull-refresh.js?v=20261126-apple" defer></script>
+    <script src="/pull-refresh.js?v=20261130-beta-update" defer></script>
     <style>
         :root {
             --bg: #f5f5f7; --card-bg: #ffffff; --text: #1d1d1f; --text-muted: #86868b;
@@ -190,22 +190,23 @@
         @media(min-width:900px){body.web-mode{padding:0 28px 32px 230px}.web-mode .bottom-nav{position:fixed;left:0;top:0;bottom:0;width:205px;height:100%;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;padding:36px 12px;gap:8px}.web-mode .nav-item{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;font-size:15px;padding:14px;border-radius:10px}.web-mode .nav-item.active{background:var(--skeleton-bg)}.web-mode .nav-item.active:after{display:none}.web-mode .screen{max-width:1450px;margin:auto}.web-mode .grid-container{grid-template-columns:repeat(auto-fit,minmax(250px,1fr));padding:0}.web-mode .dashboard-grid{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.web-mode .modal-overlay{align-items:center}.web-mode .modal-content{max-width:740px;height:auto;max-height:90vh;border-radius:20px}.web-mode .floating-bar{bottom:20px;left:230px}.web-mode #screen-login{margin-left:-200px}.web-mode .settings-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.web-mode .sticky-header{top:0}.web-mode #toast-container{bottom:30px}}
         @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .calendar-grid17{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0;text-align:center}.calendar-grid17 button{font-size:12px;padding:8px 2px;margin:0;box-shadow:none}.calendar-grid17 span{font-size:12px;color:var(--text-muted)}
+#app-update-notice{position:fixed;bottom:calc(92px + env(safe-area-inset-bottom));left:50%;z-index:880;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);min-height:44px;margin:0}
 </style>
     <link rel="stylesheet" href="/warehouse-v18.css?v=20261128-niimbot-labels">
-    <script src="/warehouse-v18.js?v=20261128-niimbot-labels"></script>
+    <script src="/warehouse-v18.js?v=20261130-beta-shift"></script>
     <link rel="stylesheet" href="/release-v182.css?v=1875">
-    <script src="/release-v182.js?v=20261128-tab-groups"></script>
+    <script src="/release-v182.js?v=20261130-beta-shift"></script>
     <link rel="stylesheet" href="/release-v183.css">
     <script src="/release-v183.js?v=20261128-labels"></script>
     <link rel="stylesheet" href="/release-v184.css?v=20261126-apple">
     <script src="/release-v184.js?v=20261126-apple"></script>
     <link rel="stylesheet" href="/release-v185.css?v=1873">
     <script src="/release-v185.js?v=20261128-room-controls"></script>
-    <link rel="stylesheet" href="/delivery_schedule.css?v=20261128-ui1">
-    <script src="/delivery_schedule.js?v=20261128-ui1"></script>
+    <link rel="stylesheet" href="/delivery_schedule.css?v=20261130-beta-shift">
+    <script src="/delivery_schedule.js?v=20261130-beta-shift"></script>
     <link rel="stylesheet" href="/catalog_refinements.css?v=20261128-sort-menu">
     <script src="/catalog_refinements.js?v=20261128-sort-menu"></script>
-<script src="/beta_reference_design.js?v=20261128-tab-groups"></script>
+<script src="/beta_reference_design.js?v=20261130-beta-shift"></script>
 <style>
 .screen .card{padding:10px;border-radius:12px;margin-bottom:6px;box-shadow:none}
 #my-items-list .my-item-card{padding:7px 9px;margin-bottom:5px;border-radius:9px;gap:8px;box-shadow:none}
@@ -341,6 +342,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
 <script src="/frame-stock.js?v=5" defer></script>
 </head>
 <body>
+    <button type="button" class="primary compact hidden" id="app-update-notice">Обновить приложение</button>
 
     <div id="item-open-status" class="beta-request-status" role="status" aria-atomic="true"></div>
     <div id="toast-container"></div>
