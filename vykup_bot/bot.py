@@ -8,6 +8,7 @@ import hashlib
 import secrets
 from decimal import Decimal, InvalidOperation
 from collections import Counter
+from datetime import datetime
 import requests
 import gspread
 from google.oauth2.service_account import Credentials
@@ -192,7 +193,7 @@ class Bot:
         self.refresh()
         bound = dict(self.db.execute("SELECT surname,tg_id FROM bindings"))
         buttons = [[{"text": p["name"] + (" · подключён" if k in bound else ""), "callback_data": "person:" + self.key_ref(k)}] for k,p in sorted(self.people.items())]
-        self.admin_send("Сотрудники. Выберите фамилию для управления доступом.", buttons or None)
+        self.admin_send("Сотрудники. Выберите фамилию для просмотра данных и управления доступом.", buttons or None)
 
     def person_menu(self, ref):
         self.refresh()
@@ -205,8 +206,47 @@ class Bot:
         active = self.db.execute("SELECT 1 FROM invites WHERE surname=? AND status='open' AND expires>?", (key,int(time.time()))).fetchone()
         status = "Подключён" if bound else "Ожидает подтверждения" if pending else "Ссылка выдана" if active else "Не подключён"
         buttons = [[{"text":"Отключить доступ","callback_data":"revoke:"+ref}]] if bound else [[{"text":"Создать новую ссылку","callback_data":"invite:"+ref}],[{"text":"Аннулировать ссылки и заявки","callback_data":"revoke:"+ref}]]
+        buttons.insert(0,[{"text":"История платежей","callback_data":"history:"+ref},{"text":"Обновить данные","callback_data":"person:"+ref}])
         buttons.append([{"text":"К списку","callback_data":"people"}])
-        self.admin_send(self.people[key]["name"]+"\n"+status,buttons)
+        p = self.people[key]
+        details = card(p) + "\n\nОстаток на начало учёта: " + rub(p["opening"]) + "\nВыкуп с процентов: " + rub(p["percent"]) + "\nОтдельные платежи: " + rub(p["separate"]) + "\n\nДоступ: " + status
+        if bound:
+            details += "\nTelegram ID: " + str(bound[0])
+        self.admin_send(details,buttons)
+
+    def admin_history(self, ref, page=0):
+        self.refresh()
+        key = next((k for k in self.people if self.key_ref(k) == ref), None)
+        if key is None:
+            self.admin_send("Запись недоступна. Откройте список заново.")
+            return
+        def date_key(p):
+            for fmt in ("%d.%m.%Y", "%d.%m.%y", "%Y-%m-%d"):
+                try:
+                    return datetime.strptime(p["date"], fmt)
+                except ValueError:
+                    pass
+            return datetime.min
+        entries = sorted(self.payments.get(key, []), key=date_key, reverse=True)
+        p = self.people[key]
+        size = 8
+        pages = max(1, (len(entries) + size - 1) // size)
+        page = max(0, min(page, pages - 1))
+        lines = [p["name"] + " — история платежей", "Выкуп с процентов: " + rub(p["percent"]), "Отдельные платежи: " + rub(p["separate"]), "Всего в журнале: " + rub(p["percent"] + p["separate"]), "Остаток: " + rub(p["rest"]), ""]
+        if not entries:
+            lines.append("В журнале нет записей.")
+        else:
+            lines.append("Записей: " + str(len(entries)) + " · Страница " + str(page+1) + "/" + str(pages))
+            for entry in entries[page*size:(page+1)*size]:
+                lines.extend(["",payment_text(entry)[:380]])
+        nav = []
+        if page > 0:
+            nav.append({"text":"Назад","callback_data":"history:"+ref+":"+str(page-1)})
+        if page+1 < pages:
+            nav.append({"text":"Далее","callback_data":"history:"+ref+":"+str(page+1)})
+        buttons = [nav] if nav else []
+        buttons.extend([[{"text":"К карточке","callback_data":"person:"+ref}],[{"text":"К списку сотрудников","callback_data":"people"}]])
+        self.admin_send("\n".join(lines),buttons)
 
     def issue_invite(self, ref):
         self.refresh()
@@ -286,6 +326,10 @@ class Bot:
             self.admin_people()
         elif action=="person":
             self.person_menu(ref)
+        elif action=="history":
+            keyref,_,raw_page=ref.partition(":")
+            if not raw_page or (raw_page.isdigit() and len(raw_page)<=8):
+                self.admin_history(keyref,int(raw_page or "0"))
         elif action=="invite":
             self.issue_invite(ref)
         elif action in ("approve","reject") and ref.isdigit():
