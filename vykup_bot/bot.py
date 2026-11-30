@@ -115,12 +115,16 @@ def fingerprint(p):
 
 class Bot:
     def __init__(self):
+        log.info("Startup: configuration")
         self.token = os.environ["VYKUP_BOT_TOKEN"].strip()
         self.admin = int(os.environ["MAIN_ADMIN_ID"])
         self.sheet = os.environ["VYKUP_SPREADSHEET_ID"].strip()
+        log.info("Startup: Google credentials")
         raw = json.loads(os.environ["GOOGLE_CREDENTIALS_JSON"])
         self.gc = gspread.authorize(Credentials.from_service_account_info(raw, scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"]))
+        log.info("Startup: open spreadsheet")
         self.book = self.gc.open_by_key(self.sheet)
+        log.info("Startup: persistent database")
         path = os.environ.get("VYKUP_DB_PATH", "/data/vykup.db")
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         self.db = sqlite3.connect(path)
@@ -268,6 +272,7 @@ class Bot:
             self.send(uid,card(self.people[key]),True)
 
     def run(self):
+        log.info("Startup: Telegram getMe")
         identity = self.tg("getMe")
         log.info("Bot connected")
         offset = 0
@@ -294,6 +299,6 @@ class Bot:
 if __name__ == "__main__":
     try:
         Bot().run()
-    except Exception:
-        log.error("Startup failed: check credentials, bot token and persistent storage")
+    except Exception as exc:
+        log.error("Startup failed: %s", type(exc).__name__)
         raise SystemExit(1) from None
