@@ -1,0 +1,196 @@
+"""Exercise the Beta shift workflow with a disposable warehouse and synthetic Excel."""
+
+from contextlib import closing, contextmanager
+from datetime import date, datetime, time as wall_time, timedelta
+from importlib import reload
+from io import BytesIO
+import os
+from pathlib import Path
+import sqlite3
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+from openpyxl import Workbook
+from openpyxl.styles import PatternFill
+
+from return_reminders import MOSCOW
+
+NAMES = ('Смирнов Илья', 'Орлова Ирина', 'Егоров Максим',
+         'Новикова Анна', 'Зайцева Мария', 'Зайцева Лидия')
+ADMIN_SESSION = 'synthetic-admin-session'
+EMPLOYEE_SESSION = 'synthetic-employee-session'
+TODAY = datetime.now(MOSCOW).date()
+FIRST_SITE = 'Площадка А'
+SECOND_SITE = 'Площадка Б'
+
+
+def synthetic_workbook(day=TODAY):
+    workbook = Workbook()
+    sheet = workbook.active
+    start = day - timedelta(days=day.weekday())
+    for offset in range(7):
+        sheet.cell(2, 4 + offset, start + timedelta(days=offset))
+    column = 4 + day.weekday()
+    sheet['A4'] = 'Москва'
+    colors = [PatternFill('solid', fgColor=rgb) for rgb in ('FF5B9BD5', 'FF70AD47')]
+    for idx, site in enumerate((FIRST_SITE, SECOND_SITE)):
+        sheet.cell(5 + idx, 1, site).fill = colors[idx]
+        sheet.cell(5 + idx, column, '14:00')
+    sheet['A30'] = 'КЦ'
+    for row, name, group in [(31, 'Смирнов', 0), (32, 'Орлова', 0), (33, 'Егоров', 1),
+                              (34, 'Новикова', 1), (35, 'Зайцева', 0), (36, 'БезПрофиля', 0)]:
+        sheet.cell(row, 1, name)
+        sheet.cell(row, 3, 'ф')
+        shift = sheet.cell(row, column, '14:00')
+        (sheet.cell(row, 1) if name == 'Новикова' else shift).fill = colors[group]
+    # A permanent color on a name must not put a person on a date with an empty shift.
+    sheet['A37'] = 'ВнеСмены'
+    sheet['A37'].fill = colors[0]
+    sheet['C37'] = 'ф'
+    stream = BytesIO()
+    workbook.save(stream)
+    return stream.getvalue()
+
+
+@contextmanager
+def disposable_beta():
+    with tempfile.TemporaryDirectory() as folder:
+        db = Path(folder) / 'warehouse_beta.db'
+        env = {
+            'WAREHOUSE_BETA_DB_PATH': str(db), 'BOT_TOKEN': 'offline-beta-test',
+            'BETA_ADMIN_ID': '1', 'RAILWAY_SERVICE_ID': '', 'RAILWAY_PUBLIC_DOMAIN': '',
+            'DELIVERY_SCHEDULE_BOOTSTRAP_Z64': '', 'DELIVERY_SCHEDULE_VERIFIED_Z64': '',
+        }
+        with patch.dict(os.environ, env):
+            import main_beta
+            if main_beta.DB_PATH != str(db):
+                reload(main_beta)
+            with closing(main_beta.get_conn()) as conn, conn:
+                conn.execute('DELETE FROM camera_packing')
+                conn.execute('DELETE FROM checkouts')
+                conn.executemany('INSERT OR REPLACE INTO users(tg_id,full_name,role,is_registered) VALUES(?,?,?,1)',
+                                 [(1, 'Тестовый администратор', 'admin')] +
+                                 [(idx, name, 'employee') for idx, name in enumerate(NAMES, 2)])
+                conn.executemany('INSERT INTO web_sessions VALUES(?,?,?)',
+                                 [(main_beta.web_digest(token), uid, int(time.time()) + 3600)
+                                  for token, uid in [(ADMIN_SESSION, 1), (EMPLOYEE_SESSION, 3)]])
+                room = conn.execute("SELECT id FROM locations WHERE name='Техника'").fetchone()[0]
+                conn.executemany("""
+                    INSERT INTO items(code,name,kind,category,kit_body,needs_repair,min_stock)
+                    VALUES(?,?,?,?,?,?,?)
+                """, [('CAM-HELD', 'Камера смены', 'equipment', 'Камеры', 'Canon', 0, 0),
+                      ('CAM-FREE', 'Камера для сборки', 'equipment', 'Камеры', 'Sony', 0, 0),
+                      ('CAM-REPAIR', 'Камера в ремонте', 'equipment', 'Камеры', 'Canon', 1, 0),
+                      ('CAM-BOOKED', 'Камера в брони', 'equipment', 'Камеры', 'Canon', 0, 0),
+                      ('FLASH-TEST', 'Вспышка', 'equipment', 'Вспышки', '', 0, 0),
+                      ('PAPER-TEST', 'Тестовая бумага', 'consumable', '', '', 0, 5),
+                      ('UNCOUNTED-TEST', 'Непосчитанный расходник', 'consumable', '', '', 0, 2)])
+                conn.executemany('INSERT INTO stock VALUES(?,?,?)',
+                                 [(code, room, 1) for code in
+                                  ('CAM-FREE', 'CAM-REPAIR', 'CAM-BOOKED', 'FLASH-TEST')] +
+                                 [('PAPER-TEST', room, 0)])
+                conn.execute("INSERT INTO bookings(item_code,user_id,date_from,date_to) VALUES('CAM-BOOKED',4,?,?)",
+                             (TODAY.isoformat(), TODAY.isoformat()))
+                taken = datetime.combine(TODAY - timedelta(days=1), wall_time(18), MOSCOW).isoformat()
+                checkout = conn.execute("""
+                    INSERT INTO checkouts(item_code,user_id,giver_id,location_id,taken_at)
+                    VALUES('CAM-HELD',2,1,?,?)
+                """, (room, taken)).lastrowid
+                conn.execute("INSERT INTO checkout_return_reminders(checkout_id,token,retry_at,plan) VALUES(?,?,0,'overnight')",
+                             (checkout, 'synthetic-return'))
+                conn.execute("UPDATE material_stock SET boxes=2,loose=1,minimum=6,counted_at=? WHERE position='paper46'",
+                             (TODAY.isoformat(),))
+            yield main_beta, db
+
+
+class ShiftWorkflowTest(unittest.TestCase):
+    def setUp(self):
+        self.module, self.db = self.enterContext(disposable_beta())
+        self.client = TestClient(self.module.app)
+        self.addCleanup(self.client.close)
+        self.headers = {'Origin': 'http://testserver', 'Cookie': f'{self.module.WEB_COOKIE}={ADMIN_SESSION}'}
+        self.employee = {**self.headers, 'Cookie': f'{self.module.WEB_COOKIE}={EMPLOYEE_SESSION}'}
+        self.xlsx = synthetic_workbook()
+
+    def request(self, endpoint, headers=None, **params):
+        return self.client.post('/api/delivery-schedule/'+endpoint,
+                                data={'day': TODAY.isoformat(), **params},
+                                files={'file': ('schedule.xlsx', self.xlsx)},
+                                headers=headers or self.headers)
+
+    def pack(self, site=FIRST_SITE, name='Орлова', code='CAM-FREE', **params):
+        return self.request('camera-packing', venue=site, name=name, code=code, **params)
+
+    def test_reconciliation_and_admin_policy(self):
+        response = self.request('camera-preview')
+        self.assertEqual(response.status_code, 200, response.text)
+        report = response.json()
+        venues = {venue['name']: venue for venue in report['venues']}
+        self.assertEqual(report['held'], 1)
+        self.assertEqual(report['deliver'], 3)
+        self.assertEqual(venues[FIRST_SITE]['held'][0]['camera_codes'], ['CAM-HELD'])
+        self.assertIn('Новикова', {person['name'] for person in venues[SECOND_SITE]['deliver']})
+        self.assertEqual({person['name'] for person in report['unmatched']}, {'Зайцева', 'БезПрофиля', 'ВнеСмены'})
+        self.assertEqual(report['expected_returns'][0]['date'], TODAY.isoformat())
+        self.assertEqual(self.pack(headers=self.employee).status_code, 403)
+        self.assertEqual(self.request('camera-preview', self.employee).status_code, 403)
+        self.assertEqual(self.client.get('/api/delivery-schedule/shift-attention',
+                                        params={'day': TODAY.isoformat()}, headers=self.employee).status_code, 403)
+        correction = self.request('camera-correction', name='БезПрофиля', action='delivery')
+        self.assertEqual(correction.status_code, 200, correction.text)
+        self.assertEqual(correction.json()['deliver'], 4)
+
+    def test_packing_is_repeatable_and_does_not_change_warehouse(self):
+        with closing(self.module.get_conn()) as conn:
+            original = list(map(tuple, conn.execute('SELECT * FROM checkouts')))
+            stock = list(map(tuple, conn.execute('SELECT * FROM stock')))
+        for code in ('CAM-HELD', 'CAM-REPAIR', 'FLASH-TEST', 'CAM-BOOKED'):
+            self.assertEqual(self.pack(code=code).status_code, 409)
+        self.assertEqual(self.pack(name='БезПрофиля').status_code, 409)
+        for _ in range(2):
+            saved = self.pack()
+            self.assertEqual(saved.status_code, 200, saved.text)
+            row = next(p for v in saved.json()['venues'] for p in v['deliver'] if p['name'] == 'Орлова')
+            self.assertEqual(row['packed_camera']['code'], 'CAM-FREE')
+        conflict = self.pack(site=SECOND_SITE, name='Егоров')
+        self.assertEqual(conflict.status_code, 409, conflict.text)
+        self.assertEqual(self.pack(remove='true').status_code, 200)
+        self.assertEqual(self.pack(site=SECOND_SITE, name='Егоров').status_code, 200)
+        with closing(self.module.get_conn()) as conn:
+            self.assertEqual(list(map(tuple, conn.execute('SELECT * FROM checkouts'))), original)
+            self.assertEqual(list(map(tuple, conn.execute('SELECT * FROM stock'))), stock)
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM camera_packing').fetchone()[0], 1)
+
+    def test_shift_quantities_and_pwa_version(self):
+        response = self.client.get('/api/delivery-schedule/shift-attention',
+                                   params={'day': TODAY.isoformat()}, headers=self.headers)
+        self.assertEqual(response.status_code, 200, response.text)
+        supplies = {row['name']: row for row in response.json()['supplies']}
+        self.assertEqual(supplies['Тестовая бумага']['quantity'], 0)
+        self.assertIsNone(supplies['Непосчитанный расходник']['quantity'])
+        self.assertEqual(supplies['Фотобумага 4×6']['quantity'], 5)
+        version = self.client.get('/app/version').json()['version']
+        for path in ('/', '/pwa/'):
+            page = self.client.get(path)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn(f'name="warehouse-app-version" content="{version}"', page.text)
+            self.assertIn('id="app-update-notice"', page.text)
+            self.assertIn('delivery_schedule.js?v=20261130-beta-shift', page.text)
+
+    def test_existing_database_is_backed_up_before_new_table(self):
+        with closing(self.module.get_conn()) as conn, conn:
+            count = conn.execute('SELECT COUNT(*) FROM checkouts').fetchone()[0]
+            conn.execute('DROP TABLE camera_packing')
+            conn.execute('DELETE FROM warehouse_release_meta WHERE version=?', (self.module.BETA_VERSION,))
+        with patch.dict(os.environ, {'WAREHOUSE_BETA_DB_PATH': str(self.db), 'BETA_ADMIN_ID': '1',
+                                     'BOT_TOKEN': 'offline-beta-test', 'RAILWAY_SERVICE_ID': ''}):
+            reload(self.module)
+        backups = list(self.db.parent.glob('warehouse_pre_v18_6_2_*.db'))
+        self.assertEqual(len(backups), 1)
+        with closing(sqlite3.connect(backups[0])) as backup:
+            self.assertEqual(backup.execute('PRAGMA integrity_check').fetchone()[0], 'ok')
+            self.assertEqual(backup.execute('SELECT COUNT(*) FROM checkouts').fetchone()[0], count)
+            self.assertIsNone(backup.execute("SELECT 1 FROM sqlite_master WHERE name='camera_packing'").fetchone())

@@ -293,6 +293,18 @@ function installRelease182(){
     syncJobs.set(key,job);
     return job;
   };
+  window.warehouseVesselAttention=async()=>{
+    const key='vessel',cfg=sections[key];
+    const fresh=await syncGoogle(cfg.sheet,{silent:true});
+    const seen=new Set();
+    const requests=eventRows(key).sort((a,b)=>dateKey(b.date)-dateKey(a.date)).filter(row=>{
+      const name=row.name.trim().toLocaleLowerCase('ru');
+      if(seen.has(name))return false;
+      seen.add(name);
+      return row.state==='issue';
+    });
+    return {fresh,stamp:Number(cacheGet17('sync182_'+cfg.cache)||0),requests};
+  };
   const maybeSync=key=>{const cfg=sections[key],last=Number(cacheGet17('sync182_'+cfg.cache)||0);if(Date.now()-last>300000&&!syncJobs.has(key))syncGoogle(cfg.sheet)};
   showPlatforms=()=>{updateNavActive('nav-platforms');renderEvent('site');showScreen('screen-platforms');syncGoogle(sections.site.sheet)};showTH=()=>{updateNavActive('nav-th');renderEvent('vessel');showScreen('screen-th');syncGoogle(sections.vessel.sheet)};setInterval(()=>{if(document.visibilityState==='visible'&&currentUser){if(currentScreen==='screen-platforms')maybeSync('site');if(currentScreen==='screen-th')maybeSync('vessel')}},60000);
   // Selection panel: keep clear of the floating navigation and format badges.

@@ -18,6 +18,7 @@ from openpyxl.styles.colors import COLOR_INDEX
 from pydantic import BaseModel, Field
 from release_v184 import active_checkout_rows, held_camera_count
 from camera_overrides import person_key, init_camera_overrides, save_camera_override, apply_camera_overrides
+from camera_packing import add_packing_to_report, expected_camera_returns, supply_attention, update_preparation
 
 N='{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
 RN='{http://schemas.openxmlformats.org/officeDocument/2006/relationships}'
@@ -243,6 +244,9 @@ def parse_xlsx_schedule(raw, *, preview=False, camera_day=None):
                 assignment=cells.get(address,'')
                 fill=fills.get(address,'')
                 colored_venue=colors[col].get(fill,'')
+                if preview and assignment and not colored_venue:
+                    fill=fills.get(name_col+str(row),'')
+                    colored_venue=colors[col].get(fill,'')
                 needs_camera=roster_photo or (preview and PHOTO.fullmatch(assignment) is not None)
                 if camera_day and not needs_camera:
                     continue
@@ -422,7 +426,7 @@ def camera_name_key(value):
     return surname+separator+rest
 
 
-def camera_availability(conn,people,*,preview=False):
+def camera_availability(conn,people,*,preview=False,reasons=None,codes=None):
     if not people:
         return {}
     by_name,by_surname=defaultdict(set),defaultdict(set)
@@ -439,7 +443,7 @@ def camera_availability(conn,people,*,preview=False):
             WHERE kind='equipment' AND is_archived=0""")
         if held_camera_count(row)
     }
-    held=defaultdict(int)
+    held=defaultdict(set)
     handed=set() if preview else {r['checkout_id'] for r in conn.execute('SELECT checkout_id FROM checkout_handoffs')}
     for row in active_checkout_rows(conn):
         if row['item_code'] not in cameras:
@@ -454,7 +458,7 @@ def camera_availability(conn,people,*,preview=False):
             matches=by_name[key] if ' ' in key else by_surname[key]
             user_id=next(iter(matches)) if len(matches)==1 else ('recipient',key)
         index_name(user_id,recipient or row['full_name'])
-        held[user_id]+=1
+        held[user_id].add(row['item_code'])
 
     result={}
     for person in people:
@@ -467,10 +471,16 @@ def camera_availability(conn,people,*,preview=False):
             if preview and len(initial)==1 and not matches:
                 prefix=parts[0]+' '+initial
                 matches={user_id for full,ids in by_name.items() if full.startswith(prefix) for user_id in ids}
-        if preview and not matches:
-            result[person]=0
+        if len(matches)==1:
+            current=held[next(iter(matches))]
+            result[person]=len(current)
+            if codes is not None:
+                codes[person]=sorted(current)
         else:
-            result[person]=held[next(iter(matches))] if len(matches)==1 else None
+            result[person]=None
+            if reasons is not None:
+                reasons[person]=('несколько сотрудников с этой фамилией' if matches else
+                                 'нет совпадения в профилях и открытых выдачах Беты')
     return result
 
 
@@ -496,7 +506,9 @@ def camera_preview_data(conn, day, rows):
                 reason+=' ('+row['assignment']+')'
         unmatched.append({'name':row['person'],'reason':reason})
 
-    availability=camera_availability(conn,{name for _,name in assignments},preview=True)
+    reasons,codes={},{}
+    availability=camera_availability(conn,{name for _,name in assignments},
+                                     preview=True,reasons=reasons,codes=codes)
     shelf=[row for row in conn.execute("""SELECT i.code,i.name,i.category,i.kit_body,i.buyout_status
         FROM items i WHERE i.kind='equipment' AND i.is_archived=0 AND i.needs_repair=0
           AND trim(coalesce(i.buyout_status,''))<>'' AND EXISTS (
@@ -507,10 +519,11 @@ def camera_preview_data(conn, day, rows):
     for venue,name in assignments:
         count=availability[name]
         if count is None:
-            unmatched.append({'name':name,'reason':venue+' · несколько сотрудников с этой фамилией'})
+            unmatched.append({'name':name,'venue':venue,'reason':venue+' · '+reasons[name]})
             continue
         person={'name':name}
         if count:
+            person['camera_codes']=codes[name]
             groups[venue]['held'].append(person)
         else:
             key=camera_name_key(name)
@@ -644,6 +657,34 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
         except (zipfile.BadZipFile,ET.ParseError,KeyError,IndexError,OSError,RuntimeError,zlib.error):
             raise HTTPException(400,'Не удалось прочитать Excel') from None
 
+    def camera_report(conn, day, rows):
+        report = apply_camera_overrides(conn, camera_preview_data(conn, day, rows))
+        report['available_venues'] = sorted({row['venue'] for row in rows if row['venue']}, key=str.casefold)
+        return add_packing_to_report(conn, report)
+
+    @app.get('/api/delivery-schedule/shift-attention')
+    def shift_attention(day:date=Query(...),x_init_data:str=Header(None)):
+        require_admin(x_init_data)
+        with session() as conn:
+            conn.execute('BEGIN')
+            return {'date': day.isoformat(), 'supplies': supply_attention(conn),
+                    'expected_returns': expected_camera_returns(conn, day.isoformat())}
+
+    @app.post('/api/delivery-schedule/camera-packing')
+    def camera_packing(day:date=Form(...), venue:str=Form(...,max_length=160),
+                       name:str=Form(...,max_length=160), code:str=Form(...,max_length=160),
+                       remove:bool=Form(False), file:UploadFile=File(...), x_init_data:str=Header(None)):
+        user = require_admin(x_init_data)
+        work_date = day.isoformat()
+        upload = read_upload(file, preview=True, camera_day=work_date)
+        with transaction() as conn:
+            report = apply_camera_overrides(conn, camera_preview_data(conn, work_date, upload['rows']))
+            venue, name, code = plain(venue), plain(name), code.strip()
+            if update_preparation(conn, report, venue, name, code, remove=remove):
+                action = 'Сняли камеру со сборки' if remove else 'Собрали камеру по графику'
+                audit(conn, user, action, f'{work_date} · {venue} · {name} · {code}')
+            return camera_report(conn, work_date, upload['rows'])
+
     @app.post('/api/delivery-schedule/camera-preview')
     def camera_preview(day:date=Form(...),file:UploadFile=File(...),x_init_data:str=Header(None)):
         require_admin(x_init_data)
@@ -651,7 +692,7 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
         upload=read_upload(file,preview=True,camera_day=work_date)
         with session() as conn:
             conn.execute('BEGIN')
-            return apply_camera_overrides(conn,camera_preview_data(conn,work_date,upload['rows']))
+            return camera_report(conn,work_date,upload['rows'])
 
     @app.post('/api/delivery-schedule/camera-correction')
     def camera_correction(day:date=Form(...),name:str=Form(...,max_length=160),
@@ -673,7 +714,7 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
             except ValueError as exc:
                 raise HTTPException(400,str(exc)) from None
             audit(conn,user,'Ручная корректировка сводки камер',work_date+' · '+name+' · '+action+(' · '+venue if action=='venue' else ''))
-            return apply_camera_overrides(conn,camera_preview_data(conn,work_date,rows))
+            return camera_report(conn,work_date,rows)
 
     @app.post('/api/delivery-schedule/week-preview')
     def staff_preview(file:UploadFile=File(...),x_init_data:str=Header(None)):
