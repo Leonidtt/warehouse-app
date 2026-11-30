@@ -132,6 +132,7 @@ class Bot:
         self.http = requests.Session()
         self.people, self.payments = {}, {}
         self.last = 0
+        self.last_notify = 0
 
     def tg(self, method, **kwargs):
         try:
@@ -272,10 +273,11 @@ class Bot:
         offset = 0
         while True:
             try:
-                if time.monotonic() - self.last >= 60 or self.last == 0:
+                if time.monotonic() - self.last_notify >= 60 or self.last_notify == 0:
                     try:
                         self.refresh()
                         self.notify()
+                        self.last_notify = time.monotonic()
                     except Exception:
                         log.warning("Sheet refresh or notification failed")
                 updates = self.tg("getUpdates", offset=offset, timeout=25, allowed_updates=["message"])
