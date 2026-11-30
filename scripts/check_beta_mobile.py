@@ -8,6 +8,7 @@ import sys
 from threading import Thread
 from time import monotonic, sleep
 
+from fastapi.responses import JSONResponse
 from playwright.sync_api import expect, sync_playwright
 from uvicorn import Config, Server
 
@@ -20,11 +21,6 @@ def check_beta(browser, origin, module, screenshots):
     context = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
     context.add_cookies([{'name': module.WEB_COOKIE, 'value': ADMIN_SESSION, 'url': origin}])
     page = context.new_page()
-    page.route('**/api/sync_google?*', lambda route: route.fulfill(json={'status': 'ok', 'data': [
-        {'Название': 'Судно А', 'Дата': TODAY.strftime('%d.%m.%Y'), 'Что просят': 'Довезти винил'},
-        {'Название': 'Судно Б', 'Дата': TODAY.strftime('%d.%m.%Y'), 'Что просят': 'Всё есть'},
-        {'Название': 'Судно В', 'Дата': TODAY.strftime('%d.%m.%Y'), 'Возврат долга': 'Не хватает оплаты'},
-    ]}))
     page.route('https://**/*', lambda route: route.abort())
     page.goto(origin+'/pwa/', wait_until='domcontentloaded')
     expect(page.locator('#screen-main')).to_be_visible()
@@ -69,7 +65,14 @@ def check_beta(browser, origin, module, screenshots):
 
     attention = page.locator('#shift-attention')
     attention.locator('summary').click()
-    expect(attention.get_by_text('Довезти винил', exact=False)).to_be_visible()
+    try:
+        expect(attention.get_by_text('Довезти винил', exact=False)).to_be_visible(timeout=10000)
+    except AssertionError:
+        print('Shift contents:', attention.inner_text())
+        if screenshots:
+            screenshots.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=screenshots/'shift-failure.png')
+        raise
     expect(attention.get_by_text('Судно Б', exact=True)).to_have_count(0)
     expect(attention.get_by_text('Судно В', exact=True)).to_have_count(0)
     expect(attention.get_by_text('Непосчитанный расходник')).to_be_visible()
@@ -117,6 +120,18 @@ def main():
     parser.add_argument('--screenshots', type=Path)
     args = parser.parse_args()
     with disposable_beta() as (module, _), socket.socket() as listener, sync_playwright() as pw:
+        # Serve the sheet fixture through HTTP so the PWA's service worker can reach it
+        # in both browsers without using live Google credentials.
+        @module.app.middleware('http')
+        async def test_sheets(request, call_next):
+            if request.url.path == '/api/sync_google':
+                return JSONResponse({'status': 'ok', 'data': [
+                    {'Название': 'Судно А', 'Дата': TODAY.strftime('%d.%m.%Y'), 'Что просят': 'Довезти винил'},
+                    {'Название': 'Судно Б', 'Дата': TODAY.strftime('%d.%m.%Y'), 'Что просят': 'Всё есть'},
+                    {'Название': 'Судно В', 'Дата': TODAY.strftime('%d.%m.%Y'), 'Возврат долга': 'Не хватает оплаты'},
+                ]})
+            return await call_next(request)
+
         listener.bind(('127.0.0.1', 0))
         server = Server(Config(module.app, lifespan='off', log_level='warning'))
         worker = Thread(target=server.run, kwargs={'sockets':[listener]}, daemon=True)
