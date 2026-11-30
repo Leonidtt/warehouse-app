@@ -1,5 +1,6 @@
 import os
 import json
+import base64
 import sqlite3
 import time
 import logging
@@ -120,7 +121,11 @@ class Bot:
         self.admin = int(os.environ["MAIN_ADMIN_ID"])
         self.sheet = os.environ["VYKUP_SPREADSHEET_ID"].strip()
         log.info("Startup: Google credentials")
-        raw = json.loads(os.environ["GOOGLE_CREDENTIALS_JSON"])
+        raw_env = os.environ["GOOGLE_CREDENTIALS_JSON"].strip()
+        if raw_env.startswith("{"):
+            raw = json.loads(raw_env)
+        else:
+            raw = json.loads(base64.b64decode(raw_env, validate=True).decode("utf-8"))
         self.gc = gspread.authorize(Credentials.from_service_account_info(raw, scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"]))
         log.info("Startup: open spreadsheet")
         self.book = self.gc.open_by_key(self.sheet)
