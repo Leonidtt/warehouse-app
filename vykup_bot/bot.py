@@ -4,6 +4,8 @@ import base64
 import sqlite3
 import time
 import logging
+import hashlib
+import secrets
 from decimal import Decimal, InvalidOperation
 from collections import Counter
 import requests
@@ -137,11 +139,21 @@ class Bot:
         CREATE TABLE IF NOT EXISTS bindings (tg_id INTEGER PRIMARY KEY, surname TEXT UNIQUE NOT NULL);
         CREATE TABLE IF NOT EXISTS seen (tg_id INTEGER NOT NULL, payment_id TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(tg_id,payment_id));
         CREATE TABLE IF NOT EXISTS initialized (tg_id INTEGER PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS invites (token_hash TEXT PRIMARY KEY, surname TEXT NOT NULL, expires INTEGER NOT NULL, claimed_by INTEGER, status TEXT NOT NULL DEFAULT 'open');
+        CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY);
         """)
+        # Revoke the specifically authorized temporary test binding once, not on every restart.
+        with self.db:
+            if not self.db.execute("SELECT 1 FROM migrations WHERE name=?", ("revoke_wolkov_test_20261130",)).fetchone():
+                if self.db.execute("SELECT 1 FROM bindings WHERE tg_id=? AND surname=?", (488672431, norm("Волков"))).fetchone():
+                    self.unbind(488672431)
+                    log.info("Temporary test binding revoked")
+                self.db.execute("INSERT INTO migrations VALUES (?)", ("revoke_wolkov_test_20261130",))
         self.http = requests.Session()
         self.people, self.payments = {}, {}
         self.last = 0
         self.last_notify = 0
+        self.username = None
 
     def tg(self, method, **kwargs):
         try:
@@ -158,6 +170,138 @@ class Bot:
         if keyboard:
             extra["reply_markup"] = {"keyboard":[["Мои данные","История платежей"],["Обновить данные"]],"resize_keyboard":True}
         self.tg("sendMessage", chat_id=uid, text=message, **extra)
+
+    def admin_send(self, message, buttons=None):
+        markup = {"inline_keyboard": buttons} if buttons else {"keyboard":[["Сотрудники","Привязки"],["Заявки на доступ"]],"resize_keyboard":True}
+        self.tg("sendMessage", chat_id=self.admin, text=message, reply_markup=markup)
+
+    def unbind(self, uid):
+        row = self.db.execute("SELECT surname FROM bindings WHERE tg_id=?", (uid,)).fetchone()
+        for table in ("bindings","seen","initialized"):
+            self.db.execute("DELETE FROM " + table + " WHERE tg_id=?", (uid,))
+        self.db.execute("UPDATE invites SET status='revoked' WHERE claimed_by=? AND status='pending'", (uid,))
+        if row:
+            self.db.execute("UPDATE invites SET status='revoked' WHERE surname=? AND status IN ('open','pending')", (row[0],))
+        return bool(row)
+
+    @staticmethod
+    def key_ref(key):
+        return hashlib.sha256(key.encode()).hexdigest()[:24]
+
+    def admin_people(self):
+        self.refresh()
+        bound = dict(self.db.execute("SELECT surname,tg_id FROM bindings"))
+        buttons = [[{"text": p["name"] + (" · подключён" if k in bound else ""), "callback_data": "person:" + self.key_ref(k)}] for k,p in sorted(self.people.items())]
+        self.admin_send("Сотрудники. Выберите фамилию для управления доступом.", buttons or None)
+
+    def person_menu(self, ref):
+        self.refresh()
+        key = next((k for k in self.people if self.key_ref(k) == ref), None)
+        if key is None:
+            self.admin_send("Запись недоступна. Откройте список заново.")
+            return
+        bound = self.db.execute("SELECT tg_id FROM bindings WHERE surname=?", (key,)).fetchone()
+        pending = self.db.execute("SELECT 1 FROM invites WHERE surname=? AND status='pending' AND expires>?", (key,int(time.time()))).fetchone()
+        active = self.db.execute("SELECT 1 FROM invites WHERE surname=? AND status='open' AND expires>?", (key,int(time.time()))).fetchone()
+        status = "Подключён" if bound else "Ожидает подтверждения" if pending else "Ссылка выдана" if active else "Не подключён"
+        buttons = [[{"text":"Отключить доступ","callback_data":"revoke:"+ref}]] if bound else [[{"text":"Создать новую ссылку","callback_data":"invite:"+ref}],[{"text":"Аннулировать ссылки и заявки","callback_data":"revoke:"+ref}]]
+        buttons.append([{"text":"К списку","callback_data":"people"}])
+        self.admin_send(self.people[key]["name"]+"\n"+status,buttons)
+
+    def issue_invite(self, ref):
+        self.refresh()
+        key = next((k for k in self.people if self.key_ref(k) == ref), None)
+        if key is None or self.db.execute("SELECT 1 FROM bindings WHERE surname=?", (key,)).fetchone():
+            self.admin_send("Нельзя выдать ссылку: запись недоступна или уже подключена.")
+            return
+        token = secrets.token_urlsafe(24)
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        with self.db:
+            self.db.execute("UPDATE invites SET status='revoked' WHERE surname=? AND status IN ('open','pending')",(key,))
+            self.db.execute("INSERT INTO invites(token_hash,surname,expires) VALUES (?,?,?)",(digest,key,int(time.time())+86400))
+        self.admin_send(self.people[key]["name"]+"\nПерсональная ссылка (24 часа, одноразовая):\nhttps://t.me/"+self.username+"?start="+token+"\nПосле перехода подтвердите личность сотрудника.",[[{"text":"К списку","callback_data":"people"}]])
+
+    def request_access(self, uid, token, user):
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        if self.db.execute("SELECT 1 FROM bindings WHERE tg_id=?",(uid,)).fetchone():
+            self.send(uid,"Ваш аккаунт уже подключён. Для смены записи обратитесь к администратору.")
+            return
+        with self.db:
+            result = self.db.execute("UPDATE invites SET status='pending',claimed_by=? WHERE token_hash=? AND status='open' AND expires>? AND NOT EXISTS (SELECT 1 FROM bindings WHERE surname=invites.surname)",(uid,digest,int(time.time())))
+            if result.rowcount != 1:
+                self.send(uid,"Ссылка недействительна или уже использована. Запросите новую у администратора.")
+                return
+            row = self.db.execute("SELECT rowid,surname FROM invites WHERE token_hash=?",(digest,)).fetchone()
+        name = " ".join(str(user.get(k) or "") for k in ("first_name","last_name")).strip()
+        handle = "@"+user["username"] if user.get("username") else "без username"
+        self.send(uid,"Заявка отправлена администратору. Данные откроются после подтверждения.")
+        self.admin_send("Заявка на доступ: "+row[1]+"\nTelegram: "+name+" ("+handle+")\nID: "+str(uid)+"\nПодтвердите личность сотрудника.",[[{"text":"Подтвердить","callback_data":"approve:"+str(row[0])},{"text":"Отклонить","callback_data":"reject:"+str(row[0])}]])
+
+    def pending_menu(self):
+        rows = self.db.execute("SELECT rowid,surname,claimed_by FROM invites WHERE status='pending' AND expires>? ORDER BY rowid",(int(time.time()),)).fetchall()
+        if not rows:
+            self.admin_send("Нет заявок на доступ.")
+            return
+        for rid,key,uid in rows:
+            self.admin_send("Заявка: "+key+"\nTelegram ID: "+str(uid),[[{"text":"Подтвердить","callback_data":"approve:"+str(rid)},{"text":"Отклонить","callback_data":"reject:"+str(rid)}]])
+
+    def decide(self, rid, approve):
+        row = self.db.execute("SELECT surname,claimed_by FROM invites WHERE rowid=? AND status='pending' AND expires>?",(rid,int(time.time()))).fetchone()
+        if not row:
+            self.admin_send("Заявка уже обработана или просрочена.")
+            return
+        key,uid = row
+        if not approve:
+            with self.db:
+                self.db.execute("UPDATE invites SET status='revoked' WHERE rowid=?",(rid,))
+            self.admin_send("Заявка отклонена.")
+            try:
+                self.send(uid,"Заявка отклонена. Обратитесь к администратору.")
+            except RuntimeError:
+                pass
+            return
+        self.refresh()
+        if key not in self.people or self.db.execute("SELECT 1 FROM bindings WHERE tg_id=? OR surname=?",(uid,key)).fetchone():
+            self.admin_send("Подтверждение невозможно: данные недоступны или уже есть привязка.")
+            return
+        with self.db:
+            if self.db.execute("UPDATE invites SET status='approved' WHERE rowid=? AND status='pending' AND expires>?",(rid,int(time.time()))).rowcount != 1:
+                return
+            self.db.execute("INSERT INTO bindings(tg_id,surname) VALUES (?,?)",(uid,key))
+            self.baseline(uid,key)
+            self.db.execute("UPDATE invites SET status='revoked' WHERE status IN ('open','pending') AND (surname=? OR claimed_by=?)",(key,uid))
+        self.admin_send("Доступ подтверждён: "+self.people[key]["name"])
+        try:
+            self.send(uid,"Доступ подтверждён.\n\n"+card(self.people[key]),True)
+        except RuntimeError:
+            self.admin_send("Доступ сохранён, но сообщение не доставлено. Сотрудник может нажать /start.")
+
+    def callback(self, query):
+        m=query.get("message",{})
+        if query.get("from",{}).get("id") != self.admin or m.get("chat",{}).get("id") != self.admin or m.get("chat",{}).get("type") != "private":
+            return
+        self.tg("answerCallbackQuery",callback_query_id=query["id"])
+        action,_,ref=str(query.get("data","")).partition(":")
+        if action=="people":
+            self.admin_people()
+        elif action=="person":
+            self.person_menu(ref)
+        elif action=="invite":
+            self.issue_invite(ref)
+        elif action in ("approve","reject") and ref.isdigit():
+            self.decide(int(ref),action=="approve")
+        elif action=="revoke":
+            self.refresh()
+            key=next((k for k in self.people if self.key_ref(k)==ref),None)
+            if key is None:
+                self.admin_send("Запись недоступна.")
+                return
+            with self.db:
+                row=self.db.execute("SELECT tg_id FROM bindings WHERE surname=?",(key,)).fetchone()
+                if row:
+                    self.unbind(row[0])
+                self.db.execute("UPDATE invites SET status='revoked' WHERE surname=? AND status IN ('open','pending')",(key,))
+            self.admin_send("Доступ и неиспользованные ссылки отключены: "+self.people[key]["name"])
 
     def refresh(self):
         ranges = self.book.values_batch_get(["'сводка'!A1:I","'приложение'!A1:N"], params={"valueRenderOption":"FORMATTED_VALUE"}).get("valueRanges", [])
@@ -202,6 +346,9 @@ class Bot:
                     self.db.execute("INSERT OR REPLACE INTO seen VALUES (?,?,?)", (uid,pid,fp))
 
     def handle(self, update):
+        if "callback_query" in update:
+            self.callback(update["callback_query"])
+            return
         m = update.get("message", {})
         chat = m.get("chat", {})
         user = m.get("from", {})
@@ -212,7 +359,11 @@ class Bot:
         command = text.split(maxsplit=1)[0].split("@")[0] if text else ""
         if uid == self.admin:
             if command in ("/start","/help"):
-                self.send(uid, "Администратор.\n/people — список фамилий\n/bind ID Фамилия — после проверки личности сотрудника\n/unbind ID — отключить сотрудника\n/bindings — привязки")
+                self.admin_send("GearPay — администратор.\nВыберите действие.")
+            elif text == "Сотрудники":
+                self.admin_people()
+            elif text == "Заявки на доступ":
+                self.pending_menu()
             elif command in ("/people","/bind"):
                 try:
                     self.refresh()
@@ -236,18 +387,23 @@ class Bot:
                     self.send(uid,"Формат: /unbind ID")
                     return
                 with self.db:
-                    for table in ("bindings","seen","initialized"):
-                        self.db.execute("DELETE FROM " + table + " WHERE tg_id=?", (target,))
+                    self.unbind(target)
                 self.send(uid,"Доступ отключён.")
-            elif command == "/bindings":
+            elif command == "/bindings" or text == "Привязки":
                 rows = self.db.execute("SELECT tg_id,surname FROM bindings").fetchall()
                 self.send(uid,"\n".join(f"{i}: {s}" for i,s in rows) or "Привязок нет.")
             else:
                 self.send(uid,"/help — команды администратора.")
             return
+        if command == "/start" and len(text.split()) == 2:
+            token = text.split()[1]
+            if len(token) <= 64:
+                self.request_access(uid,token,user)
+            return
         row = self.db.execute("SELECT surname FROM bindings WHERE tg_id=?", (uid,)).fetchone()
         if row is None:
-            self.send(uid,f"Для получения доступа отправьте администратору этот Telegram ID: {uid}. Администратор проверит вашу личность.")
+            pending=self.db.execute("SELECT 1 FROM invites WHERE claimed_by=? AND status='pending' AND expires>?",(uid,int(time.time()))).fetchone()
+            self.tg("sendMessage",chat_id=uid,text="Заявка ожидает подтверждения." if pending else "Для доступа запросите персональную ссылку у администратора.",reply_markup={"remove_keyboard":True})
             return
         try:
             self.refresh()
@@ -279,6 +435,7 @@ class Bot:
     def run(self):
         log.info("Startup: Telegram getMe")
         identity = self.tg("getMe")
+        self.username = identity["username"]
         log.info("Bot connected")
         offset = 0
         while True:
@@ -290,7 +447,7 @@ class Bot:
                         self.last_notify = time.monotonic()
                     except Exception:
                         log.warning("Sheet refresh or notification failed")
-                updates = self.tg("getUpdates", offset=offset, timeout=25, allowed_updates=["message"])
+                updates = self.tg("getUpdates", offset=offset, timeout=25, allowed_updates=["message","callback_query"])
                 for update in updates:
                     try:
                         self.handle(update)
