@@ -156,7 +156,7 @@ class Bot:
     def send(self, uid, message, keyboard=False):
         extra = {}
         if keyboard:
-            extra["reply_markup"] = {"keyboard":[["Мой остаток","История платежей"],["Моя техника","Обновить данные"]],"resize_keyboard":True}
+            extra["reply_markup"] = {"keyboard":[["Мои данные","История платежей"],["Обновить данные"]],"resize_keyboard":True}
         self.tg("sendMessage", chat_id=uid, text=message, **extra)
 
     def refresh(self):
