@@ -13,7 +13,7 @@ permissions:
 jobs:
   shift:
     name: Камеры, склад и мобильный WebKit
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
       PYTHONDONTWRITEBYTECODE: '1'
@@ -49,7 +49,7 @@ jobs:
   release:
     if: github.ref == 'refs/heads/beta-v18' && github.event_name != 'pull_request'
     name: Версия Беты на Railway
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
