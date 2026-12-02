@@ -44,6 +44,7 @@ from flash_lifecycle import (
 from release_v183 import register_183
 from owner_backup import register_owner_backup
 from snapshot_export import register_snapshot_export
+from gearpay_buyout import register_buyout_sheet
 from telegram_app_bot import init_telegram_onboarding, queue_telegram_onboarding, register_telegram_app_bot
 from return_reminders import PLANS, init_return_reminders, queue_return_reminder, register_return_reminders
 from pwa_assets import render_icon_png
@@ -2119,6 +2120,8 @@ register_materials(app, check_admin, check_warehouse_view, transaction, audit)
 register_v18(app, get_user, check_admin, transaction, active_item, audit, web_digest, WEB_COOKIE, _checkout_one, get_history)
 register_owner_backup(app, DB_PATH, BOT_TOKEN, get_user)
 register_snapshot_export(app, DB_PATH)
+register_buyout_sheet(app, transaction, contextmanager_session, check_admin,
+                      os.environ.get("BUYOUT_SPREADSHEET_ID", "").strip())
 register_telegram_app_bot(
     app, BOT_TOKEN, "https://warehouse-app-production-3e9d62c2.up.railway.app", transaction,
     authorize_telegram_app_user, issue_web_login_code,
