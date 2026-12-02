@@ -876,10 +876,6 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             <button class="sticky-back" type="button" onclick="goBack()">Назад</button>
             <div class="sticky-title">Выкуп</div>
         </div>
-        <div style="display:flex;gap:8px;margin:0 12px 8px" role="group" aria-label="Источник данных выкупа">
-            <button type="button" class="secondary compact" id="buyout-source-google" aria-pressed="true" onclick="selectBuyoutSource('google')" style="flex:1;font-weight:700">GearPay</button>
-            <button type="button" class="secondary compact" id="buyout-source-local" aria-pressed="false" onclick="selectBuyoutSource('local')" style="flex:1">Учёт склада</button>
-        </div>
         <div class="buyout-sheet-toolbar">
             <span id="buyout-sheet-status" class="meta" role="status"></span>
             <button class="secondary compact r184-admin-dot" id="buyout-sheet-refresh" type="button" onclick="loadBuyoutSheet(true)">Обновить</button>
@@ -2863,22 +2859,6 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             }
         }
 
-        let buyoutSource='google';
-        function selectBuyoutSource(source){
-            if(currentUser?.role!=='admin'||!['google','local'].includes(source)||$('buyout-sheet-refresh').disabled)return;
-            if(source!==buyoutSource){
-                buyoutSource=source;
-                $('buyout-sheet-list').replaceChildren();
-                $('buyout-sheet-list').classList.add('hidden');
-                $('buyout-sheet-status').textContent='';
-            }
-            for(const key of ['google','local']){
-                const button=$('buyout-source-'+key);
-                button.setAttribute('aria-pressed',String(key===source));
-                button.style.fontWeight=key===source?'700':'400';
-            }
-            loadBuyoutSheet();
-        }
         function showBuyoutSheet() {
             if(currentUser?.role!=='admin')return;
             showScreen('screen-buyout-sheet');
@@ -2906,7 +2886,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             const [headers=[],...values]=snapshot.rows;
             const records=values.filter(row=>row.some(value=>String(value??'').trim()));
             const imported=new Date(snapshot.synced_at).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'});
-            status.textContent=(buyoutSource==='google'?'GearPay · ':'Учёт склада · ')+(snapshot.stale?'Не удалось обновить · данные на '+imported:records.length?'Обновлено '+imported:'Лист пуст · '+imported);
+            status.textContent=(snapshot.stale?'Не удалось обновить · данные на '+imported:records.length?'Обновлено '+imported:'Лист пуст · '+imported);
             if(!records.length)return;
 
             const width=records.reduce((count,row)=>Math.max(count,row.length),headers.length);
@@ -3064,8 +3044,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             setLoading(button,true,refresh?'Обновляем…':'Загрузка…');
             try{
                 const suffix=refresh?'/refresh':'';
-                const endpoint=buyoutSource==='google'?'/api/buyout-sheet/google'+suffix:'/api/buyout-sheet';
-                const {snapshot}=await api(endpoint,buyoutSource==='google'&&refresh?{method:'POST'}:{});
+                const {snapshot}=await api('/api/buyout-sheet/google'+suffix,refresh?{method:'POST'}:{});
                 if(currentUser?.role==='admin')renderBuyoutSheet(snapshot);
             }catch(error){
                 if($('buyout-sheet-list').classList.contains('hidden'))status.textContent=error.message;
