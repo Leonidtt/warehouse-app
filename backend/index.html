@@ -894,7 +894,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         </div>
         <div class="buyout-sheet-toolbar">
             <span id="buyout-sheet-status" class="meta" role="status"></span>
-            <button class="secondary compact" id="buyout-sheet-refresh" type="button" onclick="loadBuyoutSheet(true)">Обновить копию</button>
+            <button class="secondary compact" id="buyout-sheet-refresh" type="button" onclick="loadBuyoutSheet(true)">Обновить</button>
         </div>
         <div class="buyout-sheet-list hidden" id="buyout-sheet-list" role="region" aria-label="Копия таблицы выкупа"></div>
     </section>
@@ -2784,9 +2784,9 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             const text=String(value??'').normalize('NFKC').trim()
                 .replace(/^(?:₽|RUB)\s*/iu,'')
                 .replace(/\s*(?:₽|руб(?:лей|ля)?\.?|р\.?|RUB)$/iu,'').trim();
-            const match=/^(\d+|\d{1,3}(?: \d{3})+)(?:[,.](\d{1,2}))?$/.exec(text);
+            const match=/^(-?)(\d+|\d{1,3}(?: \d{3})+)(?:[,.](\d{1,2}))?$/.exec(text);
             if(!match)return null;
-            const cents=Number(match[1].replaceAll(' ',''))*100+Number((match[2]||'').padEnd(2,'0'));
+            const cents=(match[1]==='-'?-1:1)*(Number(match[2].replaceAll(' ',''))*100+Number((match[3]||'').padEnd(2,'0')));
             return Number.isSafeInteger(cents)?cents:null;
         }
 
@@ -2801,7 +2801,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             const [headers=[],...values]=snapshot.rows;
             const records=values.filter(row=>row.some(value=>String(value??'').trim()));
             const imported=new Date(snapshot.synced_at).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'});
-            status.textContent=records.length?'Обновлено '+imported:'Лист пуст · '+imported;
+            status.textContent=snapshot.stale?'Не удалось обновить · данные на '+imported:records.length?'Обновлено '+imported:'Лист пуст · '+imported;
             if(!records.length)return;
 
             const width=records.reduce((count,row)=>Math.max(count,row.length),headers.length);
@@ -2813,7 +2813,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             const buyer=pick(/^(?:фамилия|фио|ф\.?и\.?о\.?|покупатель|сотрудник|кому)(?=$|[\s,/(])/u);
             const model=pick(/^(?:модель|техника|оборудование|наименование|что выкупает)(?=$|[\s,/(])/u);
             const budget=pick(/^(?:бюджет|тх|кц)(?=$|[\s,/(])/u);
-            const balance=pick(/^(?:остаток|осталось|долг|(?:сумма )?к оплате|не оплачено)(?=$|[\s,:/(])/u);
+            const balance=columns.find(column=>column.key==='остаток')||pick(/^(?:остаток|осталось|долг|(?:сумма )?к оплате|не оплачено)(?=$|[\s,:/(])/u);
             const paid=pick(/^(?:оплачено|внесено|уплачено|сумма оплат[ы]?|оплаченная сумма)(?=$|[\s,/(])/u);
             const amount=columns.find(column=>column!==paid&&column!==balance&&
                 /^(?:сумма|стоимость|цена|полная сумма|общая сумма)(?=$|[\s,/(])/u.test(column.key));
@@ -2844,9 +2844,10 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             const active=positions.filter(entry=>entry.remaining>0)
                 .sort((a,b)=>b.remaining-a.remaining||a.index-b.index);
             const closed=positions.filter(entry=>entry.remaining===0);
+            const overpaid=positions.filter(entry=>entry.remaining<0);
             const unknown=positions.filter(entry=>entry.remaining===null);
             const totals=entries.filter(entry=>entry.isTotal);
-            const confirmed=active.length+closed.length;
+            const confirmed=active.length+closed.length+overpaid.length;
             const outstanding=active.reduce((sum,entry)=>sum+entry.remaining,0);
 
             const overview=element('section','buyout-balance-overview');
@@ -2883,6 +2884,8 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     }
                 }else if(kind==='closed'){
                     state.append(element('span','buyout-balance-paid','Закрыто'));
+                }else if(kind==='overpaid'){
+                    state.append(element('strong','buyout-balance-due',money(-entry.remaining)));
                 }else if(kind==='unknown'){
                     state.append(element('span','buyout-balance-meta','—'));
                 }else if(entry.total!==null){
@@ -2907,12 +2910,30 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     fields.append(field);
                 }
                 record.append(summary,fields);
+                if(!entry.isTotal&&snapshot.schema_version===2){
+                    const history=element('div','buyout-balance-fields');
+                    history.append(element('h3','buyout-balance-heading','История платежей'));
+                    const payments=Object.hasOwn(snapshot.payments||{},entry.name)?snapshot.payments[entry.name]:[];
+                    if(!payments.length)history.append(element('p','meta','В журнале нет платежей'));
+                    for(const payment of payments){
+                        const field=element('div','buyout-balance-field');
+                        const cents=buyoutSheetCents(payment.amount);
+                        const info=element('div');
+                        info.append(element('strong','',payment.date+' · '+payment.type));
+                        const description=[payment.recipient?'Получил: '+payment.recipient:'',payment.concert?'Концерт: '+payment.concert:''].filter(Boolean).join(' · ');
+                        if(description)info.append(element('div','meta',description));
+                        field.append(info,element('strong','',cents===null?'—':money(cents)));
+                        history.append(field);
+                    }
+                    record.append(history);
+                }
                 item.append(record);
                 return item;
             }
             for(const [kind,label,group] of [
                 ['active','На оплате',active],
                 ['closed','Закрыто',closed],
+                ['overpaid','Переплата',overpaid],
                 ['unknown','Уточнить остаток',unknown],
                 ['source-total','Итоги из таблицы',totals],
             ]){
@@ -2942,7 +2963,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 if(currentUser?.role==='admin')renderBuyoutSheet(snapshot);
             }catch(error){
                 if($('buyout-sheet-list').classList.contains('hidden'))status.textContent=error.message;
-                else notify(error.message);
+                else {status.textContent='Не удалось обновить · показаны ранее загруженные данные';notify(error.message);}
             }finally{
                 setLoading(button,false);
             }
