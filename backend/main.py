@@ -2180,7 +2180,8 @@ def register_main_asset(filename, media_type):
     app.add_api_route("/" + filename, asset, methods=["GET"], include_in_schema=False)
 
 
-for filename in ("catalog_refinements.js", "flash_lifecycle_ui.js", "delivery_schedule.js", "beta_reference_design.js"):
+for filename in ("catalog_refinements.js", "flash_lifecycle_ui.js", "delivery_schedule.js",
+                 "delivery_schedule_image.js", "beta_reference_design.js"):
     register_main_asset(filename, "text/javascript")
 for filename in ("catalog_refinements.css", "beta_appearance.css", "beta_refined_ui.css",
                  "flash_lifecycle_ui.css", "delivery_schedule.css", "beta_reference_design.css"):

@@ -163,7 +163,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,chooseFi
   form.append(dayLabel,uploadArea,submit);
   body.append(form,uploadStatus,status,result);
   panel.append(heading,body);
-  let workbook=null,uploading=false,comparing=false,revision=0;
+  let workbook=null,uploading=false,comparing=false,revision=0,imageOverlay=null;
   const updateControls=()=>{
     upload.disabled=uploading;
     day.disabled=comparing;
@@ -177,32 +177,78 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,chooseFi
 
   function equipmentSchedulePerson(person){
     const item=person.suggested_camera||person.suggested_laptop;
-    return item ? person.name+' · '+item.code+' ('+item.model+') на складе' : person.name;
+    const name=person.name+(person.manual?' *':'');
+    return item ? name+' · '+item.code+' ('+item.model+') на складе' : name;
   }
 
-  function renderEquipmentSchedule(body,report,label,quantityLabel){
+  async function showScheduleImage(options,day){
+    imageOverlay?.remove();
+    const {o,b}=overlay17('Картинка сводки');
+    imageOverlay=o;
+    let url;
+    const remove=o.remove.bind(o);
+    o.remove=()=>{
+      if(url)URL.revokeObjectURL(url);
+      imageOverlay=null;
+      remove();
+    };
+    const notice=el('p','delivery-source','Готовим изображение…');
+    notice.setAttribute('role','status');
+    b.append(notice);
+    try{
+      const blob=await createScheduleImage({...options,formatPerson:equipmentSchedulePerson});
+      if(!o.isConnected)return;
+      url=URL.createObjectURL(blob);
+      const filename='Склад — техника по графику — '+day+'.png';
+      const file=new File([blob],filename,{type:'image/png'});
+      const shareData={files:[file]};
+      const actions=el('div','camera-schedule-actions');
+      btn17(actions,'Сохранить PNG',()=>{
+        const link=el('a');
+        link.href=url;
+        link.download=filename;
+        b.append(link);
+        link.click();
+        link.remove();
+      },'');
+      if(typeof navigator.share==='function'&&navigator.canShare?.(shareData)){
+        btn17(actions,'Поделиться',async()=>{
+          try{await navigator.share(shareData);}
+          catch(error){
+            if(error.name!=='AbortError')notice.textContent='Не удалось поделиться. Сохраните PNG и отправьте его из нужного приложения.';
+          }
+        });
+      }
+      const preview=el('img','camera-schedule-image');
+      preview.src=url;
+      preview.alt='Сводка по графику · Москва · '+options.date;
+      notice.textContent='';
+      b.insertBefore(actions,notice);
+      b.append(preview);
+    }catch(error){
+      if(o.isConnected)notice.textContent='Не удалось создать изображение. Закройте окно и повторите.';
+    }
+  }
+
+  function renderEquipmentSchedule(body,report,label){
     const summary=el('div','camera-schedule-summary');
     const stats=[
-      [report.deliver,quantityLabel+' привезти','delivery'],
-      [report.held,quantityLabel+' на руках','held'],
-      [report.delivery_venues,'Площадок доставки','locations'],
+      [report.deliver,'Привезти','delivery'],
+      [report.held,'На руках','held'],
+      [report.delivery_venues,'Площадки доставки','locations'],
     ];
     for(const [count,label,kind] of stats){
       const stat=el('div','camera-schedule-stat camera-schedule-'+kind);
       stat.append(el('strong','',count),el('span','',label));
       summary.append(stat);
     }
-    const sectionHeader=el('div','camera-schedule-section-title');
-    const count=report.deliver+report.held;
-    const peopleLabel=new Intl.PluralRules('ru').select(count)==='few'?'человека':'человек';
-    sectionHeader.append(el('h4','','Распределение по площадкам'),el('span','',count+' '+peopleLabel));
-    body.append(summary,sectionHeader);
+    body.append(summary);
 
     if(report.venues.length){
       const table=el('table','camera-schedule-table');
       table.setAttribute('aria-label',label+' по площадкам');
       const head=el('thead'),labels=el('tr');
-      for(const [label,kind] of [['Площадка','locations'],['Привезти','delivery'],['Уже на руках','held']]){
+      for(const [label,kind] of [['Площадка','locations'],['Привезти','delivery'],['На руках','held']]){
         const cell=el('th','camera-schedule-'+kind,label);
         cell.scope='col';
         labels.append(cell);
@@ -269,47 +315,45 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,chooseFi
   }
 
   function renderCameraSchedule(result, report){
+    imageOverlay?.remove();
     const date=cameraScheduleDate(report.date);
     const exclusions=report.excluded||[];
+    const manualCorrections=report.corrections||[];
     const showCameras=!report.laptops||report.venues.length||report.unmatched.length||exclusions.length;
     const sections=[];
-    if(showCameras)sections.push([report,'Фотоаппараты','Камер']);
-    if(report.laptops)sections.push([report.laptops,'Ноутбуки','Ноутбуков']);
+    if(showCameras)sections.push([report,'Фотоаппараты']);
+    if(report.laptops)sections.push([report.laptops,'Ноутбуки']);
     const title=sections.length>1?'Фотоаппараты и ноутбуки':sections[0][1];
     const card=el('article','camera-schedule-card');
-    card.classList.toggle('camera-schedule-mixed',sections.length>1);
     const hero=el('header','camera-schedule-hero');
     const shiftDate=el('time','camera-schedule-date',
       'Москва / '+new Intl.DateTimeFormat('ru-RU',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'})
         .format(new Date(report.date+'T12:00:00Z')));
     shiftDate.dateTime=report.date;
-    hero.append(shiftDate,el('h3','',title),el('p','','Выдача и доставка по площадкам'));
-    if(!report.laptops){
-      const icon=el('span','camera-schedule-icon');
-      icon.setAttribute('aria-hidden','true');
-      icon.append(el('span'));
-      hero.append(icon);
-    }
+    hero.append(shiftDate,el('h3','',title));
     if(exclusions.length)hero.append(el('p','camera-exclusion-pill','Исключения по фотоаппаратам: '+exclusions.map(p=>p.name).join(', ')));
 
     card.append(hero);
-    for(const [data,label,quantityLabel] of sections){
+    for(const [data,label] of sections){
       const body=el('section','camera-schedule-body');
-      if(sections.length>1){
-        const heading=el('div','camera-schedule-section-title');
-        heading.append(el('h4','',label));
-        body.append(heading);
-      }
-      renderEquipmentSchedule(body,data,label,quantityLabel);
+      if(sections.length>1)body.append(el('h4','camera-schedule-section-title',label));
+      renderEquipmentSchedule(body,data,label);
       card.append(body);
     }
     const footer=el('footer','camera-schedule-body');
     footer.append(el('p','camera-schedule-freshness','По открытым выдачам на момент сверки'));
-    if((report.corrections||[]).length)footer.append(el('p','camera-schedule-freshness','* Ручная корректировка отчёта, без изменения выдачи'));
+    if(manualCorrections.length)footer.append(el('p','camera-schedule-freshness','* Ручная корректировка отчёта, без изменения выдачи'));
     card.append(footer);
-    result.replaceChildren(card);
+    const actions=el('div','camera-schedule-actions');
+    const image=el('button','','Картинка сводки');
+    image.type='button';
+    image.onclick=()=>{
+      if(permitted())showScheduleImage({title,date,sections,exclusions,corrections:manualCorrections},report.date);
+    };
+    actions.append(image);
+    result.replaceChildren(actions,card);
     const corrections=el('details','camera-correction-box');
-    corrections.append(el('summary','','Корректировки фотоаппаратов · '+(report.corrections||[]).length+' / Исключения · '+exclusions.length));
+    corrections.append(el('summary','','Корректировки фотоаппаратов · '+manualCorrections.length+' / Исключения · '+exclusions.length));
     const correctionBody=el('div','camera-correction-body');
     for(const person of exclusions)correctionBody.append(el('p','camera-excluded-name',person.name+' — не учитывать'+(person.venue?' · '+person.venue:'')));
     if(currentUser?.role==='admin'&&!currentUser?.preview_role){
@@ -360,15 +404,16 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,chooseFi
         lines.push(...scheduleSummaryLines(data));
       }
       if(exclusions.length)lines.push('','Исключения по фотоаппаратам: '+exclusions.map(p=>p.name).join(', '));
-      if((report.corrections||[]).length)lines.push('','Корректировки фотоаппаратов: '+report.corrections.map(p=>p.name).join(', '));
+      if(manualCorrections.length)lines.push('','Корректировки фотоаппаратов: '+manualCorrections.map(p=>p.name).join(', '));
       return copyText(lines.join('\n'));
     };
-    result.append(copy);
+    actions.append(copy);
   }
 
   function resetReport(){
     ++revision;
     comparing=false;
+    imageOverlay?.remove();
     result.replaceChildren();
     status.textContent='';
     updateControls();
