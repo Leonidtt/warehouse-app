@@ -45,15 +45,28 @@ function installDeliverySchedule(){
   };
   const permitted=()=>currentUser?.can_view_delivery_schedule===true;
   function workbookPicker(onFile){
-    const control=el('label','schedule-field schedule-upload-control');
+    const control=el('button','schedule-field schedule-upload-control');
+    control.type='button';
+    control.append(el('span','schedule-field-text','Загрузить Excel'));
     const input=el('input','schedule-native-upload');
     input.type='file';
+    input.tabIndex=-1;
+    input.setAttribute('aria-hidden','true');
+    control.onclick=()=>{
+      if(!permitted())return;
+      try{
+        if(typeof input.showPicker==='function')input.showPicker();
+        else input.click();
+      }catch{
+        input.click();
+      }
+      haptic('light');
+    };
     input.onchange=()=>{
       const file=input.files[0];
       input.value='';
       if(file)onFile(file);
     };
-    control.append(input,el('span','schedule-upload-label','Загрузить Excel'));
     const browser=el('button','secondary schedule-browser-upload','Загрузить через браузер');
     browser.type='button';
     browser.hidden=!tg.initData;
@@ -151,11 +164,18 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
   heading.append(el('strong','r184-admin-dot r184-admin-inline','Фотоаппараты и ноутбуки по графику'));
   const body=el('div','delivery-body');
   const form=el('form','camera-schedule-form');
-  const dayLabel=el('label','camera-schedule-day','Дата смены');
-  const day=el('input','schedule-field');
+  const dayLabel=el('label','camera-schedule-day-label','Дата смены');
+  dayLabel.htmlFor='camera-schedule-day';
+  const dateField=el('div','schedule-field camera-schedule-day');
+  const dateText=el('span','schedule-field-text');
+  dateText.setAttribute('aria-hidden','true');
+  const day=el('input');
+  day.id=dayLabel.htmlFor;
   day.type='date';
   day.required=true;
-  dayLabel.append(day);
+  dateField.append(dateText,day);
+  const updateDate=()=>{dateText.textContent=day.value.split('-').reverse().join('.')||'Выбрать дату';};
+  updateDate();
   const upload=workbookPicker(file=>uploadWorkbook(file,controller));
   const filename=el('p','delivery-source schedule-filename');
   const submit=el('button','','Сверить с выдачами');
@@ -166,12 +186,12 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
   const status=el('p','camera-schedule-status');
   status.setAttribute('role','status');
   const result=el('div','camera-schedule-result');
-  form.append(dayLabel,upload.control,submit);
-  body.append(form,filename,uploadStatus,upload.browser,status,result);
+  form.append(dayLabel,dateField,upload.control,submit);
+  body.append(form,upload.input,filename,uploadStatus,upload.browser,status,result);
   panel.append(heading,body);
   let workbook=null,uploading=false,comparing=false,revision=0,imageOverlay=null;
   const updateControls=()=>{
-    upload.input.disabled=uploading;
+    upload.control.disabled=uploading;
     day.disabled=comparing;
     submit.disabled=!workbook||comparing||uploading;
   };
@@ -452,7 +472,9 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
     }
   }
   form.onsubmit=event=>{event.preventDefault();compare();};
+  day.oninput=updateDate;
   day.onchange=()=>{
+    updateDate();
     if(day.value)datePreference('camera',day.value);
     resetReport();
   };
@@ -471,6 +493,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
       filename.title=filename.textContent;
       day.value=datePreference('camera')||offset(localDate(),1);
       if(data)day.value=chooseDay(data,day.value);
+      updateDate();
       if(file&&day.value)datePreference('camera',day.value);
       uploadStatus.textContent='';
       resetReport();
@@ -512,7 +535,7 @@ function installStaffSchedule(anchor,{el,localDate,offset,chooseDay,permitted,wo
   const notice=el('p','delivery-source');
   notice.setAttribute('role','status');
   const content=el('div','staff-content');
-  body.append(bar,filename,notice,upload.browser,content);
+  body.append(bar,upload.input,filename,notice,upload.browser,content);
   panel.append(heading,body);
   anchor.before(panel);
 
@@ -739,7 +762,7 @@ function installStaffSchedule(anchor,{el,localDate,offset,chooseDay,permitted,wo
     },
     setUploading(value){
       uploading=value;
-      upload.input.disabled=value;
+      upload.control.disabled=value;
       if(!uploading&&panel.open)load();
     },
     notifyUpload(message){notice.textContent=message;},

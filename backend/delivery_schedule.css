@@ -190,20 +190,19 @@
 .camera-schedule-form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: end;
   gap: 8px;
   margin-top: 8px;
 }
-.camera-schedule-day {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
+.camera-schedule-day-label {
+  grid-column: 1 / -1;
   font-size: 13px;
   font-weight: 600;
+  line-height: 18px;
 }
-.delivery-panel .schedule-upload-control,
-.delivery-panel .camera-schedule-day input.schedule-field[type=date] {
-  display: block;
+.delivery-panel .schedule-field {
+  display: grid;
+  position: relative;
+  place-items: center;
   width: 100%;
   min-width: 0;
   height: 44px;
@@ -215,18 +214,48 @@
   border-radius: 12px;
   background: var(--beta-panel-raised,var(--skeleton-bg));
   color: var(--text);
-  font: inherit;
+  font-family: inherit;
+  font-weight: 650;
   font-size: 14px;
+  line-height: 20px;
+  letter-spacing: normal;
+  white-space: nowrap;
+  box-shadow: none;
+  transition: background-color .12s, border-color .12s;
 }
-.camera-schedule-day input.schedule-field {
-  appearance: none;
-  -webkit-appearance: none;
+.schedule-field-text { pointer-events: none; }
+.camera-schedule-day input[type=date] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.camera-schedule-day input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
 }
 .schedule-field:focus-within {
   outline: 2px solid var(--primary);
   outline-offset: 1px;
 }
-.camera-schedule-form > button { grid-column: 1 / -1; margin: 0; min-height: 44px; }
+.delivery-panel .schedule-upload-control:active:not(:disabled),
+.delivery-panel .camera-schedule-day:active {
+  background-color: color-mix(in srgb,var(--primary) 16%,var(--beta-panel-raised,var(--skeleton-bg)));
+  border-color: var(--primary);
+  box-shadow: none;
+  transform: none;
+}
+.camera-schedule-form > button[type=submit] { grid-column: 1 / -1; margin: 0; min-height: 44px; }
 .camera-schedule-status { margin: 8px 0; font-size: 13px; color: var(--text-muted); }
 .camera-schedule-status:empty { display: none; }
 .camera-schedule-result:not(:empty) { margin-top: 16px; }
@@ -417,61 +446,17 @@
 #staff-schedule-panel .delivery-bar { flex-wrap: wrap; }
 #staff-schedule-panel .delivery-date-picker { flex: 0 0 178px; }
 #staff-schedule-panel .delivery-date { padding-inline: 3px; font-size: 13px; }
-.delivery-panel .schedule-upload-control {
-  position: relative;
-  overflow: hidden;
-  padding: 0;
-  font-weight: 650;
-}
 .delivery-panel .schedule-native-upload {
-  display: block;
-  appearance: none;
-  -webkit-appearance: none;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  border-radius: 0;
-  margin: 0;
-  padding: 0;
-  background: transparent;
-  box-shadow: none;
-  color: transparent;
-  font-size: 0;
-  cursor: pointer;
-}
-.schedule-native-upload::-webkit-file-upload-button {
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: transparent;
-  font-size: 0;
-  cursor: inherit;
-}
-.schedule-native-upload::file-selector-button {
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: transparent;
-  font-size: 0;
-  cursor: inherit;
-}
-.schedule-upload-label {
   position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding-inline: 6px;
-  text-align: center;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  margin: 0;
+  padding: 0;
+  border: 0;
   pointer-events: none;
 }
-.schedule-upload-control:has(input:disabled) { opacity: .6; }
-.schedule-native-upload:disabled { cursor: default; }
 #staff-schedule-panel .schedule-upload-control { width: auto; min-width: 130px; }
 .delivery-panel .schedule-browser-upload {
   width: auto;
