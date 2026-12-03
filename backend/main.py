@@ -2125,6 +2125,7 @@ register_buyout_sheet(app, transaction, contextmanager_session, check_admin,
 register_telegram_app_bot(
     app, BOT_TOKEN, "https://warehouse-app-production-3e9d62c2.up.railway.app", transaction,
     authorize_telegram_app_user, issue_web_login_code,
+    group_owner_id=MAIN_ADMIN_ID, group_title=os.environ.get("WAREHOUSE_APP_GROUP_TITLE", ""),
     auto_configure=os.environ.get("RAILWAY_SERVICE_ID") == "07cb1e8f-fbf7-4ecf-955b-243625619fad",
 )
 register_return_reminders(
