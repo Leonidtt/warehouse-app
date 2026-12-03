@@ -17,15 +17,17 @@ APP_CALLBACK = "warehouse-app-login"
 APP_PIN_TEXT = "Склад\nНажмите «Приложение», чтобы получить ссылку и код для входа."
 GROUP_APP_PIN_TEXT = "Склад\nОткрыть приложение для выдачи и возврата техники."
 GROUP_PIN_COMMAND = "/pinapp"
+GROUP_APP_START_PARAMETER = "warehouse_open"
 MEMO_PATH = Path(__file__).with_name("employee-memo.pdf")
 MAX_DELIVERY_ATTEMPTS = 3
 TELEGRAM_ERRORS = (httpx.HTTPError, RuntimeError, ValueError, TypeError, AttributeError)
 
 
 class TelegramAPIError(RuntimeError):
-    def __init__(self, status):
+    def __init__(self, status, description=""):
         super().__init__(status)
         self.status = status
+        self.description = str(description or "")
 
 
 def init_telegram_onboarding(conn):
@@ -72,7 +74,7 @@ def register_telegram_app_bot(
             response = await client.post(url, json=data)
         payload = response.json()
         if not response.is_success or not payload.get("ok"):
-            raise TelegramAPIError(payload.get("error_code") or response.status_code)
+            raise TelegramAPIError(payload.get("error_code") or response.status_code, payload.get("description", ""))
         return payload.get("result")
 
     def reply(chat_id, text, **options):
@@ -86,9 +88,9 @@ def register_telegram_app_bot(
             **options,
         }
 
-    async def bot_identity(client):
+    async def bot_identity(client, *, refresh=False):
         nonlocal bot_profile
-        if bot_profile is None:
+        if refresh or bot_profile is None:
             bot_profile = await telegram(client, "getMe")
         return bot_profile
 
@@ -118,7 +120,7 @@ def register_telegram_app_bot(
         async with group_pin_lock:
             try:
                 async with httpx.AsyncClient(timeout=5) as client:
-                    identity = await bot_identity(client)
+                    identity = await bot_identity(client, refresh=True)
                     if addressed_bot and addressed_bot != identity["username"].casefold():
                         return
                     with transaction() as conn:
@@ -129,21 +131,35 @@ def register_telegram_app_bot(
                     if str(current.get("title", "")).strip().casefold() != target_title:
                         return
 
-                    def app_message_id(candidate):
-                        if (isinstance(candidate, dict) and candidate.get("text") == GROUP_APP_PIN_TEXT
-                                and (candidate.get("from") or {}).get("id") == identity["id"]):
-                            return candidate.get("message_id")
-                        return None
+                    bot_link = f"https://t.me/{identity['username']}"
+                    suffix = "?startapp" if identity.get("has_main_web_app") else f"?start={GROUP_APP_START_PARAMETER}"
+                    markup = {"inline_keyboard": [[{"text": "Открыть приложение", "url": bot_link + suffix}]]}
 
-                    if app_message_id(current.get("pinned_message")) is not None:
-                        print("Main Telegram group app: already pinned", flush=True)
-                        return
-                    message_id = app_message_id(message.get("reply_to_message"))
-                    if message_id is None:
+                    def is_app_message(candidate):
+                        return (isinstance(candidate, dict) and candidate.get("text") == GROUP_APP_PIN_TEXT
+                                and (candidate.get("from") or {}).get("id") == identity["id"]
+                                and type(candidate.get("message_id")) is int)
+
+                    pinned = current.get("pinned_message")
+                    already_pinned = is_app_message(pinned)
+                    candidate = pinned if already_pinned else message.get("reply_to_message")
+                    if is_app_message(candidate):
+                        message_id = candidate["message_id"]
+                        if candidate.get("reply_markup") != markup:
+                            try:
+                                await telegram(client, "editMessageReplyMarkup", chat_id=chat_id,
+                                               message_id=message_id, reply_markup=markup)
+                                print("Main Telegram group app: button updated", flush=True)
+                            except TelegramAPIError as error:
+                                if error.status != 400 or "message is not modified" not in error.description.lower():
+                                    raise
+                        if already_pinned:
+                            print("Main Telegram group app: already pinned", flush=True)
+                            return
+                    else:
                         sent = await telegram(
                             client, "sendMessage", chat_id=chat_id, text=GROUP_APP_PIN_TEXT,
-                            reply_markup={"inline_keyboard": [[{"text": "Открыть приложение", "url": app_url}]]},
-                            disable_notification=True,
+                            reply_markup=markup, disable_notification=True,
                         )
                         message_id = sent["message_id"]
                         print("Main Telegram group app: button posted", flush=True)
@@ -197,6 +213,13 @@ def register_telegram_app_bot(
             if not words:
                 return {}
             command = words[0].split("@", 1)[0].casefold()
+            if command == "/start" and len(words) == 2 and words[1] == GROUP_APP_START_PARAMETER:
+                return reply(
+                    chat_id, "Откройте «Склад» внутри Telegram.",
+                    reply_markup={"inline_keyboard": [[{
+                        "text": "Открыть Склад", "web_app": {"url": public_url + "/"},
+                    }]]},
+                )
             if command in ("/start", "/help"):
                 if command == "/start":
                     with transaction() as conn:
@@ -344,6 +367,8 @@ def register_telegram_app_bot(
                         try:
                             me = await bot_identity(client)
                             print(f"Main Telegram group app: command {GROUP_PIN_COMMAND}@{me['username']}", flush=True)
+                            launch = "direct Mini App" if me.get("has_main_web_app") else "private Mini App button"
+                            print(f"Main Telegram group app: launch via {launch}", flush=True)
                         except TELEGRAM_ERRORS:
                             print("Main Telegram group app: bot username could not be confirmed", flush=True)
                     break
