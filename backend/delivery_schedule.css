@@ -256,84 +256,38 @@
   }
 }
 .camera-schedule-hero {
-  position: relative;
-  padding: 19px 14px 41px;
+  padding: 12px;
   background: var(--schedule-hero);
   color: #fffdf9;
 }
 .camera-schedule-date {
   display: block;
-  margin-right: 44px;
-  color: #f5c6b2;
+  color: #aee7d9;
   font-size: 10px;
   font-weight: 750;
   letter-spacing: .045em;
   text-transform: uppercase;
 }
 .camera-schedule-hero h3 {
-  margin: 9px 0 3px;
+  margin: 5px 0 0;
   color: inherit;
-  font-size: clamp(25px, 7vw, 42px);
+  font-size: clamp(21px, 5vw, 30px);
   font-weight: 800;
   line-height: 1.08;
 }
-.camera-schedule-hero p {
-  margin: 7px 0 0;
-  color: #ccd8e4;
-  font-size: 12px;
-}
-.camera-schedule-icon {
-  position: absolute;
-  top: 15px;
-  right: 14px;
-  display: grid;
-  width: 38px;
-  height: 38px;
-  place-items: center;
-  border-radius: 11px;
-  background: #25384a;
-  color: #f5c6b2;
-}
-.camera-schedule-icon span {
-  position: relative;
-  display: grid;
-  width: 20px;
-  height: 14px;
-  place-items: center;
-  border: 1.5px solid;
-  border-radius: 4px;
-}
-.camera-schedule-icon span::before {
-  width: 6px;
-  height: 6px;
-  border: 1.5px solid;
-  border-radius: 50%;
-  content: "";
-}
-.camera-schedule-icon span::after {
-  position: absolute;
-  top: -5px;
-  width: 8px;
-  height: 4px;
-  border-radius: 4px 4px 0 0;
-  background: currentColor;
-  content: "";
-}
-.camera-schedule-body { padding: 0 12px 12px; }
+.camera-schedule-body { padding: 9px 10px 0; }
+.camera-schedule-card footer.camera-schedule-body { padding: 4px 10px 10px; }
 .camera-schedule-summary {
-  position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: -24px;
+  gap: 5px;
+  margin-bottom: 6px;
 }
-.camera-schedule-mixed .camera-schedule-hero { padding-bottom: 19px; }
-.camera-schedule-mixed .camera-schedule-summary { margin-top: 0; }
 .camera-schedule-stat {
   display: grid;
   align-content: start;
-  gap: 4px;
-  padding: 8px;
+  gap: 3px;
+  padding: 6px;
   border-radius: 10px;
   background: var(--schedule-paper);
   font-size: 11px;
@@ -341,7 +295,7 @@
   line-height: 1.22;
 }
 .camera-schedule-stat strong {
-  font-size: clamp(24px, 6vw, 34px);
+  font-size: clamp(20px, 5vw, 26px);
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -350,14 +304,11 @@
 .camera-schedule-stat.camera-schedule-held,
 .camera-schedule-held .camera-schedule-badge { background: var(--schedule-mint); color: var(--schedule-green); }
 .camera-schedule-section-title {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 7px;
-  margin: 14px 0 8px;
+  margin: 0 0 5px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.25;
 }
-.camera-schedule-section-title h4 { margin: 0; font-size: 13px; font-weight: 800; line-height: 1.25; }
-.camera-schedule-section-title span { color: var(--schedule-muted); font-size: 11px; white-space: nowrap; }
 .camera-schedule-table-frame {
   overflow: hidden;
   border: 1px solid var(--schedule-edge);
@@ -376,7 +327,7 @@
 .camera-schedule-table th:first-child { width: 27%; }
 .camera-schedule-table th:nth-child(2) { width: 38%; }
 .camera-schedule-table th, .camera-schedule-table td {
-  padding: 9px 5px;
+  padding: 6px 5px;
   text-align: left;
   vertical-align: top;
   overflow-wrap: anywhere;
@@ -421,7 +372,28 @@
 .camera-schedule-review { margin-top: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; font-size: 13px; }
 .camera-schedule-review summary { cursor: pointer; }
 .camera-schedule-review ul { margin: 5px 0 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
-.camera-schedule-result > button { min-height: 44px; }
+.camera-schedule-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.camera-schedule-actions button {
+  flex: 1 1 125px;
+  width: auto;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding-inline: 8px;
+  font-size: 13px;
+}
+.camera-schedule-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  -webkit-touch-callout: default;
+}
 
 #staff-schedule-panel .delivery-bar { flex-wrap: wrap; }
 #staff-schedule-panel .delivery-date-picker { flex: 0 0 178px; }
