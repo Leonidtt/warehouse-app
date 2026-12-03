@@ -45,17 +45,25 @@ function installDeliverySchedule(){
   };
   const permitted=()=>currentUser?.can_view_delivery_schedule===true;
   function workbookPicker(onFile){
-    const control=el('label','delivery-control delivery-excel schedule-upload-control');
-    const input=el('input');
+    const control=el('label','schedule-field schedule-upload-control');
+    const input=el('input','schedule-native-upload');
     input.type='file';
-    input.accept='.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
     input.onchange=()=>{
       const file=input.files[0];
       input.value='';
       if(file)onFile(file);
     };
-    control.append(el('span','','Загрузить Excel'),input);
-    return {control,input};
+    control.append(input,el('span','schedule-upload-label','Загрузить Excel'));
+    const browser=el('button','secondary schedule-browser-upload','Загрузить через браузер');
+    browser.type='button';
+    browser.hidden=!tg.initData;
+    browser.onclick=async()=>{
+      if(!permitted())return;
+      browser.disabled=true;
+      try{await issueWebCode('site');}
+      finally{browser.disabled=false;}
+    };
+    return {control,input,browser};
   }
   const readWorkbook=file=>{
     const data=new FormData();
@@ -144,7 +152,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
   const body=el('div','delivery-body');
   const form=el('form','camera-schedule-form');
   const dayLabel=el('label','camera-schedule-day','Дата смены');
-  const day=el('input');
+  const day=el('input','schedule-field');
   day.type='date';
   day.required=true;
   dayLabel.append(day);
@@ -159,7 +167,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
   status.setAttribute('role','status');
   const result=el('div','camera-schedule-result');
   form.append(dayLabel,upload.control,submit);
-  body.append(form,filename,uploadStatus,status,result);
+  body.append(form,filename,uploadStatus,upload.browser,status,result);
   panel.append(heading,body);
   let workbook=null,uploading=false,comparing=false,revision=0,imageOverlay=null;
   const updateControls=()=>{
@@ -504,7 +512,7 @@ function installStaffSchedule(anchor,{el,localDate,offset,chooseDay,permitted,wo
   const notice=el('p','delivery-source');
   notice.setAttribute('role','status');
   const content=el('div','staff-content');
-  body.append(bar,filename,notice,content);
+  body.append(bar,filename,notice,upload.browser,content);
   panel.append(heading,body);
   anchor.before(panel);
 

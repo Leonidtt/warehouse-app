@@ -72,7 +72,6 @@
 .delivery-panel .delivery-control { min-height: 31px; padding: 0 7px; border-radius: 7px; font-size: 12px; }
 .delivery-panel .delivery-arrow,.delivery-panel .delivery-refresh { min-width: 29px; padding: 0 4px; font-size: 20px; line-height: 1; }
 .delivery-panel .delivery-arrow,.delivery-panel .delivery-refresh { color: var(--text-muted); }
-.delivery-panel .delivery-excel { border: 1px solid var(--border); }
 .delivery-panel button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .delivery-panel .delivery-control:hover,.delivery-panel button.delivery-venue:hover { background: var(--skeleton-bg); }
 .delivery-source { padding: 4px 2px; color: var(--text-muted); font-size: 12px; }
@@ -202,14 +201,30 @@
   font-size: 13px;
   font-weight: 600;
 }
-.camera-schedule-day input {
+.delivery-panel .schedule-upload-control,
+.delivery-panel .camera-schedule-day input.schedule-field[type=date] {
+  display: block;
   width: 100%;
   min-width: 0;
   height: 44px;
+  min-height: 44px;
   margin: 0;
-  padding-inline: 8px;
+  padding: 0 8px;
   box-sizing: border-box;
-  font-size: 13px;
+  border: 1px solid var(--beta-edge,var(--border));
+  border-radius: 12px;
+  background: var(--beta-panel-raised,var(--skeleton-bg));
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+.camera-schedule-day input.schedule-field {
+  appearance: none;
+  -webkit-appearance: none;
+}
+.schedule-field:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
 }
 .camera-schedule-form > button { grid-column: 1 / -1; margin: 0; min-height: 44px; }
 .camera-schedule-status { margin: 8px 0; font-size: 13px; color: var(--text-muted); }
@@ -404,28 +419,68 @@
 #staff-schedule-panel .delivery-date { padding-inline: 3px; font-size: 13px; }
 .delivery-panel .schedule-upload-control {
   position: relative;
-  display: grid;
-  place-items: center;
-  min-width: 0;
-  min-height: 44px;
-  box-sizing: border-box;
+  overflow: hidden;
+  padding: 0;
   font-weight: 650;
-  text-align: center;
 }
-.camera-schedule-form > .schedule-upload-control { height: 44px; }
-.schedule-upload-control input[type=file] {
-  position: absolute;
-  inset: 0;
+.delivery-panel .schedule-native-upload {
+  display: block;
+  appearance: none;
+  -webkit-appearance: none;
   width: 100%;
   height: 100%;
-  opacity: 0;
+  border: 0;
+  border-radius: 0;
   margin: 0;
   padding: 0;
+  background: transparent;
+  box-shadow: none;
+  color: transparent;
+  font-size: 0;
   cursor: pointer;
 }
-.schedule-upload-control:focus-within { outline: 2px solid var(--primary); outline-offset: 1px; }
+.schedule-native-upload::-webkit-file-upload-button {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  font-size: 0;
+  cursor: inherit;
+}
+.schedule-native-upload::file-selector-button {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  font-size: 0;
+  cursor: inherit;
+}
+.schedule-upload-label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-inline: 6px;
+  text-align: center;
+  pointer-events: none;
+}
 .schedule-upload-control:has(input:disabled) { opacity: .6; }
-.schedule-upload-control input:disabled { cursor: default; }
+.schedule-native-upload:disabled { cursor: default; }
+#staff-schedule-panel .schedule-upload-control { width: auto; min-width: 130px; }
+.delivery-panel .schedule-browser-upload {
+  width: auto;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 6px;
+  font-size: 12px;
+}
+.delivery-panel .schedule-browser-upload[hidden] { display: none; }
 .schedule-filename {
   min-width: 0;
   margin: 0;
