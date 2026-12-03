@@ -133,7 +133,11 @@ def register_telegram_app_bot(
 
                     bot_link = f"https://t.me/{identity['username']}"
                     suffix = "?startapp" if identity.get("has_main_web_app") else f"?start={GROUP_APP_START_PARAMETER}"
-                    markup = {"inline_keyboard": [[{"text": "Открыть приложение", "url": bot_link + suffix}]]}
+                    markup = {"inline_keyboard": [[{
+                        "text": "📦 Открыть Склад",
+                        "url": bot_link + suffix,
+                        "style": "primary",
+                    }]]}
 
                     def is_app_message(candidate):
                         return (isinstance(candidate, dict) and candidate.get("text") == GROUP_APP_PIN_TEXT
