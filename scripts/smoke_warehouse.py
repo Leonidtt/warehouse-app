@@ -10,12 +10,14 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from datetime import date, timedelta
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import PatternFill
 from PIL import Image, ImageChops, ImageOps
 import qrcode
 
@@ -232,6 +234,81 @@ class WarehouseSmokeTest(unittest.TestCase):
             self.assertEqual(detail['buyout']['remaining'], 650)
             self.assertEqual(len(detail['buyout_payments']), 1)
             self.assertTrue(detail['has_photo'])
+
+    def test_equipment_schedule_checks_cameras_and_laptops_independently(self):
+        day = date(2026, 11, 30)
+        workbook = Workbook()
+        sheet = workbook.active
+        for offset in range(7):
+            sheet.cell(2, 4 + offset, day + timedelta(days=offset))
+        fill = PatternFill('solid', fgColor='FF227788')
+        sheet['A4'] = 'Москва'
+        sheet['A5'] = 'Площадка'
+        sheet['A5'].fill = fill
+        sheet['D5'] = 'Смена'
+        sheet['A30'] = 'ТХ'
+        for row, (name, marker, assignment) in enumerate((
+            ('Соколова', 'Ф/н', 'Смена'),
+            ('Петрова', 'н', 'Смена'),
+            ('Орлова', 'Ф', 'Смена'),
+            ('Котова', '', 'Н'),
+            ('Николаева', 'Нужна замена', 'Назначение'),
+            ('Белова', 'Н', 'Выходной'),
+            ('Иванова', 'ФН', 'Смена'),
+        ), start=31):
+            sheet.cell(row, 1, name)
+            sheet.cell(row, 3, marker)
+            sheet.cell(row, 4, assignment).fill = fill
+        raw = BytesIO()
+        workbook.save(raw)
+
+        with self.main['transaction']() as conn:
+            conn.executemany('INSERT INTO users(tg_id,full_name,role,is_registered) VALUES(?,?,?,1)', [
+                (1, 'Администратор', 'admin'),
+                (2, 'Соколова Анна', 'employee'),
+                (3, 'Петрова Мария', 'employee'),
+                (4, 'Котова Ирина', 'employee'),
+            ])
+            conn.executemany('INSERT INTO web_sessions(digest,user_id,expires) VALUES(?,?,?)', [
+                (self.main['web_digest'](key), uid, int(time.time()) + 600)
+                for key, uid in [('schedule-admin', 1), ('schedule-employee', 2)]
+            ])
+            conn.executemany('INSERT INTO items(code,name,category,buyout_status) VALUES(?,?,?,?)', [
+                ('CAM', 'Canon', 'Фотоаппараты', ''),
+                ('LAP', 'ThinkPad T14', 'Ноутбуки', ''),
+                ('RETURNED-LAP', 'MacBook Air', 'Ноутбуки', ''),
+                ('SHELF-LAP', 'Dell Latitude', 'Ноутбуки', 'Соколова Анна'),
+            ])
+            conn.execute("INSERT INTO stock(item_code,location_id,quantity) VALUES('SHELF-LAP',1,1)")
+            conn.execute("INSERT INTO checkouts(item_code,user_id,giver_id,location_id) VALUES('CAM',2,1,1)")
+            conn.execute("""INSERT INTO checkouts(item_code,user_id,giver_id,location_id,taken_for)
+                VALUES('LAP',1,1,1,'Петрова Мария')""")
+            conn.execute("""INSERT INTO checkouts(item_code,user_id,giver_id,location_id,returned_at)
+                VALUES('RETURNED-LAP',4,1,1,CURRENT_TIMESTAMP)""")
+
+        upload = {'file': ('schedule.xlsx', raw.getvalue())}
+        admin = {'Cookie': f"{self.main['WEB_COOKIE']}=schedule-admin", 'Origin': 'http://testserver'}
+        employee = {**admin, 'Cookie': f"{self.main['WEB_COOKIE']}=schedule-employee"}
+        path = '/api/delivery-schedule/camera-preview'
+        data = {'day': day.isoformat()}
+        self.assertEqual(self.client.post(path, headers=employee, data=data, files=upload).status_code, 403)
+        response = self.client.post(path, headers=admin, data=data, files=upload)
+        self.assertEqual(response.status_code, 200, response.text)
+        report = response.json()
+        cameras = report['venues'][0]
+        laptops = report['laptops']['venues'][0]
+        self.assertEqual([person['name'] for person in cameras['held']], ['Соколова'])
+        self.assertEqual([person['name'] for person in cameras['deliver']], ['Орлова', 'Иванова'])
+        self.assertEqual([person['name'] for person in laptops['held']], ['Петрова'])
+        self.assertEqual([person['name'] for person in laptops['deliver']], ['Соколова', 'Котова', 'Иванова'])
+        self.assertEqual(laptops['deliver'][0]['suggested_laptop']['code'], 'SHELF-LAP')
+        self.assertEqual(report['laptops']['unmatched'], [{'name': 'Белова', 'reason': 'Выходной'}])
+
+        correction = self.client.post('/api/delivery-schedule/camera-correction', headers=admin, files=upload,
+                                      data={**data, 'name': 'Соколова', 'action': 'exclude'})
+        self.assertEqual(correction.status_code, 200, correction.text)
+        self.assertEqual(correction.json()['held'], 0)
+        self.assertEqual(correction.json()['laptops'], report['laptops'])
 
     def test_registered_staff_can_read_warehouse(self):
         with closing(sqlite3.connect(self.database)) as conn, conn:
