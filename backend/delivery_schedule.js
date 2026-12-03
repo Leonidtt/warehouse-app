@@ -44,22 +44,26 @@ function installDeliverySchedule(){
     return (weeks.filter(([start])=>start<=today).at(-1)||weeks[0])[0];
   };
   const permitted=()=>currentUser?.can_view_delivery_schedule===true;
-  const fileInput=el('input','hidden');
-  fileInput.type='file';
-  fileInput.accept='.xlsx';
-  main.append(fileInput);
+  function workbookPicker(onFile){
+    const control=el('label','delivery-control delivery-excel schedule-upload-control');
+    const input=el('input');
+    input.type='file';
+    input.accept='.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    input.onchange=()=>{
+      const file=input.files[0];
+      input.value='';
+      if(file)onFile(file);
+    };
+    control.append(el('span','','Загрузить Excel'),input);
+    return {control,input};
+  }
   const readWorkbook=file=>{
     const data=new FormData();
     data.append('file',file);
     return api('/api/delivery-schedule/week-preview',{method:'POST',body:data});
   };
 
-  let owner=null,workbookFile=null,uploadTarget=null,uploading=false,accountRequest=0;
-  function chooseFile(target){
-    if(!permitted()||uploading)return;
-    uploadTarget=target;
-    fileInput.click();
-  }
+  let owner=null,workbookFile=null,uploading=false,accountRequest=0;
   function datePreference(section,value){
     const key='warehouse-beta-schedule-day:'+section+':'+owner;
     try{
@@ -71,7 +75,7 @@ function installDeliverySchedule(){
     }catch{}
     return '';
   }
-  const options={el,localDate,offset,chooseDay,permitted,chooseFile,readWorkbook,datePreference};
+  const options={el,localDate,offset,chooseDay,permitted,workbookPicker,uploadWorkbook,readWorkbook,datePreference};
   const camera=installCameraSchedule(options);
   const activity=main.querySelector('#main-activity');
   if(activity)activity.after(camera.panel);else main.querySelector('#items-list')?.before(camera.panel);
@@ -96,11 +100,8 @@ function installDeliverySchedule(){
       }).catch(()=>{});
     }
   }
-  fileInput.onchange=async()=>{
-    const file=fileInput.files[0];
-    const target=uploadTarget;
-    fileInput.value='';
-    if(!file||!target||!permitted())return;
+  async function uploadWorkbook(file,target){
+    if(!permitted()||uploading)return;
     if(!/\.xlsx$/i.test(file.name)||file.size>8_000_000){
       target.notifyUpload('Выберите файл .xlsx размером до 8 МБ.');
       return;
@@ -115,11 +116,11 @@ function installDeliverySchedule(){
       if(revision!==accountRequest||!permitted())return;
       useWorkbook(file,data);
       target.notifyUpload('');
-      try{
-        await scheduleWorkbookStorage(account,file);
-      }catch{
-        if(revision===accountRequest)target.notifyUpload('Файл открыт. Браузер не смог сохранить его для следующего входа.');
-      }
+      scheduleWorkbookStorage(account,file).catch(()=>{
+        if(revision===accountRequest&&workbookFile===file){
+          target.notifyUpload('Файл открыт. Браузер не смог сохранить его для следующего входа.');
+        }
+      });
     }catch(error){
       if(revision===accountRequest)target.notifyUpload(error.networkError?'Нет связи со складом. Повторите загрузку.':error.message);
     }finally{
@@ -128,30 +129,27 @@ function installDeliverySchedule(){
         for(const panel of panels)panel.setUploading(false);
       }
     }
-  };
+  }
   const initBefore=init;
   init=async()=>{const result=await initBefore();updateAccess();return result;};
   const loadBefore=loadItems;
   loadItems=async(...args)=>{const result=await loadBefore(...args);updateAccess();return result;};
 }
 
-function installCameraSchedule({el,localDate,offset,chooseDay,permitted,chooseFile,datePreference}){
+function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbookPicker,uploadWorkbook,datePreference}){
   const panel=el('details','delivery-panel camera-schedule-panel hidden');
   panel.id='camera-schedule-entry';
   const heading=el('summary','delivery-heading');
   heading.append(el('strong','r184-admin-dot r184-admin-inline','Фотоаппараты и ноутбуки по графику'));
   const body=el('div','delivery-body');
   const form=el('form','camera-schedule-form');
-  const dayLabel=el('label','','Дата смены');
+  const dayLabel=el('label','camera-schedule-day','Дата смены');
   const day=el('input');
   day.type='date';
   day.required=true;
   dayLabel.append(day);
-  const uploadArea=el('div','camera-workbook-control');
-  const upload=el('button','delivery-control delivery-excel','Загрузить Excel');
-  upload.type='button';
-  const filename=el('span','schedule-filename');
-  uploadArea.append(upload,filename);
+  const upload=workbookPicker(file=>uploadWorkbook(file,controller));
+  const filename=el('p','delivery-source schedule-filename');
   const submit=el('button','','Сверить с выдачами');
   submit.type='submit';
   submit.disabled=true;
@@ -160,12 +158,12 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,chooseFi
   const status=el('p','camera-schedule-status');
   status.setAttribute('role','status');
   const result=el('div','camera-schedule-result');
-  form.append(dayLabel,uploadArea,submit);
-  body.append(form,uploadStatus,status,result);
+  form.append(dayLabel,upload.control,submit);
+  body.append(form,filename,uploadStatus,status,result);
   panel.append(heading,body);
   let workbook=null,uploading=false,comparing=false,revision=0,imageOverlay=null;
   const updateControls=()=>{
-    upload.disabled=uploading;
+    upload.input.disabled=uploading;
     day.disabled=comparing;
     submit.disabled=!workbook||comparing||uploading;
   };
@@ -233,9 +231,9 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,chooseFi
   function renderEquipmentSchedule(body,report,label){
     const summary=el('div','camera-schedule-summary');
     const stats=[
-      [report.deliver,'Привезти','delivery'],
+      [report.held+report.deliver,'Нужно всего','total'],
       [report.held,'На руках','held'],
-      [report.delivery_venues,'Площадки доставки','locations'],
+      [report.deliver,'Привезти','delivery'],
     ];
     for(const [count,label,kind] of stats){
       const stat=el('div','camera-schedule-stat camera-schedule-'+kind);
@@ -301,7 +299,8 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,chooseFi
   }
 
   function scheduleSummaryLines(report){
-    const lines=['Привезти: '+report.deliver+' · На руках: '+report.held+' · Площадок доставки: '+report.delivery_venues];
+    const lines=['Нужно всего: '+(report.held+report.deliver)+' · На руках: '+report.held
+      +' · Привезти: '+report.deliver+' · Площадок доставки: '+report.delivery_venues];
     for(const venue of report.venues){
       lines.push('',venue.name);
       if(venue.deliver.length)lines.push('Привезти ('+venue.deliver.length+'): '+venue.deliver.map(equipmentSchedulePerson).join(', '));
@@ -476,11 +475,10 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,chooseFi
     },
     notifyUpload(message){uploadStatus.textContent=message;},
   };
-  upload.onclick=()=>chooseFile(controller);
   return controller;
 }
 
-function installStaffSchedule(anchor,{el,localDate,offset,chooseDay,permitted,chooseFile,readWorkbook,datePreference}){
+function installStaffSchedule(anchor,{el,localDate,offset,chooseDay,permitted,workbookPicker,uploadWorkbook,readWorkbook,datePreference}){
   const panel=el('details','delivery-panel staff-panel hidden');
   panel.id='staff-schedule-panel';
   const heading=el('summary','delivery-heading');
@@ -499,10 +497,9 @@ function installStaffSchedule(anchor,{el,localDate,offset,chooseDay,permitted,ch
   dateInput.type='date';
   dateInput.setAttribute('aria-label','Дата недели графика');
   datePicker.append(previous,dateInput,next);
-  const upload=el('button','delivery-control delivery-excel','Загрузить Excel');
-  upload.type='button';
+  const upload=workbookPicker(file=>uploadWorkbook(file,controller));
   const range=el('span','staff-week-range');
-  bar.append(datePicker,upload,range);
+  bar.append(datePicker,upload.control,range);
   const filename=el('p','delivery-source schedule-filename');
   const notice=el('p','delivery-source');
   notice.setAttribute('role','status');
@@ -734,11 +731,10 @@ function installStaffSchedule(anchor,{el,localDate,offset,chooseDay,permitted,ch
     },
     setUploading(value){
       uploading=value;
-      upload.disabled=value;
+      upload.input.disabled=value;
       if(!uploading&&panel.open)load();
     },
     notifyUpload(message){notice.textContent=message;},
   };
-  upload.onclick=()=>chooseFile(controller);
   return controller;
 }

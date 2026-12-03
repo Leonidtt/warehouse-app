@@ -93,9 +93,9 @@ function createScheduleImage({title,date,sections,exclusions,corrections,formatP
   for(const [report,label] of sections){
     if(sections.length>1)line(label,{size:27,weight:800});
     const stats=[
-      ['Привезти',report.deliver,delivery],
+      ['Нужно всего',report.held+report.deliver,{ink,paper:'#e4ebf6'}],
       ['На руках',report.held,held],
-      ['Площадки доставки',report.delivery_venues,{ink,paper:'#e4ebf6'}],
+      ['Привезти',report.deliver,delivery],
     ];
     const gap=10;
     const statWidth=(contentWidth-2*gap)/3;
