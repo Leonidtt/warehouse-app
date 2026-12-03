@@ -15,6 +15,8 @@ from fastapi import HTTPException, Request
 WEBHOOK_PATH = "/api/telegram/updates"
 APP_CALLBACK = "warehouse-app-login"
 APP_PIN_TEXT = "Склад\nНажмите «Приложение», чтобы получить ссылку и код для входа."
+GROUP_APP_PIN_TEXT = "Склад\nОткрыть приложение для выдачи и возврата техники."
+GROUP_PIN_COMMAND = "/pinapp"
 MEMO_PATH = Path(__file__).with_name("employee-memo.pdf")
 MAX_DELIVERY_ATTEMPTS = 3
 TELEGRAM_ERRORS = (httpx.HTTPError, RuntimeError, ValueError, TypeError, AttributeError)
@@ -51,10 +53,16 @@ def queue_telegram_onboarding(conn, chat_id):
     """, (chat_id, chat_id, MAX_DELIVERY_ATTEMPTS))
 
 
-def register_telegram_app_bot(app, token, public_url, transaction, authorize, issue_code, *, auto_configure=False):
+def register_telegram_app_bot(
+    app, token, public_url, transaction, authorize, issue_code, *,
+    auto_configure=False, group_owner_id=None, group_title="",
+):
     secret = hmac.new(token.encode(), b"warehouse-main-telegram-webhook-v1", hashlib.sha256).hexdigest()
     endpoint = public_url + WEBHOOK_PATH
     app_url = public_url + "/pwa/"
+    target_title = group_title.strip().casefold()
+    group_pin_lock = asyncio.Lock()
+    bot_profile = None
 
     async def telegram(client, method, *, files=None, **data):
         url = f"https://api.telegram.org/bot{token}/{method}"
@@ -78,6 +86,78 @@ def register_telegram_app_bot(app, token, public_url, transaction, authorize, is
             **options,
         }
 
+    async def bot_identity(client):
+        nonlocal bot_profile
+        if bot_profile is None:
+            bot_profile = await telegram(client, "getMe")
+        return bot_profile
+
+    def claim_update(conn, update_id):
+        if type(update_id) is not int:
+            return False
+        claimed = conn.execute("INSERT OR IGNORE INTO telegram_bot_updates(update_id) VALUES (?)", (update_id,))
+        if not claimed.rowcount:
+            return False
+        conn.execute("DELETE FROM telegram_bot_updates WHERE received_at < datetime('now','-7 days')")
+        return True
+
+    async def pin_group_app(update, message, chat, sender):
+        chat_id = chat.get("id")
+        text = message.get("text")
+        if (
+            not target_title or group_owner_id is None or sender.get("id") != group_owner_id
+            or type(chat_id) is not int or chat_id >= 0
+            or str(chat.get("title", "")).strip().casefold() != target_title
+            or not isinstance(text, str)
+        ):
+            return
+        command, _, addressed_bot = text.strip().casefold().partition("@")
+        if command != GROUP_PIN_COMMAND:
+            return
+
+        async with group_pin_lock:
+            try:
+                async with httpx.AsyncClient(timeout=5) as client:
+                    identity = await bot_identity(client)
+                    if addressed_bot and addressed_bot != identity["username"].casefold():
+                        return
+                    with transaction() as conn:
+                        authorize(conn, group_owner_id)
+                        if not claim_update(conn, update.get("update_id")):
+                            return
+                    current = await telegram(client, "getChat", chat_id=chat_id)
+                    if str(current.get("title", "")).strip().casefold() != target_title:
+                        return
+
+                    def app_message_id(candidate):
+                        if (isinstance(candidate, dict) and candidate.get("text") == GROUP_APP_PIN_TEXT
+                                and (candidate.get("from") or {}).get("id") == identity["id"]):
+                            return candidate.get("message_id")
+                        return None
+
+                    if app_message_id(current.get("pinned_message")) is not None:
+                        print("Main Telegram group app: already pinned", flush=True)
+                        return
+                    message_id = app_message_id(message.get("reply_to_message"))
+                    if message_id is None:
+                        sent = await telegram(
+                            client, "sendMessage", chat_id=chat_id, text=GROUP_APP_PIN_TEXT,
+                            reply_markup={"inline_keyboard": [[{"text": "Открыть приложение", "url": app_url}]]},
+                            disable_notification=True,
+                        )
+                        message_id = sent["message_id"]
+                        print("Main Telegram group app: button posted", flush=True)
+                    try:
+                        await telegram(client, "pinChatMessage", chat_id=chat_id, message_id=message_id,
+                                       disable_notification=True)
+                        print("Main Telegram group app: button pinned", flush=True)
+                    except TELEGRAM_ERRORS:
+                        print("Main Telegram group app: Telegram did not confirm pinning", flush=True)
+            except HTTPException:
+                return
+            except TELEGRAM_ERRORS:
+                print("Main Telegram group app: could not publish", flush=True)
+
     @app.post(WEBHOOK_PATH, include_in_schema=False)
     async def telegram_updates(request: Request):
         provided = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
@@ -98,6 +178,9 @@ def register_telegram_app_bot(app, token, public_url, transaction, authorize, is
         chat = message.get("chat")
         sender = (callback if isinstance(callback, dict) else message).get("from")
         if not isinstance(chat, dict) or not isinstance(sender, dict):
+            return {}
+        if not isinstance(callback, dict) and chat.get("type") in ("group", "supergroup"):
+            await pin_group_app(update, message, chat, sender)
             return {}
         chat_id = chat.get("id")
         if chat.get("type") != "private" or type(chat_id) is not int or chat_id <= 0 or sender.get("id") != chat_id:
@@ -122,14 +205,9 @@ def register_telegram_app_bot(app, token, public_url, transaction, authorize, is
             if command not in ("приложение", "/app"):
                 return {}
 
-        update_id = update.get("update_id")
-        if type(update_id) is not int:
-            return {}
         with transaction() as conn:
-            claimed = conn.execute("INSERT OR IGNORE INTO telegram_bot_updates(update_id) VALUES (?)", (update_id,))
-            if not claimed.rowcount:
+            if not claim_update(conn, update.get("update_id")):
                 return {}
-            conn.execute("DELETE FROM telegram_bot_updates WHERE received_at < datetime('now','-7 days')")
             try:
                 authorize(conn, chat_id)
                 code = issue_code(conn, chat_id, rate_limit=True)
@@ -262,6 +340,12 @@ def register_telegram_app_bot(app, token, public_url, transaction, authorize, is
                     if remaining_commands != commands:
                         await telegram(client, "setMyCommands", commands=remaining_commands)
                     print("Main Telegram: application button webhook ready", flush=True)
+                    if target_title and group_owner_id is not None:
+                        try:
+                            me = await bot_identity(client)
+                            print(f"Main Telegram group app: command {GROUP_PIN_COMMAND}@{me['username']}", flush=True)
+                        except TELEGRAM_ERRORS:
+                            print("Main Telegram group app: bot username could not be confirmed", flush=True)
                     break
                 except TELEGRAM_ERRORS:
                     continue
