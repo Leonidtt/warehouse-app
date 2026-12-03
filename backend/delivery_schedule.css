@@ -327,6 +327,8 @@
   gap: 6px;
   margin-top: -24px;
 }
+.camera-schedule-mixed .camera-schedule-hero { padding-bottom: 19px; }
+.camera-schedule-mixed .camera-schedule-summary { margin-top: 0; }
 .camera-schedule-stat {
   display: grid;
   align-content: start;

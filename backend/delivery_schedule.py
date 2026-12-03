@@ -1,4 +1,4 @@
-"""Import weekly Moscow rota and group camera deliveries by venue."""
+"""Import weekly Moscow rota and group equipment deliveries by venue."""
 from collections import defaultdict
 from colorsys import hls_to_rgb, rgb_to_hls
 import io
@@ -12,7 +12,7 @@ from xml.etree import ElementTree as ET
 from fastapi import File, Form, Header, HTTPException, Query, UploadFile
 from openpyxl.styles.colors import COLOR_INDEX
 from pydantic import BaseModel, Field
-from release_v184 import active_checkout_rows, held_camera_count
+from release_v184 import active_checkout_rows, held_camera_count, laptop_count
 from camera_overrides import person_key, init_camera_overrides, save_camera_override, apply_camera_overrides
 
 N='{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
@@ -22,6 +22,8 @@ A='{http://schemas.openxmlformats.org/drawingml/2006/main}'
 THEME_COLORS=('lt1','dk1','lt2','dk2','accent1','accent2','accent3','accent4','accent5','accent6','hlink','folHlink')
 DEPARTMENTS={'АДМИН КЦ','АДМИН ТХ','ПЕЧАТНИК КЦ','ТХ','КЦ','РЕЗЕРВ','СТАЖЕРЫ','СТАЖЁРЫ','СТАЖЕРЫ П','СТАЖЁРЫ П'}
 PHOTO=re.compile(r'(?<![А-ЯЁ])Ф(?![А-ЯЁ])',re.I)
+ROSTER_EQUIPMENT=re.compile(r'(?<!\w)(?:ФН|НФ|Ф|Н)(?!\w)',re.I)
+SHIFT_EQUIPMENT=re.compile(r'[ФН](?:[\s,/;+&-]*[ФН])*',re.I)
 ABSENCE=re.compile(r'\b(?:БОЛЕЕТ|БОЛЬНИЧ\w*|ОТПУСК\w*|ВЫХ|ВЫХОДН\w*|ОТГУЛ\w*)\b',re.I)
 VENUE_ROSTER_VERSION=5
 
@@ -219,7 +221,7 @@ def parse_xlsx_schedule(raw, *, preview=False, camera_day=None):
                 fills,[col],name_col,preview=True)[col] for col in days}
         else:
             colors=venues_by_color(venues,fills,days,name_col)
-        # The current workbook's camera marker is immediately before Monday.
+        # The current workbook's equipment column is immediately before Monday.
         # Preserve the original import rules for saved schedules.
         camera_col=chr(ord(min(days))-1) if preview else chr(ord(max(days))+1)
         department=''
@@ -230,7 +232,10 @@ def parse_xlsx_schedule(raw, *, preview=False, camera_day=None):
                 continue
             if department not in DEPARTMENTS or not person:
                 continue
-            roster_photo=PHOTO.search(cells.get(camera_col+str(row),'')) is not None
+            roster_cell=cells.get(camera_col+str(row),'')
+            roster_photo=PHOTO.search(roster_cell) is not None
+            if camera_day:
+                roster_marks=''.join(ROSTER_EQUIPMENT.findall(roster_cell.upper()))
             for col,day in days.items():
                 if camera_day and day!=camera_day:
                     continue
@@ -239,15 +244,24 @@ def parse_xlsx_schedule(raw, *, preview=False, camera_day=None):
                 fill=fills.get(address,'')
                 colored_venue=colors[col].get(fill,'')
                 needs_camera=roster_photo or (preview and PHOTO.fullmatch(assignment) is not None)
-                if camera_day and not needs_camera:
-                    continue
+                equipment={}
+                if camera_day:
+                    marks=roster_marks
+                    if SHIFT_EQUIPMENT.fullmatch(assignment):
+                        marks+=assignment.upper()
+                    needs_camera=needs_camera or 'Ф' in marks
+                    needs_laptop='Н' in marks
+                    if not (needs_camera or needs_laptop):
+                        continue
+                    equipment={'needs_camera':needs_camera,'needs_laptop':needs_laptop}
                 if assignment or colored_venue or camera_day:
                     venue=colored_venue if preview else colored_venue or guess_venue(assignment,venues.values())
                     rows.append({
                         'work_date':day,'person':person,'department':department,
                         'assignment':assignment,'venue':venue,
                         'venue_color':fill if colored_venue else '',
-                        'status':classify(assignment,needs_camera,venue),'sheet':sheet
+                        'status':classify(assignment,needs_camera or equipment.get('needs_laptop'),venue),
+                        'sheet':sheet,**equipment
                     })
     if camera_day and camera_day not in coverage:
         raise ValueError('Дата не найдена в графике. Проверьте файл и выбранную дату.')
@@ -305,7 +319,7 @@ def camera_name_key(value):
     return surname+separator+rest
 
 
-def camera_availability(conn,people,*,preview=False):
+def camera_availability(conn,people,*,preview=False,count_item=held_camera_count):
     if not people:
         return {}
     by_name,by_surname=defaultdict(set),defaultdict(set)
@@ -317,15 +331,15 @@ def camera_availability(conn,people,*,preview=False):
 
     for row in conn.execute("SELECT tg_id,full_name FROM users"):
         index_name(row['tg_id'],row['full_name'])
-    cameras={
+    item_codes={
         row['code'] for row in conn.execute("""SELECT code,kit_body,kit_flash,category,name FROM items
             WHERE kind='equipment' AND is_archived=0""")
-        if held_camera_count(row)
+        if count_item(row)
     }
     held=defaultdict(int)
     handed=set() if preview else {r['checkout_id'] for r in conn.execute('SELECT checkout_id FROM checkout_handoffs')}
     for row in active_checkout_rows(conn):
-        if row['item_code'] not in cameras:
+        if row['item_code'] not in item_codes:
             continue
         user_id=row['user_id']
         recipient=plain(row['taken_for'])
@@ -357,7 +371,7 @@ def camera_availability(conn,people,*,preview=False):
     return result
 
 
-def camera_preview_data(conn, day, rows):
+def equipment_preview_data(conn, day, rows, count_item, suggestion_key):
     by_person=defaultdict(list)
     for row in rows:
         by_person[camera_name_key(row['person'])].append(row)
@@ -379,13 +393,13 @@ def camera_preview_data(conn, day, rows):
                 reason+=' ('+row['assignment']+')'
         unmatched.append({'name':row['person'],'reason':reason})
 
-    availability=camera_availability(conn,{name for _,name in assignments},preview=True)
+    availability=camera_availability(conn,{name for _,name in assignments},preview=True,count_item=count_item)
     shelf=[row for row in conn.execute("""SELECT i.code,i.name,i.category,i.kit_body,i.kit_flash,i.buyout_status
         FROM items i WHERE i.kind='equipment' AND i.is_archived=0 AND i.needs_repair=0
           AND trim(coalesce(i.buyout_status,''))<>'' AND EXISTS (
             SELECT 1 FROM stock s WHERE s.item_code=i.code AND s.quantity>0)
           AND NOT EXISTS (SELECT 1 FROM checkouts c WHERE c.item_code=i.code AND c.returned_at IS NULL)
-        """) if held_camera_count(row)]
+        """) if count_item(row)] if assignments else []
     groups=defaultdict(lambda:{'deliver':[],'held':[]})
     for venue,name in assignments:
         count=availability[name]
@@ -397,11 +411,12 @@ def camera_preview_data(conn, day, rows):
             groups[venue]['held'].append(person)
         else:
             key=camera_name_key(name)
-            cameras=[row for row in shelf if (camera_name_key(row['buyout_status'])==key
+            suggestions=[row for row in shelf if (camera_name_key(row['buyout_status'])==key
                 or (' ' not in key and camera_name_key(row['buyout_status']).startswith(key+' ')))]
-            if len(cameras)==1:
-                camera=cameras[0]
-                person['suggested_camera']={'code':camera['code'],'model':camera['kit_body'] or camera['name']}
+            if len(suggestions)==1:
+                item=suggestions[0]
+                model=item['kit_body'] if suggestion_key=='suggested_camera' else ''
+                person[suggestion_key]={'code':item['code'],'model':model or item['name']}
             groups[venue]['deliver'].append(person)
     venues=[dict(name=name,**group) for name,group in sorted(
         groups.items(),key=lambda pair:(-len(pair[1]['deliver']),pair[0].casefold()))]
@@ -409,6 +424,16 @@ def camera_preview_data(conn, day, rows):
         'deliver':sum(len(venue['deliver']) for venue in venues),
         'held':sum(len(venue['held']) for venue in venues),
         'delivery_venues':sum(bool(venue['deliver']) for venue in venues)}
+
+
+def camera_preview_data(conn,day,rows):
+    cameras=[row for row in rows if row['needs_camera']]
+    laptops=[row for row in rows if row['needs_laptop']]
+    report=apply_camera_overrides(conn,
+        equipment_preview_data(conn,day,cameras,held_camera_count,'suggested_camera'))
+    if laptops:
+        report['laptops']=equipment_preview_data(conn,day,laptops,laptop_count,'suggested_laptop')
+    return report
 
 
 def delivery_data(conn,work_date):
@@ -502,7 +527,7 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
         upload=read_upload(file,preview=True,camera_day=work_date)
         with session() as conn:
             conn.execute('BEGIN')
-            return apply_camera_overrides(conn,camera_preview_data(conn,work_date,upload['rows']))
+            return camera_preview_data(conn,work_date,upload['rows'])
 
     @app.post('/api/delivery-schedule/camera-correction')
     def camera_correction(day:date=Form(...),name:str=Form(...,max_length=160),
@@ -512,11 +537,12 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
         work_date=day.isoformat()
         upload=read_upload(file,preview=True,camera_day=work_date)
         rows=upload['rows']
+        camera_rows=[row for row in rows if row['needs_camera']]
         name=plain(name)
-        if not name or not any(person_key(r['person'])==person_key(name) for r in rows):
+        if not name or not any(person_key(r['person'])==person_key(name) for r in camera_rows):
             raise HTTPException(404,'Сотрудник не найден в графике на эту дату')
         venue=plain(venue)
-        if action=='venue' and venue not in {r['venue'] for r in rows if r['venue']}:
+        if action=='venue' and venue not in {r['venue'] for r in camera_rows if r['venue']}:
             raise HTTPException(400,'Выберите площадку из графика на эту дату')
         with transaction() as conn:
             try:
@@ -524,7 +550,7 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
             except ValueError as exc:
                 raise HTTPException(400,str(exc)) from None
             audit(conn,user,'Ручная корректировка сводки камер',work_date+' · '+name+' · '+action+(' · '+venue if action=='venue' else ''))
-            return apply_camera_overrides(conn,camera_preview_data(conn,work_date,rows))
+            return camera_preview_data(conn,work_date,rows)
 
     @app.post('/api/delivery-schedule/week-preview')
     def staff_preview(file:UploadFile=File(...),x_init_data:str=Header(None)):
