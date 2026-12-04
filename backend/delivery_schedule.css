@@ -351,6 +351,21 @@
 .camera-schedule-delivery .camera-schedule-badge { background: var(--schedule-peach); color: var(--schedule-red); }
 .camera-schedule-stat.camera-schedule-held,
 .camera-schedule-held .camera-schedule-badge { background: var(--schedule-mint); color: var(--schedule-green); }
+.camera-schedule-stock-summary {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-bottom: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--schedule-paper);
+  color: var(--schedule-muted);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.camera-schedule-stock-summary .camera-schedule-shortage { color: var(--schedule-red); }
 .camera-schedule-section-title {
   margin: 0 0 5px;
   font-size: 13px;

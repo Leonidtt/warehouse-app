@@ -397,10 +397,9 @@ def equipment_preview_data(conn, day, rows, count_item, suggestion_key):
     availability=camera_availability(conn,{name for _,name in assignments},preview=True,count_item=count_item)
     shelf=[row for row in conn.execute("""SELECT i.code,i.name,i.category,i.kit_body,i.kit_flash,i.buyout_status
         FROM items i WHERE i.kind='equipment' AND i.is_archived=0 AND i.needs_repair=0
-          AND trim(coalesce(i.buyout_status,''))<>'' AND EXISTS (
-            SELECT 1 FROM stock s WHERE s.item_code=i.code AND s.quantity>0)
+          AND EXISTS (SELECT 1 FROM stock s WHERE s.item_code=i.code AND s.quantity>0)
           AND NOT EXISTS (SELECT 1 FROM checkouts c WHERE c.item_code=i.code AND c.returned_at IS NULL)
-        """) if count_item(row)] if assignments else []
+        """) if count_item(row)]
     groups=defaultdict(lambda:{'deliver':[],'held':[]})
     for venue,name in assignments:
         count=availability[name]
@@ -424,6 +423,7 @@ def equipment_preview_data(conn, day, rows, count_item, suggestion_key):
     return {'date':day, 'venues':venues, 'unmatched':unmatched,
         'deliver':sum(len(venue['deliver']) for venue in venues),
         'held':sum(len(venue['held']) for venue in venues),
+        'stock':len(shelf),
         'delivery_venues':sum(bool(venue['deliver']) for venue in venues)}
 
 

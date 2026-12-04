@@ -23,6 +23,10 @@ function wrapScheduleImageText(ctx, text, maxWidth){
   return lines;
 }
 
+function scheduleStockCounts(report){
+  return {inStock:report.stock,shortage:Math.max(0,report.deliver-report.stock)};
+}
+
 function createScheduleImage({title,date,sections,exclusions,corrections,formatPerson}){
   const canvas=document.createElement('canvas');
   const ctx=canvas.getContext('2d');
@@ -93,7 +97,7 @@ function createScheduleImage({title,date,sections,exclusions,corrections,formatP
   for(const [report,label] of sections){
     if(sections.length>1)line(label,{size:27,weight:800});
     const stats=[
-      ['Нужно всего',report.held+report.deliver,{ink,paper:'#e4ebf6'}],
+      ['По графику',report.held+report.deliver,{ink,paper:'#e4ebf6'}],
       ['На руках',report.held,held],
       ['Привезти',report.deliver,delivery],
     ];
@@ -106,6 +110,11 @@ function createScheduleImage({title,date,sections,exclusions,corrections,formatP
       textAt(layout(name,statWidth-24,15,700),left+12,y+38,colors.ink);
     });
     y+=71;
+    if(Number.isInteger(report.stock)){
+      const {inStock,shortage}=scheduleStockCounts(report);
+      line('На складе '+inStock+' · Не хватает '+shortage,{size:18,weight:650,color:shortage?delivery.ink:muted});
+      y+=6;
+    }
 
     for(const venue of report.venues){
       const pad=14;
@@ -137,7 +146,7 @@ function createScheduleImage({title,date,sections,exclusions,corrections,formatP
   if(corrections.length)note('Ручные корректировки фотоаппаратов',
     corrections.map(p=>p.name+(p.venue?' · '+p.venue:'')));
   y+=8;
-  line('По открытым выдачам на момент сверки',{size:16,color:muted});
+  line('Остатки и открытые выдачи на момент сверки',{size:16,color:muted});
   const height=y+24;
 
   // Keep the entire report on one canvas, within mobile browsers' canvas limits.
