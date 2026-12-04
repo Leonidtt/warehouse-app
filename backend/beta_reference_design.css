@@ -1081,6 +1081,13 @@ body .screen :is(.v18-settings-group > summary,.r191-history-extra > summary,.bu
 #r191-stock-catalog .beta-stock-section .r192-room-grid{
  grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--beta-control-gap);
 }
+#r191-stock-catalog .beta-stock-destinations .r192-room-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#r191-stock-catalog [data-room-kind="site"]{--beta-row-icon-color:var(--beta-glyph-blue)}
+#r191-stock-catalog [data-room-kind="vessel"]{--beta-row-icon-color:var(--beta-glyph-teal)}
+.beta-destination-list{display:grid;gap:var(--beta-control-gap)}
+body .beta-destination-button{min-height:var(--beta-row-height);margin:0;text-align:start;white-space:normal;overflow-wrap:anywhere}
+#item-additional-actions:not(:empty){margin-top:var(--beta-control-gap)}
+#item-additional-actions>button{min-height:var(--beta-tap-size);margin:0;border-radius:var(--beta-control-radius)}
 #r191-stock-catalog .beta-stock-section .r192-room-tile{
  flex-direction:column-reverse!important;align-items:center!important;justify-content:center!important;
  min-height:82px!important;padding:6px 3px!important;

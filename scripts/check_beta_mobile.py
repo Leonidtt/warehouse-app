@@ -94,6 +94,8 @@ def check_beta(browser, origin, module, screenshots):
     expect(page.get_by_role('heading', name='Сортировка товаров')).to_have_count(0)
     assert sort.evaluate('(node) => getComputedStyle(node).borderColor') == rest_border
 
+    check_placements_and_inventory(page, screenshots)
+
     camera = page.locator('#camera-schedule-entry')
     camera.locator(':scope > summary').click()
     with page.expect_file_chooser() as chooser:
@@ -172,6 +174,64 @@ def check_beta(browser, origin, module, screenshots):
         expect(restricted.locator('#staff-schedule-panel')).to_be_hidden()
 
 
+def check_placements_and_inventory(page, screenshots):
+    page.locator('#nav-rooms').click()
+    stock = page.locator('#r191-stock-catalog')
+    expect(stock.get_by_role('button', name='Теплоходы')).to_be_visible()
+    stock.get_by_role('button', name='Площадки').click()
+    places = page.get_by_role('dialog', name='Площадки')
+    places.get_by_role('button', name=FIRST_SITE+' · 0 шт.').click()
+    expect(page.locator('#room-title')).to_have_text('Площадка · '+FIRST_SITE)
+    page.locator('#nav-main').click()
+    page.locator('.beta-catalog-controls').get_by_role('button', name='Ноутбуки').click()
+    page.locator('#items-list article').filter(has_text='Тест · Ноутбук Lenovo ThinkPad').click()
+    item = page.locator('#screen-item')
+    item.get_by_role('button', name='Переместить', exact=True).click()
+    transfer = page.locator('#screen-move-item')
+    transfer.get_by_role('button', name='Площадка · '+FIRST_SITE).click()
+    transfer.get_by_role('button', name='Переместить', exact=True).click()
+    expect(item.locator('#item-status-box')).to_have_text('Закреплено')
+    expect(item.get_by_role('button', name='Взять технику')).to_have_count(0)
+    if screenshots:
+        page.screenshot(path=screenshots/'placed-laptop.png',animations='disabled')
+
+    page.locator('#nav-main').click()
+    page.locator('.beta-catalog-controls').get_by_role('button', name='Расходники').click()
+    page.locator('#items-list article').filter(has_text='Тест · Пакеты для фотографий').click()
+    item.get_by_role('button', name='Переместить', exact=True).click()
+    transfer.get_by_role('button', name='Теплоход · Судно А').click()
+    transfer.get_by_role('spinbutton', name='Количество').fill('3')
+    transfer.get_by_role('button', name='Переместить', exact=True).click()
+    expect(item.locator('#item-stock-rows')).to_contain_text('Теплоход · Судно А')
+    expect(item.locator('#item-stock-rows')).to_contain_text('3 шт.')
+    page.locator('#nav-th').click()
+    page.locator('#th-list article').filter(has_text='Судно А').get_by_role('button', name='Оборудование теплохода').click()
+    page.get_by_role('dialog', name='Судно А').get_by_role('button', name='Открыть помещение').click()
+    expect(page.locator('#room-items')).to_contain_text('Тест · Пакеты для фотографий')
+
+    page.locator('#nav-settings').click()
+    page.locator('#screen-settings').get_by_text('Учёт и аналитика', exact=True).click()
+    page.locator('#screen-settings').get_by_role('button', name='Инвентаризация', exact=True).click()
+    inventory = page.locator('#screen-inventory')
+    expect(inventory.get_by_label('Что проверяем')).to_have_value('equipment')
+    inventory.get_by_role('button', name='Сканировать QR подряд').click()
+    scanner = page.get_by_role('dialog', name='Сканирование QR')
+    for code in ('CAM-FREE','CAM-FREE','TEST-LAP-01','НЕИЗВЕСТНЫЙ-КОД'):
+        scanner.locator('input').fill(code)
+        scanner.get_by_role('button', name='Найти').click()
+    scanner.get_by_role('button', name='Закрыть').click()
+    expect(inventory.locator('#inv-scanned-list > .extra-card')).to_have_count(3)
+    inventory.get_by_role('button', name='Завершить инвентаризацию').click()
+    result = page.get_by_role('dialog', name='Результат инвентаризации')
+    expect(result.get_by_text('Есть расхождения', exact=True)).to_be_visible()
+    expect(result.get_by_text('Код не найден', exact=False)).to_be_visible()
+    expect(result.get_by_text('Числится: Площадка · '+FIRST_SITE, exact=False)).to_be_visible()
+    if screenshots:
+        page.screenshot(path=screenshots/'equipment-inventory.png',animations='disabled')
+    result.get_by_role('button', name='Закрыть').click()
+    page.locator('#nav-main').click()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--browser', choices=('webkit','chromium'), default='webkit')
@@ -179,6 +239,9 @@ def main():
     parser.add_argument('--screenshots', type=Path)
     args = parser.parse_args()
     with disposable_beta() as (module, _), socket.socket() as listener, sync_playwright() as pw:
+        with module.transaction() as conn:
+            module.remember_destinations(conn,'site',[FIRST_SITE])
+            module.remember_destinations(conn,'vessel',['Судно А'])
         # Serve the sheet fixture through HTTP so the PWA's service worker can reach it
         # in both browsers without using live Google credentials.
         @module.app.middleware('http')
@@ -193,7 +256,7 @@ def main():
                     {'Название': 'Судно А', 'Дата': TODAY.strftime('%d.%m.%Y'), 'Что просят': 'Довезти винил',
                      'Счётчик': 12345, 'Запас бумаги': 'Две полные упаковки', 'Винил': 41, 'Рамки': 100},
                     {'Название': 'Судно Б', 'Дата': TODAY.strftime('%d.%m.%Y'), 'Что просят': 'Всё есть'},
-                    {'Название': 'Судно В', 'Дата': TODAY.strftime('%d.%m.%Y'), 'Возврат долга': 'Не хватает оплаты'},
+                    {'Название': 'Судно В', 'Дата': TODAY.strftime('%d.%m.%Y'), 'Возврат долга ₽': 'Не хватает оплаты'},
                 ]})
             if request.url.path == '/api/beta/buyout-sheet':
                 return JSONResponse({'snapshot': {

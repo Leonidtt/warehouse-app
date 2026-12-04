@@ -156,9 +156,11 @@ def register_release(app, get_user, session):
         user=get_user(x_init_data)
         with session() as conn:
             rows = conn.execute('''SELECT i.code,i.name,i.category,i.kind,i.needs_repair,i.min_stock,
-                COALESCE(s.qty,0) AS stock,COALESCE(h.qty,0) AS held,COALESCE(m.unit,'шт.') AS unit,
+                COALESCE(s.qty,0) AS stock,COALESCE(s.placed,0) AS placed,COALESCE(h.qty,0) AS held,COALESCE(m.unit,'шт.') AS unit,
                 EXISTS(SELECT 1 FROM bookings b WHERE b.item_code=i.code AND date('now') BETWEEN b.date_from AND b.date_to) AS booked
-                FROM items i LEFT JOIN (SELECT item_code,SUM(quantity) qty FROM stock GROUP BY item_code) s ON s.item_code=i.code
+                FROM items i LEFT JOIN (SELECT st.item_code,SUM(st.quantity) qty,
+                    SUM(CASE WHEN l.type IN ('site','vessel') THEN st.quantity ELSE 0 END) placed
+                    FROM stock st LEFT JOIN locations l ON l.id=st.location_id GROUP BY st.item_code) s ON s.item_code=i.code
                 LEFT JOIN (SELECT item_code,COUNT(*) qty FROM checkouts WHERE returned_at IS NULL GROUP BY item_code) h ON h.item_code=i.code
                 LEFT JOIN item_metadata m ON m.code=i.code WHERE i.is_archived=0''').fetchall()
             printer_locations = conn.execute("""
@@ -182,8 +184,9 @@ def register_release(app, get_user, session):
             stock, held = int(r['stock']), int(r['held'])
             if r['kind'] == 'consumable':
                 consumables += 1
-                if r['min_stock'] > 0 and stock <= r['min_stock']:
-                    low.append(dict(code=r['code'], name=r['name'], stock=stock, minimum=r['min_stock'], unit=r['unit']))
+                available = stock - r['placed']
+                if r['min_stock'] > 0 and available <= r['min_stock']:
+                    low.append(dict(code=r['code'], name=r['name'], stock=available, minimum=r['min_stock'], unit=r['unit']))
                 continue
             if r['kind'] != 'equipment':
                 continue
@@ -195,8 +198,8 @@ def register_release(app, get_user, session):
                 if r['needs_repair']:
                     target['repair'] += stock + held
                 else:
-                    target['stock'] += stock
-                    target['working'] += held
+                    target['stock'] += stock - r['placed']
+                    target['working'] += held + r['placed']
         return dict(
             counts=counts,
             categories=[dict(name=name, **values) for name, values in sorted(cats.items())],

@@ -195,18 +195,18 @@
     <link rel="stylesheet" href="/warehouse-v18.css?v=20261128-niimbot-labels">
     <script src="/warehouse-v18.js?v=20261130-beta-shift"></script>
     <link rel="stylesheet" href="/release-v182.css?v=1875">
-    <script src="/release-v182.js?v=20261130-beta-shift"></script>
+    <script src="/release-v182.js?v=20261204-destinations"></script>
     <link rel="stylesheet" href="/release-v183.css">
-    <script src="/release-v183.js?v=20261128-labels"></script>
+    <script src="/release-v183.js?v=20261204-destinations"></script>
     <link rel="stylesheet" href="/release-v184.css?v=20261126-apple">
-    <script src="/release-v184.js?v=20261126-apple"></script>
+    <script src="/release-v184.js?v=20261204-destinations"></script>
     <link rel="stylesheet" href="/release-v185.css?v=1873">
     <script src="/release-v185.js?v=20261128-room-controls"></script>
     <link rel="stylesheet" href="/delivery_schedule.css?v=20261130-beta-shift">
     <script src="/delivery_schedule.js?v=20261130-beta-shift"></script>
     <link rel="stylesheet" href="/catalog_refinements.css?v=20261128-sort-menu">
     <script src="/catalog_refinements.js?v=20261128-sort-menu"></script>
-<script src="/beta_reference_design.js?v=20261130-beta-shift"></script>
+<script src="/beta_reference_design.js?v=20261204-destinations"></script>
 <style>
 .screen .card{padding:10px;border-radius:12px;margin-bottom:6px;box-shadow:none}
 #my-items-list .my-item-card{padding:7px 9px;margin-bottom:5px;border-radius:9px;gap:8px;box-shadow:none}
@@ -338,7 +338,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
 </style>
     <link rel="stylesheet" href="/beta_appearance.css?v=1">
     <link rel="stylesheet" href="/beta_refined_ui.css?v=20261128-rx1hs">
-<link rel="stylesheet" href="/beta_reference_design.css?v=20261204-shared-controls">
+<link rel="stylesheet" href="/beta_reference_design.css?v=20261204-destinations">
 <script src="/frame-stock.js?v=5" defer></script>
 </head>
 <body>
@@ -642,6 +642,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             <button id="room-select-all" type="button" class="secondary" onclick="selectAllInRoom()">Выбрать все</button>
         </div>
         <div id="room-view-controls" class="beta-list-controls hidden" role="group" aria-label="Поиск и фильтры помещения">
+            <button type="button" class="secondary r184-admin-dot hidden" id="room-equipment-inventory" onclick="showInventory(currentRoomId)">Инвентаризация техники</button>
             <div class="search-wrapper" id="room-search-wrapper">
                 <span class="search-icon" aria-hidden="true"></span>
                 <input id="room-search-input" type="search" aria-label="Поиск в помещении" placeholder="Поиск по названию и коду" oninput="renderRoomItems()">
@@ -674,6 +675,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 </div>
                 <div id="item-stock-rows" class="beta-item-details"></div>
                 <div id="actions"></div>
+                <div id="item-additional-actions"></div>
             </section>
 
             <details class="beta-item-disclosure hidden" id="item-kit-section" open>
@@ -684,7 +686,6 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 <summary data-item-icon="file">Дополнительно</summary>
                 <div id="item-facts" class="beta-item-details"></div>
                 <div class="beta-item-section-body">
-                    <div id="item-additional-actions"></div>
                     <div id="repairs-v17"></div>
                     <button type="button" class="danger" onclick="markRepair()" id="repair-btn">Отметить как «Требует ремонта»</button>
                     <button type="button" class="secondary" onclick="markLost()" id="lost-btn">Не нашёл на месте</button>
@@ -751,10 +752,15 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         </div>
         <div style="margin-top: 16px;">
             <div class="input-group">
-                <label>Выберите комнату</label>
+                <label for="inv-mode">Что проверяем</label>
+                <select id="inv-mode"><option value="equipment">Техника</option><option value="all">Все товары</option></select>
+            </div>
+            <div class="input-group">
+                <label for="inv-location">Место проверки</label>
                 <select id="inv-location"></select>
             </div>
-            <button class="secondary" onclick="startInventoryScan()">📷 Сканировать товар</button><button class="secondary" onclick="inventoryManual17()">Ввести количество вручную</button>
+            <button class="secondary" onclick="startInventoryScan()">Сканировать QR подряд</button>
+            <button class="secondary" id="inv-manual-btn" onclick="inventoryManual17()">Ввести количество вручную</button>
             <div id="inv-scanned-list" style="margin-top:20px;"></div>
             <div id="inv-progress" class="card"></div><button class="ok" id="inv-finish-btn" onclick="finishInventory()">Завершить инвентаризацию</button>
         </div>
@@ -855,10 +861,12 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         <div style="margin-top: 16px;">
             <div class="card" style="margin-bottom: 16px;">
                 <div class="name" id="move-item-name">Товар</div>
-                <div class="meta" id="move-item-from">Откуда: —</div>
+                <div class="input-group"><label for="move-item-from">Откуда</label>
+                    <select id="move-item-from" onchange="renderMoveDestinations()"></select></div>
             </div>
             
             <h3 style="font-size: 14px; color: var(--text-muted); margin-bottom: 8px;">ШАГ 1. КУДА?</h3>
+            <button type="button" class="secondary" id="move-refresh-locations" onclick="refreshMoveDestinations()">Обновить площадки и теплоходы</button>
             <div id="move-rooms-list" class="grid-container" style="padding: 0; gap: 8px; margin-bottom: 16px;"></div>
             
             <div id="move-step-2" class="hidden">
@@ -867,9 +875,11 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     <div style="font-size: 13px; color: var(--success);">Куда</div>
                     <div style="font-weight: 700; font-size: 16px; color: var(--text);" id="move-confirm-text"></div>
                 </div>
-                <div class="input-group">
-                    <label>Количество</label>
-                    <input type="number" id="move-qty" value="1" min="1">
+                <div class="input-group" id="move-quantity-field">
+                    <label for="move-qty">Количество</label>
+                    <input type="number" id="move-qty" value="1" min="1" step="1" oninput="updateMoveQuantity()">
+                    <button type="button" class="secondary compact" onclick="$('move-qty').value=$('move-qty').max;updateMoveQuantity()">Весь остаток</button>
+                    <div class="meta" id="move-remaining"></div>
                 </div>
                 <button class="ok" id="move-confirm-btn" onclick="executeMoveItem()">Переместить</button>
             </div>
@@ -1261,11 +1271,11 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             locations = await api("/api/locations"); 
             const addLocation = $('add-location');
             const selected = addLocation.value;
-            addLocation.replaceChildren(new Option('Выберите помещение', ''), ...locations.map(location => new Option(location.name, location.id)));
+            addLocation.replaceChildren(new Option('Выберите помещение', ''), ...locations.filter(location => !isRemoteLocation(location)).map(location => new Option(location.name, location.id)));
             addLocation.value = locations.some(location => String(location.id) === selected) ? selected : '';
             document.getElementById("filter-location").innerHTML = `<option value="">Все комнаты</option>` + locations.map(l => `<option value="${l.id}">${escapeOwnerText(l.name)}</option>`).join("");
             const list = document.getElementById("locations-list"); 
-            if (list) list.innerHTML = locations.map(l => `<div class="card" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; padding:12px;"><a class="r194-open-room" href="#" onclick="if(currentUser?.role==='admin')openRoom(${l.id}, ${jsArg17(l.name)});return false"><b>${escapeOwnerText(l.name)}</b></a><button class="secondary" style="width:auto; padding:8px 12px; margin:0; font-size:12px;" onclick="renameLocation(${l.id}, ${jsArg17(l.name)})">✏️</button></div>`).join(""); 
+            if (list) list.innerHTML = locations.filter(l => !isRemoteLocation(l)).map(l => `<div class="card" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; padding:12px;"><a class="r194-open-room" href="#" onclick="if(currentUser?.role==='admin')openRoom(${l.id}, ${jsArg17(l.name)});return false"><b>${escapeOwnerText(l.name)}</b></a><button class="secondary" style="width:auto; padding:8px 12px; margin:0; font-size:12px;" onclick="renameLocation(${l.id}, ${jsArg17(l.name)})">✏️</button></div>`).join("");
             const invSelect = document.getElementById("inv-location");
             if (invSelect) invSelect.innerHTML = locations.map(l => `<option value="${l.id}">${escapeOwnerText(l.name)}</option>`).join("");
         }
@@ -1548,7 +1558,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         }
 
         function canTakeItem(item) {
-            return item?.kind === 'equipment' && !item.needs_repair && item.total > 0 && !item.holders?.length;
+            return item?.kind === 'equipment' && item.can_checkout && !item.needs_repair && !item.holders?.length;
         }
 
         function updateTakeSelection() {
@@ -1567,6 +1577,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             const family=catalog?.takeSelected;
             const sort=catalog?.takeSort;
             const available=allItems.filter(item=>item.kind==="equipment"&&!item.needs_repair
+                &&(item.can_checkout||item.holders?.length)
                 &&(!family||catalog.groupFor(item)===family)
                 &&(!query||[item.name,item.code,item.category,item.kit_body,item.kit_lens,item.kit_flash]
                     .some(value=>String(value||"").toLowerCase().includes(query))));
@@ -1840,6 +1851,45 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         const roomItemSelectable = item => item.kind === 'consumable' && item.quantity > 0 && !item.is_on_hand;
         const roomItemCategory = item => item.category || 'Без категории';
 
+        function isRemoteLocation(location) {
+            return location?.type === 'site' || location?.type === 'vessel';
+        }
+
+        async function syncRemoteLocations(kind) {
+            const sheet = kind === 'site' ? 'кц' : 'тх мск';
+            const result = await api('/api/sync_google?sheet_name=' + encodeURIComponent(sheet), {cache:'no-store'});
+            if (result.status !== 'ok') throw new Error(result.message || 'Не удалось обновить список');
+        }
+
+        function showRemoteRooms(kind, title) {
+            const {o,b}=overlay17(title);
+            const list=document.createElement('div');
+            list.className='beta-destination-list';
+            const refresh=btn17(b,'Обновить список',async()=>{
+                setLoading(refresh,true,'Обновляем…');
+                try { await syncRemoteLocations(kind); await render(); }
+                catch(error) { notify(error.message); }
+                finally { setLoading(refresh,false); }
+            },'secondary');
+            b.append(list);
+            async function render() {
+                const rooms=await api('/api/locations_view');
+                const choices=rooms.filter(room=>room.type===kind).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+                list.replaceChildren();
+                for(const room of choices){
+                    const button=btn17(list,room.name.split(' · ').slice(1).join(' · ')+' · '+room.count+' шт.',()=>{
+                        o.remove();
+                        openRoom(room.id,room.name);
+                    },'secondary');
+                    button.classList.add('beta-destination-button');
+                }
+                if(!choices.length) list.textContent='Список пуст. Обновите его из таблицы.';
+                return choices.length;
+            }
+            render().then(count=>{if(!count&&o.isConnected) refresh.click();})
+                .catch(error=>{ list.textContent=error.message; });
+        }
+
         async function openRoom(id, name) {
             const request = ++roomRequest;
             showScreen("screen-room-view");
@@ -1862,6 +1912,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 else if (data.shelves) items = Object.values(data.shelves).flat().concat(data.no_shelf || []);
                 roomItems = items.concat(data.out_of_stock || []);
                 const equipment = data.kind === 'equipment' || (data.kind == null && items.some(item => item.kind === 'equipment'));
+                $('room-equipment-inventory').classList.toggle('hidden',!equipment&&data.kind!=='mixed');
                 $('room-title').textContent = data.location_name || name;
                 $('room-search-input').value = '';
                 const categories = [...new Set(roomItems.map(roomItemCategory))].sort((a,b)=>a.localeCompare(b,'ru'));
@@ -1947,7 +1998,15 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         function deselectAllInRoom() { haptic('light'); selectedItems = []; document.querySelectorAll('#room-items input[type="checkbox"]:not(:disabled)').forEach(cb => { cb.checked = false; }); updateBatchUI(); }
         function toggleSelectItem(code, checkbox) { haptic('light'); if (checkbox.checked) { if (!selectedItems.includes(code)) selectedItems.push(code); } else { selectedItems = selectedItems.filter(c => c !== code); } updateBatchUI(); }
         
-        function showBatchMoveForm() { document.getElementById("batch-to-location").innerHTML = locations.map(l => `<option value="${l.id}">${escapeOwnerText(l.name)}</option>`).join(""); showScreen("screen-batch-move"); }
+        async function showBatchMoveForm() {
+            try {
+                await loadLocations();
+                const chosen=allItems.filter(item=>selectedItems.includes(item.code));
+                const remote=chosen.length===selectedItems.length && chosen.every(item=>item.movement_scope==='any');
+                $('batch-to-location').replaceChildren(...locations.filter(l=>l.id!==currentRoomId && !isEquipmentRoom(l) && (remote||!isRemoteLocation(l))).map(l=>new Option(l.name,l.id)));
+                showScreen('screen-batch-move');
+            } catch(error) { notify(error.message); }
+        }
         
         async function executeBatchMove() { 
             const btn = document.getElementById("batch-confirm-btn");
@@ -2051,7 +2110,8 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                         ? 'К передаче' : 'На руках у ' + (holder.full_name || holder.taken_for || 'сотрудника');
                     status.className = 'status-badge status-taken';
                 } else {
-                    status.textContent = item.stocks.length ? (isEquipment ? 'Свободно' : 'В наличии') : 'Нет в наличии';
+                    const destination = isEquipment && item.stocks.find(stock=>isRemoteLocation({type:stock.location_type}));
+                    status.textContent = destination ? 'Закреплено' : item.stocks.length ? (isEquipment ? 'Свободно' : 'В наличии') : 'Нет в наличии';
                     status.className = 'status-badge ' + (item.stocks.length ? 'status-free' : 'status-broken');
                 }
                 $('repair-btn').textContent = item.needs_repair ? 'Вернуть в строй' : 'Отметить как «Требует ремонта»';
@@ -2303,12 +2363,12 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     }
                     html += `<button type="button" class="ok" onclick="doReturn()">Вернуть за сотрудника</button>`;
                 } else { 
-                    if (currentItem.stocks.some(s => s.quantity > 0)) {
+                    if (currentItem.can_checkout) {
                         html += `<div class="beta-checkout-actions">
                             <button type="button" onclick="doCheckout()">Взять технику</button>
                             <button type="button" onclick="doCheckoutFor()">Взять для…</button>
                         </div>`;
-                    } else {
+                    } else if (!currentItem.stocks.some(s => s.quantity > 0)) {
                         html += `<div class="status-badge status-broken" style="margin-top:20px;">На складе: 0 шт.</div>`;
                         if (currentUser.role === 'admin') {
                             html += `<button class="ok" onclick="replenishItem(${jsArg17(currentItem.code)})">📦 Добавить 1 шт на склад</button>`;
@@ -2332,8 +2392,9 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 </div>`;
             } 
             
-            $('item-additional-actions').innerHTML = !isEq && currentItem.stocks.some(s => s.quantity > 0)
-                ? '<button type="button" class="secondary" onclick="showMoveItemScreen()">Переместить в другую комнату</button>'
+            $('item-additional-actions').innerHTML = currentUser.role==='admin' && currentItem.movement_scope && currentItem.stocks.some(s => s.quantity > 0)
+                && (!isEq || (!currentItem.needs_repair && !currentItem.holders.length))
+                ? '<button type="button" class="secondary r184-admin-dot" onclick="showMoveItemScreen()">Переместить</button>'
                 : '';
 
             box.innerHTML = html;
@@ -2359,6 +2420,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         let checkoutPending = false;
         async function doCheckout(takenFor = "", recipientId = null) {
             if (checkoutPending || batchTakePending) return;
+            if(!currentItem?.can_checkout||currentItem.needs_repair||currentItem.holders.length) return notify('Техника недоступна для выдачи');
             const {code} = currentItem;
             const buttons = $('actions').querySelectorAll('.beta-checkout-actions button');
             checkoutPending = true;
@@ -2480,18 +2542,55 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             }
         }
         
-        function showMoveItemScreen() {
-            document.getElementById("move-item-name").textContent = currentItem.name;
-            const stock = currentItem.stocks.find(s => s.quantity > 0);
-            moveFromLocId = stock ? stock.location_id : null;
-            document.getElementById("move-item-from").textContent = "Откуда: " + (stock ? stock.location_name : "Неизвестно");
-            
-            document.getElementById("move-step-2").classList.add("hidden");
-            
-            const list = document.getElementById("move-rooms-list");
-            list.innerHTML = locations.filter(l => l.id !== moveFromLocId).map(l => `<div class="card room-card" onclick="selectMoveRoom(${l.id}, ${jsArg17(l.name)})"><div class="room-info"><div class="room-title">${escapeOwnerText(l.name)}</div></div><div class="room-arrow-circle">›</div></div>`).join("");
-            
-            showScreen("screen-move-item");
+        const isEquipmentRoom = location => String(location?.name||'').trim().toLowerCase()==='техника';
+
+        async function showMoveItemScreen() {
+            if(currentUser?.role!=='admin' || !currentItem?.movement_scope) return;
+            const item=currentItem;
+            try { await loadLocations(); }
+            catch(error) { notify(error.message); return; }
+            if(currentItem?.code!==item.code || currentScreen!=='screen-item') return;
+            $('move-item-name').textContent=item.name;
+            const source=$('move-item-from');
+            const stocks=item.stocks.filter(s=>s.quantity>0);
+            source.replaceChildren(...stocks.map(s=>new Option(`${s.location_name} · ${s.quantity} ${item.unit||'шт.'}`,s.location_id)));
+            if(navHistory.at(-1)==='screen-room-view' && stocks.some(stock=>stock.location_id===currentRoomId)) source.value=currentRoomId;
+            $('move-quantity-field').classList.toggle('hidden',item.kind==='equipment');
+            $('move-refresh-locations').classList.toggle('hidden',item.movement_scope==='warehouse');
+            renderMoveDestinations();
+            showScreen('screen-move-item');
+        }
+
+        function renderMoveDestinations() {
+            moveFromLocId=Number($('move-item-from').value);
+            selectedMoveRoomId=null;
+            $('move-step-2').classList.add('hidden');
+            $('move-qty').max=currentItem.stocks.find(s=>s.location_id===moveFromLocId)?.quantity||1;
+            $('move-qty').value=currentItem.kind==='equipment'?'1':$('move-qty').max;
+            updateMoveQuantity();
+            const list=$('move-rooms-list');
+            list.replaceChildren();
+            const from=locations.find(location=>location.id===moveFromLocId);
+            for(const location of locations){
+                if(location.id===moveFromLocId) continue;
+                const remote=isRemoteLocation(location);
+                if(currentItem.movement_scope==='equipment' ? !remote&&!(isRemoteLocation(from)&&isEquipmentRoom(location))
+                    : isEquipmentRoom(location)||(remote&&currentItem.movement_scope==='warehouse')) continue;
+                btn17(list,location.name,()=>selectMoveRoom(location.id,location.name),'secondary beta-destination-button');
+            }
+            if(!list.children.length) list.textContent='Нет доступных мест для перемещения.';
+        }
+
+        async function refreshMoveDestinations() {
+            const button=$('move-refresh-locations');
+            setLoading(button,true,'Обновляем…');
+            try {
+                const results=await Promise.allSettled(['site','vessel'].map(syncRemoteLocations));
+                await loadLocations();
+                if(currentScreen==='screen-move-item') renderMoveDestinations();
+                if(results.some(result=>result.status==='rejected')) notify('Часть списка не удалось обновить');
+            } catch(error) { notify(error.message); }
+            finally { setLoading(button,false); }
         }
         
         function selectMoveRoom(id, name) {
@@ -2500,12 +2599,29 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             document.getElementById("move-step-2").classList.remove("hidden");
             document.getElementById("move-confirm-btn").scrollIntoView({ behavior: 'smooth' });
         }
+
+        function updateMoveQuantity() {
+            const quantity=Number($('move-qty').value);
+            const available=Number($('move-qty').max);
+            $('move-remaining').textContent='Останется: '+Math.max(0,available-(Number.isFinite(quantity)?quantity:0))+' '+(currentItem?.unit||'шт.');
+            $('move-confirm-btn').disabled=!Number.isInteger(quantity)||quantity<1||quantity>available;
+        }
         
         async function executeMoveItem() {
-            const qty = parseInt(document.getElementById("move-qty").value) || 1;
-            if (!selectedMoveRoomId) return;
-            const btn = document.getElementById("move-confirm-btn"); setLoading(btn, true, "Перемещение...");
-            try { await api("/api/move", { method: "POST", body: JSON.stringify({ code: currentItem.code, from_location: moveFromLocId, to_location: selectedMoveRoomId, quantity: qty }) }); showToast("Перемещено!"); setLoading(btn,false); loadItems(); openItem(currentItem.code); } catch (e) { notify(e.message); setLoading(btn, false); }
+            const btn=$('move-confirm-btn');
+            if(btn.disabled) return;
+            const item=currentItem;
+            const qty=item.kind==='equipment'?1:Number($('move-qty').value);
+            if(!Number.isInteger(qty)||qty<1||qty>Number($('move-qty').max)) return notify('Укажите количество в пределах остатка');
+            if (!moveFromLocId || !selectedMoveRoomId) return;
+            setLoading(btn, true, "Перемещение...");
+            try {
+                await api('/api/move',{method:'POST',body:JSON.stringify({code:item.code,from_location:moveFromLocId,to_location:selectedMoveRoomId,quantity:qty})},0);
+                showToast('Перемещено');
+                if(currentScreen==='screen-move-item') { goBack(); await openItem(item.code); }
+                await Promise.all([loadItems(),loadDashboard17()]);
+            } catch(error) { notify(error.message); }
+            finally { setLoading(btn,false); }
         }
         
         async function doWriteoff() { const code=currentItem.code,loc=Number($("wo-loc").value),qty=Number($("wo-qty").value),btn=$("actions").querySelector('button[onclick="doWriteoff()"]'); if(btn?.disabled)return; if(!loc||!Number.isInteger(qty)||qty<=0||qty>1000000)return notify("Укажите помещение и целое положительное количество"); if(!confirm("Взять / списать "+qty+" "+(currentItem.unit||"шт.")+"?"))return;setLoading(btn,true,"Списание..."); try{await api("/api/writeoff",{method:"POST",body:JSON.stringify({code,location_id:loc,quantity:qty})},0);showToast("Списано");await loadItems();loadDashboard17();if(currentItem?.code===code)await openItem(code)}catch(e){notify(e.message)}finally{setLoading(btn,false)} }
@@ -2769,6 +2885,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             if (navHistory.length > 0) {
                 let prev = navHistory.pop(); while(prev===currentScreen&&navHistory.length)prev=navHistory.pop();
                 const remaining=[...navHistory];currentScreen=null; showScreen(prev);navHistory=remaining;
+                if(prev==='screen-room-view'&&currentRoomId) openRoom(currentRoomId,$('room-title').textContent);
             } else {
                 backToMain();
             }
@@ -3117,7 +3234,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         function restoreDraft17(){try{const d=JSON.parse(localStorage.getItem(draftKey17())||'{}');for(const [id,v]of Object.entries(d)){const el=$(id);if(el&&el.type!=='file')el.value=v}}catch(e){}}
         $('create-item-modal').addEventListener('input',()=>{if(!currentUser)return;const data={};$('create-item-modal').querySelectorAll('input,select').forEach(e=>{if(e.type!=='file')data[e.id]=e.value});try{localStorage.setItem(draftKey17(),JSON.stringify(data))}catch(e){}});
         async function loadCategories17(){try{categories17=await api('/api/categories');categories17=categories17.map(c=>typeof c==='string'?c:c.name);for(const id of ['add-category','edit-category','filter-category']){const el=$(id),v=el.value;el.replaceChildren(new Option(id==='filter-category'?'Все категории':'Без категории',''));categories17.forEach(c=>el.add(new Option(c,c)));el.value=v}}catch(e){notify(e.message)}}
-        function matchesStatus17(i,status){if(status==='free')return i.kind==='equipment'&&!i.needs_repair&&!i.holders.length&&i.total>0&&!booked17.has(i.code);if(status==='on_hand')return i.holders.length>0;if(status==='repair')return !!i.needs_repair;if(status==='booked_today')return booked17.has(i.code);if(status==='low_stock')return !!i.is_low;return true}
+        function matchesStatus17(i,status){if(status==='free')return i.kind==='equipment'&&!i.needs_repair&&!i.holders.length&&i.stocks.some(s=>s.quantity>0&&!isRemoteLocation({type:s.location_type}))&&!booked17.has(i.code);if(status==='on_hand')return i.holders.length>0;if(status==='repair')return !!i.needs_repair;if(status==='booked_today')return booked17.has(i.code);if(status==='low_stock')return !!i.is_low;return true}
         async function loadDashboard17(){try{const [r,b]=await Promise.all([api('/api/dashboard'),api('/api/booking_calendar')]);const today=localDay17();booked17=new Set(b.filter(x=>x.date_from<=today&&x.date_to>=today).map(x=>x.item_code));const box=$('dashboard-v17');box.replaceChildren();box.className='dashboard-grid';for(const [key,label,color]of [['free','Свободно','var(--success)'],['on_hand','На руках','var(--primary)'],['repair','В ремонте','var(--danger)'],['booked_today','Бронь сегодня','var(--warning)'],['low_stock','Мало расходников','var(--warning)']]){const el=document.createElement('button');el.className='metric';el.innerHTML=safe(label)+'<b style="color:'+color+'">'+Number(r.counts[key]||0)+'</b>';el.onclick=()=>{$('filter-status').value=key;$('filter-kind').value='';$('filter-category').value='';$('filter-location').value='';$('search-input').value='';filterItems();$('items-list').scrollIntoView({behavior:'smooth'})};box.append(el)}filterItems()}catch(e){console.log(e)}}
         function card17(parent,title,body){const c=document.createElement('div');c.className='card extra-card';const t=document.createElement('strong');t.textContent=title;c.append(t);if(body){const x=document.createElement('p');x.className='meta';x.style.whiteSpace='pre-line';x.textContent=body;c.append(x)}parent.append(c);return c;}
         async function renderCategorySettings(box) {
@@ -3157,7 +3274,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             }
             box.append(list);
         }
-        async function showExtra(section){const titles={categories:'Категории',finance:'Финансы',purchases:'Закупки',archive:'Архив',audit:'Журнал администратора',bookings:'Календарь бронирований',inventorylog:'История инвентаризации'};$('extra-title').textContent=titles[section];showScreen('screen-extra');const box=$('extra-content');box.className='data-list';box.textContent='Загрузка…';try{if(section==='categories'){await renderCategorySettings(box);}else if(section==='finance'){const [r,items]=await Promise.all([api('/api/dashboard'),api('/api/items')]);box.replaceChildren();const f=r.finance;if(!f)throw Error('Нет доступа');const costs=card17(box,'Стоимость');const costRows=document.createElement('div');costRows.className='beta-item-details';for(const [label,key]of [['Всего','total'],['На руках','on_hand'],['В ремонте','repair'],['Расходники','consumables'],['Учтённые закупки за 30 дней','receipt_cost_30_days']])costRows.append(itemDetailRow(label,money17(f[key]),true));costs.append(costRows);renderFinanceBars17(box,f.by_category);renderFinanceEquipment17(box,items);}else if(section==='purchases'){const rows=await api('/api/purchases');box.replaceChildren();if(!rows.length)box.textContent='Все запасы выше минимума';for(const r of rows){const c=card17(box,r.name,`Осталось: ${r.remaining} ${r.unit}\nМинимум: ${r.min_stock}\nРасход за 30 дней: ${r.used_30_days}\nДокупить: ${r.suggested_quantity}\nПоставщик: ${r.supplier||'—'}`);if(r.price!==undefined)c.append(adminPrice(r.suggested_quantity*r.price));btn17(c,'Открыть товар',()=>openItem(r.code));if(currentUser.role==='admin')btn17(c,'Принять закупку',()=>replenish17(r.code,r.suggested_quantity,r.price,()=>showExtra('purchases')))}}else if(section==='archive'){const rows=await api('/api/archive');box.replaceChildren();if(!rows.length)box.textContent='Архив пуст';for(const r of rows){const c=card17(box,r.name,r.code);btn17(c,'Восстановить',async()=>{await api('/api/archive/'+encodeURIComponent(r.code)+'/restore',{method:'POST'});showToast('Восстановлено');showExtra(section);loadItems()})}}else if(section==='audit'){const rows=await api('/api/audit');box.replaceChildren();if(!rows.length)box.textContent='Нет записей';for(const r of rows)card17(box,r.action,`${r.created_at} · ${r.full_name||'—'}\n${r.subject}`)}else if(section==='inventorylog'){const rows=await api('/api/inventory_runs');box.replaceChildren();if(!rows.length)box.textContent='Нет проверок';for(const r of rows)card17(box,r.name||'Комната',`${r.created_at} · ${r.full_name||'—'}\n${r.report.differences?.length? r.report.differences.map(d=>d.code+': '+d.actual+' / '+d.expected).join('\n'):'Без расхождений'}`)}else if(section==='bookings'){const rows=await api('/api/booking_calendar');box.replaceChildren();renderCalendar17(box,rows);if(!rows.length)card17(box,'Нет предстоящих броней');for(const r of rows){const c=card17(box,r.name,`${r.date_from} — ${r.date_to}\n${r.full_name||'—'}`);btn17(c,'Открыть товар',()=>openItem(r.item_code));if(r.user_id===currentUser.tg_id||currentUser.role==='admin')btn17(c,'Отменить бронь',async()=>{if(confirm('Отменить бронь?')){await api('/api/bookings/id/'+r.id,{method:'DELETE'});showExtra(section);loadMyBookings();loadDashboard17()}})}}}catch(e){box.textContent=e.message}}
+        async function showExtra(section){const titles={categories:'Категории',finance:'Финансы',purchases:'Закупки',archive:'Архив',audit:'Журнал администратора',bookings:'Календарь бронирований',inventorylog:'История инвентаризации'};$('extra-title').textContent=titles[section];showScreen('screen-extra');const box=$('extra-content');box.className='data-list';box.textContent='Загрузка…';try{if(section==='categories'){await renderCategorySettings(box);}else if(section==='finance'){const [r,items]=await Promise.all([api('/api/dashboard'),api('/api/items')]);box.replaceChildren();const f=r.finance;if(!f)throw Error('Нет доступа');const costs=card17(box,'Стоимость');const costRows=document.createElement('div');costRows.className='beta-item-details';for(const [label,key]of [['Всего','total'],['На руках','on_hand'],['В ремонте','repair'],['Расходники','consumables'],['Учтённые закупки за 30 дней','receipt_cost_30_days']])costRows.append(itemDetailRow(label,money17(f[key]),true));costs.append(costRows);renderFinanceBars17(box,f.by_category);renderFinanceEquipment17(box,items);}else if(section==='purchases'){const rows=await api('/api/purchases');box.replaceChildren();if(!rows.length)box.textContent='Все запасы выше минимума';for(const r of rows){const c=card17(box,r.name,`Осталось: ${r.remaining} ${r.unit}\nМинимум: ${r.min_stock}\nРасход за 30 дней: ${r.used_30_days}\nДокупить: ${r.suggested_quantity}\nПоставщик: ${r.supplier||'—'}`);if(r.price!==undefined)c.append(adminPrice(r.suggested_quantity*r.price));btn17(c,'Открыть товар',()=>openItem(r.code));if(currentUser.role==='admin')btn17(c,'Принять закупку',()=>replenish17(r.code,r.suggested_quantity,r.price,()=>showExtra('purchases')))}}else if(section==='archive'){const rows=await api('/api/archive');box.replaceChildren();if(!rows.length)box.textContent='Архив пуст';for(const r of rows){const c=card17(box,r.name,r.code);btn17(c,'Восстановить',async()=>{await api('/api/archive/'+encodeURIComponent(r.code)+'/restore',{method:'POST'});showToast('Восстановлено');showExtra(section);loadItems()})}}else if(section==='audit'){const rows=await api('/api/audit');box.replaceChildren();if(!rows.length)box.textContent='Нет записей';for(const r of rows)card17(box,r.action,`${r.created_at} · ${r.full_name||'—'}\n${r.subject}`)}else if(section==='inventorylog'){const rows=await api('/api/inventory_runs');box.replaceChildren();if(!rows.length)box.textContent='Нет проверок';for(const record of rows) renderInventoryHistory(box,record)}else if(section==='bookings'){const rows=await api('/api/booking_calendar');box.replaceChildren();renderCalendar17(box,rows);if(!rows.length)card17(box,'Нет предстоящих броней');for(const r of rows){const c=card17(box,r.name,`${r.date_from} — ${r.date_to}\n${r.full_name||'—'}`);btn17(c,'Открыть товар',()=>openItem(r.item_code));if(r.user_id===currentUser.tg_id||currentUser.role==='admin')btn17(c,'Отменить бронь',async()=>{if(confirm('Отменить бронь?')){await api('/api/bookings/id/'+r.id,{method:'DELETE'});showExtra(section);loadMyBookings();loadDashboard17()}})}}}catch(e){box.textContent=e.message}}
         function userCard17(u){const {b}=overlay17(u.full_name||'Пользователь');if(currentUser.is_owner&&u.role)card17(b,'Роль',u.is_owner?'Главный администратор':u.role==='admin'?'Администратор':u.role==='guest'?'Гость':u.role==='boss'?'Босс':'Сотрудник');for(const code of u.held_items||[]){const item=allItems.find(i=>i.code===code);btn17(b,item?.name||code,()=>{b.parentElement.remove();openItem(code)})}if(!u.held_items?.length)card17(b,'На руках','Нет оборудования')}
         let formFieldCount = 0;
         function field17(parent, label, value = '', type = 'text') {
@@ -3196,14 +3313,91 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
 
         function scanQr(){scan17(openItem)}
         function scanTakeQr(){scan17(code=>{if(batchTakePending)return;const i=allItems.find(x=>x.code===code);if(!canTakeItem(i))return notify('Техника недоступна');if(!selectedTakeItems.includes(code)){selectedTakeItems.push(code);renderTakeItems();updateTakeBatchUI();showToast(i.name)}},true)}
-        function inventoryProgress17(){const id=Number($('inv-location').value);const expected=allItems.filter(i=>i.stocks.some(s=>s.location_id===id&&s.quantity>0)).map(i=>i.code);const found=invScannedCodes.filter(c=>expected.includes(c)).length;$('inv-progress').textContent=`Проверено позиций: ${found} из ${expected.length}. Лишних: ${invScannedCodes.length-found}.`; $('inv-finish-btn').classList.remove('hidden')}
-        function showInventory(){invScannedCodes=[]; inventoryCounts17={};$('inv-scanned-list').replaceChildren();inventoryProgress17();showScreen('screen-inventory')}
-        $('inv-location').addEventListener('change',()=>{invScannedCodes=[]; inventoryCounts17={};$('inv-scanned-list').replaceChildren();inventoryProgress17()});
-        function startInventoryScan(){scan17(code=>{if(Object.hasOwn(inventoryCounts17,code))return;const item=allItems.find(i=>i.code===code);if(item?.kind==='consumable'){inventoryManual17(code);return}inventoryCounts17[code]=1;renderInventory17();haptic()},true)}
-        let inventoryCounts17={};
-        function renderInventory17(){invScannedCodes=Object.keys(inventoryCounts17);const box=$('inv-scanned-list');box.replaceChildren();for(const [code,qty]of Object.entries(inventoryCounts17)){const c=card17(box,allItems.find(i=>i.code===code)?.name||code,`${code} · фактически: ${qty}`);btn17(c,'Изменить количество',()=>inventoryManual17(code));btn17(c,'Убрать',()=>{delete inventoryCounts17[code];renderInventory17()})}inventoryProgress17()}
+        const equipmentInventory = () => $('inv-mode').value==='equipment';
+        let inventoryCounts17=Object.create(null);
+        function inventoryProgress17(){
+            const id=Number($('inv-location').value);
+            const expected=new Set(allItems.filter(item=>(!equipmentInventory() || item.kind==='equipment') && item.stocks.some(stock=>stock.location_id===id&&stock.quantity>0)).map(item=>item.code));
+            const found=invScannedCodes.filter(code=>expected.has(code)).length;
+            $('inv-progress').textContent=`Совпало ${found} из ${expected.size} · Сверх списка ${invScannedCodes.length-found}`;
+            $('inv-manual-btn').classList.toggle('hidden',equipmentInventory());
+        }
+        function resetInventoryScan(){inventoryCounts17=Object.create(null);renderInventory17();}
+        async function showInventory(locationId){
+            try {
+                await loadLocations();
+                $('inv-mode').value='equipment';
+                const room=locations.find(location=>location.id===locationId)||locations.find(isEquipmentRoom);
+                if(room) $('inv-location').value=room.id;
+                resetInventoryScan();
+                showScreen('screen-inventory');
+            } catch(error) { notify(error.message); }
+        }
+        for(const id of ['inv-location','inv-mode']) $(id).addEventListener('change',resetInventoryScan);
+        function startInventoryScan(){
+            const compareEquipment=equipmentInventory();
+            scan17(code=>{
+                if(Object.hasOwn(inventoryCounts17,code))return;
+                const item=allItems.find(item=>item.code===code);
+                if(!compareEquipment&&item?.kind==='consumable'){inventoryManual17(code);return;}
+                inventoryCounts17[code]=1;
+                renderInventory17();
+                haptic();
+            },true);
+        }
+        function renderInventory17(){
+            invScannedCodes=Object.keys(inventoryCounts17);
+            const box=$('inv-scanned-list');
+            box.replaceChildren();
+            for(const [code,qty]of Object.entries(inventoryCounts17)){
+                const card=card17(box,allItems.find(item=>item.code===code)?.name||code,equipmentInventory()?code:`${code} · фактически: ${qty}`);
+                if(!equipmentInventory()) btn17(card,'Изменить количество',()=>inventoryManual17(code));
+                btn17(card,'Убрать',()=>{delete inventoryCounts17[code];renderInventory17();});
+            }
+            inventoryProgress17();
+        }
         function inventoryManual17(code){const {o,b}=overlay17('Фактическое количество');const sel=document.createElement('select');sel.add(new Option('Выберите товар',''));for(const i of allItems)sel.add(new Option(i.name+' · '+i.code,i.code));if(code&&!allItems.some(i=>i.code===code))sel.add(new Option(code,code));sel.value=code||'';b.append(sel);const qty=field17(b,'Количество',code&&Object.hasOwn(inventoryCounts17,code)?inventoryCounts17[code]:1,'number');qty.min=0;btn17(b,'Записать',()=>{const n=Number(qty.value);if(!sel.value||!Number.isInteger(n)||n<0||qty.value==='')throw Error('Выберите товар и количество');inventoryCounts17[sel.value]=n;o.remove();renderInventory17()},'ok')}
-        async function finishInventory(){if(!confirm('Завершить проверку? Непроверенные товары будут считаться отсутствующими. Остатки автоматически не изменятся.'))return;const btn=$('inv-finish-btn');setLoading(btn,true);try{const r=await api('/api/inventory_finish',{method:'POST',body:JSON.stringify({location_id:Number($('inv-location').value),found:invScannedCodes,counts:inventoryCounts17})});const {b}=overlay17('Результат инвентаризации');if(!r.differences.length)card17(b,'Всё на месте');else for(const d of r.differences)card17(b,allItems.find(i=>i.code===d.code)?.name||d.code,`По базе: ${d.expected} · фактически: ${d.actual}`);showSettings()}catch(e){notify(e.message)}finally{setLoading(btn,false)}}
+        async function finishInventory(){
+            const locationId=Number($('inv-location').value);
+            if(!locationId) return notify('Выберите место проверки');
+            const compareEquipment=equipmentInventory();
+            if(!compareEquipment&&!confirm('Завершить проверку остатков?')) return;
+            const btn=$('inv-finish-btn');
+            setLoading(btn,true,'Сверяем…');
+            try {
+                const report=await api('/api/inventory_finish',{method:'POST',body:JSON.stringify({location_id:locationId,found:invScannedCodes,counts:inventoryCounts17,equipment_only:compareEquipment})},0);
+                const {b}=overlay17('Результат инвентаризации');
+                renderInventoryReport(b,report);
+                showSettings();
+            } catch(error) { notify(error.message); }
+            finally { setLoading(btn,false); }
+        }
+        function renderInventoryReport(box,report){
+            if(report.equipment_only){
+                const totals=`Совпало ${report.matched_count} из ${report.expected_count} · Отсканировано ${report.scanned.length}`;
+                card17(box,report.differences.length?'Есть расхождения':'Всё сходится',totals);
+            }else if(!report.differences.length) card17(box,'Всё на месте');
+            for(const difference of report.differences){
+                const extra=report.extra_details?.find(item=>item.code===difference.code);
+                const name=extra?.name||allItems.find(item=>item.code===difference.code)?.name||difference.code;
+                const detail=extra?.status||`По базе: ${difference.expected} · Фактически: ${difference.actual}`;
+                card17(box,name,`${difference.code} · ${detail}`);
+            }
+        }
+        function renderInventoryHistory(box,record){
+            const report=record.report;
+            if(!report.equipment_only){
+                const differences=report.differences?.map(row=>row.code+': '+row.actual+' / '+row.expected).join('\n');
+                card17(box,record.name||'Комната',`${record.created_at} · ${record.full_name||'—'}\n${differences||'Без расхождений'}`);
+                return;
+            }
+            const entry=card17(box,record.name||'Инвентаризация техники',`${record.created_at} · ${record.full_name||'—'}\nСовпало ${report.matched_count} из ${report.expected_count}`);
+            btn17(entry,'Открыть отчёт',()=>{
+                const {b}=overlay17('Инвентаризация техники');
+                renderInventoryReport(b,report);
+                if(report.scanned.length) card17(b,'Отсканированные коды',report.scanned.join('\n'));
+            });
+        }
 
 
         function localDay17(d=new Date()){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
@@ -3253,7 +3447,23 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         function renderCalendar17(box,rows){const c=card17(box,'Брони по дням');const month=document.createElement('input');month.type='month';month.value=localDay17().slice(0,7);const grid=document.createElement('div');grid.className='calendar-grid17';const detail=document.createElement('div');c.append(month,grid,detail);function draw(){grid.replaceChildren();detail.replaceChildren();const [y,m]=month.value.split('-').map(Number);if(!y||!m)return;for(const d of ['Пн','Вт','Ср','Чт','Пт','Сб','Вс']){const el=document.createElement('span');el.textContent=d;grid.append(el)}const offset=(new Date(y,m-1,1).getDay()+6)%7;for(let j=0;j<offset;j++)grid.append(document.createElement('span'));for(let d=1;d<=new Date(y,m,0).getDate();d++){const dt=localDay17(new Date(y,m-1,d));const active=rows.filter(r=>r.date_from<=dt&&r.date_to>=dt);const el=document.createElement('button');el.className='secondary';el.textContent=d+(active.length?' · '+active.length:'');if(active.length)el.style.borderColor='var(--primary)';el.onclick=()=>{detail.replaceChildren();card17(detail,dt);if(!active.length)card17(detail,'Нет броней');for(const r of active){const item=card17(detail,r.name,r.full_name||'—');btn17(item,'Открыть',()=>openItem(r.item_code))}};grid.append(el)}}month.onchange=draw;draw()}
         function replenish17(code,suggestion=1,price='',after,locationId,itemUnit){const {o,b}=overlay17('Приход на склад');const sel=document.createElement('select');if(locationId!==undefined)sel.add(new Option('Выберите помещение',''));for(const loc of locations)sel.add(new Option(loc.name,loc.id));if(locationId)sel.value=locationId;b.append(sel);const qty=field17(b,itemUnit?'Количество, '+itemUnit:'Количество',suggestion,'number');qty.min=1;const unit=field17(b,'Фактическая цена за единицу, ₽ (необязательно)',price,'number');unit.min=0;unit.step='0.01';btn17(b,'Принять',async()=>{if(!sel.value)throw Error('Выберите помещение');const n=Number(qty.value),p=unit.value===''?null:Number(unit.value);if(!Number.isInteger(n)||n<=0||p!==null&&(!Number.isFinite(p)||p<0))throw Error('Проверьте количество и цену');await api(itemPath17(code,'/replenish'),{method:'POST',body:JSON.stringify({location_id:Number(sel.value),quantity:n,unit_price:p})});o.remove();showToast('Пополнение сохранено');await loadItems();loadDashboard17();if(after)after();else if(currentItem?.code===code)openItem(code)},'ok')}
         function populateSuggestions17(b,field,key,values){const list=document.createElement('datalist');list.id='suggest-'+key+'-'+Date.now();for(const n of [...new Set(values.filter(Boolean))])list.append(new Option(n));b.append(list);field.setAttribute('list',list.id)}
-        function showLinked17(key,name){const {o,b}=overlay17(name);const rows=allItems.filter(i=>String(i[key]||'').trim().toLowerCase()===String(name).trim().toLowerCase());if(!rows.length)card17(b,'Нет привязанного оборудования','Администратор может указать площадку или теплоход в паспорте товара.');for(const i of rows)btn17(b,i.name+' · '+i.code,()=>{o.remove();openItem(i.code)})}
+        async function showLinked17(key,name){
+            const label=key==='vessel'?'Теплоход':'Площадка';
+            const title=(label+' · '+String(name).trim().replace(/\s+/g,' ')).toLocaleLowerCase('ru');
+            try { await loadLocations(); }
+            catch(error) { notify(error.message); return; }
+            const room=locations.find(location=>location.type===key && location.name.toLocaleLowerCase('ru')===title);
+            const {o,b}=overlay17(name);
+            if(room&&currentUser?.role==='admin') btn17(b,'Открыть помещение',()=>{o.remove();openRoom(room.id,room.name);});
+            const nameKey=String(name).trim().toLocaleLowerCase('ru');
+            const rows=allItems.filter(item=>{
+                const placement=item.stocks.find(stock=>isRemoteLocation({type:stock.location_type}));
+                if(placement) return item.kind==='equipment'&&placement.location_id===room?.id;
+                return String(item[key]||'').trim().toLocaleLowerCase('ru')===nameKey;
+            });
+            if(!rows.length) card17(b,'Нет закреплённого оборудования');
+            for(const item of rows) btn17(b,item.name+' · '+item.code,()=>{o.remove();openItem(item.code);});
+        }
 
         $('qr-preview-code').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();copyText($('add-code').value)}});
 
