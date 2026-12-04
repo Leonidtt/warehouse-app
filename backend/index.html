@@ -642,7 +642,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             <button id="room-select-all" type="button" class="secondary" onclick="selectAllInRoom()">Выбрать все</button>
         </div>
         <div id="room-view-controls" class="beta-list-controls hidden" role="group" aria-label="Поиск и фильтры помещения">
-            <button type="button" class="secondary hidden" id="room-equipment-inventory" onclick="showInventory(currentRoomId)">Инвентаризация техники</button>
+            <button type="button" class="secondary r184-admin-dot hidden" id="room-equipment-inventory" onclick="showInventory(currentRoomId)">Инвентаризация техники</button>
             <div class="search-wrapper" id="room-search-wrapper">
                 <span class="search-icon" aria-hidden="true"></span>
                 <input id="room-search-input" type="search" aria-label="Поиск в помещении" placeholder="Поиск по названию и коду" oninput="renderRoomItems()">
@@ -2394,7 +2394,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             
             $('item-additional-actions').innerHTML = currentUser.role==='admin' && currentItem.movement_scope && currentItem.stocks.some(s => s.quantity > 0)
                 && (!isEq || (!currentItem.needs_repair && !currentItem.holders.length))
-                ? '<button type="button" class="secondary" onclick="showMoveItemScreen()">Переместить</button>'
+                ? '<button type="button" class="secondary r184-admin-dot" onclick="showMoveItemScreen()">Переместить</button>'
                 : '';
 
             box.innerHTML = html;
@@ -3453,9 +3453,14 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             try { await loadLocations(); }
             catch(error) { notify(error.message); return; }
             const room=locations.find(location=>location.type===key && location.name.toLocaleLowerCase('ru')===title);
-            if(room && currentUser?.role==='admin') return openRoom(room.id,room.name);
             const {o,b}=overlay17(name);
-            const rows=allItems.filter(item=>String(item[key]||'').trim().toLocaleLowerCase('ru')===String(name).trim().toLocaleLowerCase('ru'));
+            if(room&&currentUser?.role==='admin') btn17(b,'Открыть помещение',()=>{o.remove();openRoom(room.id,room.name);});
+            const nameKey=String(name).trim().toLocaleLowerCase('ru');
+            const rows=allItems.filter(item=>{
+                const placement=item.stocks.find(stock=>isRemoteLocation({type:stock.location_type}));
+                if(placement) return item.kind==='equipment'&&placement.location_id===room?.id;
+                return String(item[key]||'').trim().toLocaleLowerCase('ru')===nameKey;
+            });
             if(!rows.length) card17(b,'Нет закреплённого оборудования');
             for(const item of rows) btn17(b,item.name+' · '+item.code,()=>{o.remove();openItem(item.code);});
         }

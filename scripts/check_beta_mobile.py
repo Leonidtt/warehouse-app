@@ -204,6 +204,10 @@ def check_placements_and_inventory(page, screenshots):
     transfer.get_by_role('button', name='Переместить', exact=True).click()
     expect(item.locator('#item-stock-rows')).to_contain_text('Теплоход · Судно А')
     expect(item.locator('#item-stock-rows')).to_contain_text('3 шт.')
+    page.locator('#nav-th').click()
+    page.locator('#th-list article').filter(has_text='Судно А').get_by_role('button', name='Оборудование теплохода').click()
+    page.get_by_role('dialog', name='Судно А').get_by_role('button', name='Открыть помещение').click()
+    expect(page.locator('#room-items')).to_contain_text('Тест · Пакеты для фотографий')
 
     page.locator('#nav-settings').click()
     page.locator('#screen-settings').get_by_text('Учёт и аналитика', exact=True).click()
