@@ -38,7 +38,7 @@ class BatchLabels(BaseModel):
 
 
 def register_183(app, get_user, check_admin, transaction, active_item, valid_location, move_one, audit, notify,
-                 fixed_labels_pdf=None):
+                 fixed_labels_pdf=None, equipment_room=office7_location_id):
     folder = Path(__file__).resolve().parent
 
     @app.get('/release-v183.css', include_in_schema=False)
@@ -59,6 +59,8 @@ def register_183(app, get_user, check_admin, transaction, active_item, valid_loc
             if item['kind'] != 'consumable':
                 raise HTTPException(400,'Операция только для расходников')
             valid_location(conn,req.location_id)
+            if conn.execute("SELECT 1 FROM locations WHERE id=? AND type IN ('site','vessel')", (req.location_id,)).fetchone():
+                raise HTTPException(409,'Добавьте остаток на складе, затем переместите его на место')
             conn.execute('INSERT INTO stock(item_code,location_id,quantity) VALUES(?,?,?) ON CONFLICT(item_code,location_id) DO UPDATE SET quantity=quantity+excluded.quantity',(code,req.location_id,req.quantity))
             conn.execute('INSERT INTO consumable_returns(item_code,location_id,quantity,user_id) VALUES(?,?,?,?)',(code,req.location_id,req.quantity,actor['tg_id']))
             audit(conn,actor,f'Возврат расходника: +{req.quantity}; помещение {req.location_id}',code)
@@ -91,8 +93,8 @@ def register_183(app, get_user, check_admin, transaction, active_item, valid_loc
             if action in ('move','stock') or (action=='copy' and any(i['kind']=='consumable' for i in items)):
                 if req.location is None: raise HTTPException(400,'Выберите помещение')
                 valid_location(conn,req.location)
-            if action=='move' and any(i['kind']=='equipment' for i in items):
-                raise HTTPException(409,'Оборудование закреплено за «Офисом 7». Перемещение недоступно.')
+                if action != 'move' and conn.execute("SELECT 1 FROM locations WHERE id=? AND type IN ('site','vessel')", (req.location,)).fetchone():
+                    raise HTTPException(409,'Используйте перемещение из склада для площадок и теплоходов')
             if action == 'move':
                 if req.source is None or req.source == req.location: raise HTTPException(400,'Выберите разные помещения')
                 valid_location(conn,req.source)
@@ -137,7 +139,7 @@ def register_183(app, get_user, check_admin, transaction, active_item, valid_loc
                     cols=('name','kind','min_stock','photo','price','kit_body','kit_lens','kit_flash','kit_acc','kit_add','price_body','price_lens','price_flash','price_acc','price_add','budget_tag','category')
                     conn.execute(f'INSERT INTO items(code,{",".join(cols)}) SELECT ?,{",".join(cols)} FROM items WHERE code=?',(new,code))
                     conn.execute('INSERT INTO item_metadata(code,unit,supplier,notes) SELECT ?,unit,supplier,notes FROM item_metadata WHERE code=?',(new,code))
-                    destination=office7_location_id(conn,create=True) if kind=='equipment' else req.location
+                    destination=equipment_room(conn,create=True) if kind=='equipment' else req.location
                     conn.execute('INSERT INTO stock(item_code,location_id,quantity) VALUES(?,?,?)',(new,destination,1 if kind=='equipment' else 0))
                     audit(conn,actor,'Массовое копирование: '+code,new)
                     changes.append(new); continue

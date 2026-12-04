@@ -32,7 +32,14 @@ function installRelease182(){
   };
   addOverviewFilters();
   const filter=$('filter-status');filter.add(new Option('На складе','stock182'));filter.add(new Option('В работе','work182'));
-  const prevMatches=matchesStatus17;matchesStatus17=(i,s)=>s==='stock182'?i.kind==='equipment'&&!i.needs_repair&&i.total>0:s==='work182'?i.kind==='equipment'&&!i.needs_repair&&i.holders.length>0:prevMatches(i,s);
+  const prevMatches=matchesStatus17;
+  matchesStatus17=(item,status)=>{
+    if(status!=='stock182'&&status!=='work182') return prevMatches(item,status);
+    if(item.kind!=='equipment'||item.needs_repair) return false;
+    return status==='stock182'
+      ? item.stocks.some(stock=>stock.quantity>0&&!isRemoteLocation({type:stock.location_type}))
+      : item.holders.length>0||item.stocks.some(stock=>stock.quantity>0&&isRemoteLocation({type:stock.location_type}));
+  };
   function filterTo(category,status=''){
     window.dispatchEvent(new Event('warehouse-reset-catalog-filters'));
     const select=$('filter-category');
@@ -165,7 +172,7 @@ function installRelease182(){
   }
   function eventRows(key){let raw=key==='site'?cachedPlatforms:cachedTH;return raw.filter(r=>r&&typeof r==='object').map(row=>{
     if(key==='site')return {name:String(row['Площадка']||'—'),date:String(row['дата']||row['Дата']||''),status:String(row['чего не хватает']||''),fields:[['Администратор',row['админ']],['Счётчик',row['счетчик']],['Запас',row['запас']]].filter(x=>x[1]!==undefined&&x[1]!==''&&x[1]!==null)};
-    const visible=Object.entries(row).filter(([name])=>!/^возврат\s+долга\s*(?:$|[,(:])/iu.test(name.trim()));
+    const visible=Object.entries(row).filter(([name])=>!/^возврат[\s_-]+долга(?=$|[^\p{L}\p{N}])/iu.test(name.trim()));
     const askKey=visible.find(([k])=>/просят|нужно|статус|не хватает/i.test(k))?.[0];
     const fallback=visible.find(([,v])=>/хватает|недостат/i.test(String(v)))?.[0];
     const statusKey=askKey||fallback;

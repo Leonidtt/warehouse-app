@@ -171,6 +171,59 @@ class ShiftWorkflowTest(unittest.TestCase):
             statuses = sorted(response.result().status_code for response in responses)
         self.assertEqual(statuses, [200, 409])
 
+    def test_external_placement_moves_stock_and_controls_checkout(self):
+        with self.module.transaction() as conn:
+            self.module.remember_destinations(conn,'site',[FIRST_SITE,FIRST_SITE.lower()])
+            self.module.remember_destinations(conn,'vessel',['Судно А'])
+            tech = self.module.equipment_location_id(conn)
+            site = conn.execute("SELECT id FROM locations WHERE type='site'").fetchone()[0]
+            ship = conn.execute("SELECT id FROM locations WHERE type='vessel'").fetchone()[0]
+            room = conn.execute("SELECT location_id FROM stock WHERE item_code='TEST-BAG-01'").fetchone()[0]
+            conn.execute("INSERT INTO items(code,name,category) VALUES('PRINT-TEST','Принтер DNP','Принтеры')")
+            conn.execute("INSERT INTO stock VALUES('PRINT-TEST',?,1)",(tech,))
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM locations WHERE type='site'").fetchone()[0],1)
+
+        def move(code, origin, destination, amount=1, headers=None):
+            return self.client.post('/api/move', headers=headers or self.headers,
+                                    json={'code':code,'from_location':origin,'to_location':destination,'quantity':amount})
+
+        self.assertEqual(move('TEST-LAP-01',tech,site,headers=self.employee).status_code,403)
+        self.assertEqual(move('CAM-FREE',tech,site).status_code,409)
+        self.assertEqual(move('TEST-PAPER-01',room,site).status_code,409)
+        self.assertEqual(move('TEST-BAG-01',room,site,5).status_code,200)
+        self.assertEqual(move('TEST-BAG-01',room,site,50).status_code,400)
+        self.assertEqual(move('TEST-LAP-01',tech,site).status_code,200)
+        self.assertEqual(move('PRINT-TEST',tech,ship).status_code,200)
+        venue=self.client.get(f'/api/room_detail/{site}',headers=self.headers).json()
+        self.assertEqual({row['code']:row['quantity'] for row in venue['items']},{'TEST-BAG-01':5,'TEST-LAP-01':1})
+        with self.module.transaction() as conn:
+            self.module.consolidate_equipment_stock(conn)
+        for code in ('TEST-LAP-01','PRINT-TEST'):
+            self.assertFalse(self.client.get(f'/api/items/{code}',headers=self.headers).json()['can_checkout'])
+            self.assertEqual(self.client.post('/api/checkout',headers=self.headers,json={'code':code}).status_code,409)
+        self.assertEqual(move('TEST-LAP-01',site,tech).status_code,200)
+        self.assertEqual(self.client.post('/api/checkout',headers=self.headers,json={'code':'TEST-LAP-01'}).status_code,200)
+
+    def test_equipment_inventory_records_the_scan_without_warehouse_changes(self):
+        with closing(self.module.get_conn()) as conn:
+            tech=self.module.equipment_location_id(conn)
+            before=lambda: (list(map(tuple,conn.execute('SELECT * FROM stock'))),
+                           list(map(tuple,conn.execute('SELECT * FROM lost_items'))))
+            original=before()
+            data={'location_id':tech,'equipment_only':True,
+                  'found':['CAM-FREE','CAM-FREE','CAM-HELD','TEST-BAG-01','UNKNOWN']}
+            result=self.client.post('/api/inventory_finish',headers=self.headers,json=data)
+            self.assertEqual(result.status_code,200,result.text)
+            report=result.json()
+            self.assertEqual(report['matched_count'],1)
+            self.assertEqual(report['scanned'],['CAM-FREE','CAM-HELD','TEST-BAG-01','UNKNOWN'])
+            self.assertIn('CAM-BOOKED',report['missing'])
+            self.assertEqual({row['code']:row['status'] for row in report['extra_details']},
+                             {'CAM-HELD':'На руках','TEST-BAG-01':'Расходный материал','UNKNOWN':'Код не найден'})
+            self.assertEqual(before(),original)
+            history=self.client.get('/api/inventory_runs',headers=self.headers).json()
+            self.assertEqual(history[0]['report'],report)
+
     def test_shift_quantities_and_pwa_version(self):
         response = self.client.get('/api/delivery-schedule/shift-attention',
                                    params={'day': TODAY.isoformat()}, headers=self.headers)

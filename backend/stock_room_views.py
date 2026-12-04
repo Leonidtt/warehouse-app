@@ -1,6 +1,44 @@
-"""Read-only inventory views for the Beta warehouse tiles."""
+"""Locations and inventory views for the Beta warehouse tiles."""
+
+import re
 
 from fixed_office7 import normalize_office
+
+DESTINATION_LABELS = {"site": "Площадка", "vessel": "Теплоход"}
+
+
+def destination_name(kind, name):
+    return DESTINATION_LABELS[kind] + " · " + " ".join(str(name or "").split())
+
+
+def remember_destinations(conn, kind, names):
+    existing = {row[0].casefold() for row in conn.execute("SELECT name FROM locations WHERE type=?", (kind,))}
+    for name in names:
+        if not str(name or "").strip():
+            continue
+        title = destination_name(kind, name)
+        if title.casefold() not in existing:
+            conn.execute("INSERT OR IGNORE INTO locations(name,type) VALUES(?,?)", (title, kind))
+            existing.add(title.casefold())
+
+
+def equipment_family(item):
+    category = (item["category"] or "").casefold()
+    name = re.sub(r"^тест\s*·\s*", "", (item["name"] or "").casefold())
+    if re.search(r"ноутбук|лэптоп|макбук|macbook|laptop", category) or re.match(r"(?:ноутбук|лэптоп|макбук|(?:apple\s+)?macbook|(?:lenovo\s+)?thinkpad|(?:dell\s+)?latitude|laptop)\b", name):
+        return "laptop"
+    if re.search(r"принтер|фотопечать|термосублимац", category) or re.match(r"(?:принтер|фотопринтер|dnp|hiti|mitsubishi)\b", name):
+        return "printer"
+    return None
+
+
+def movement_scope(item):
+    if item["kind"] == "equipment":
+        return "equipment" if equipment_family(item) else None
+    material = r"^(?:фото\s*бумаг\w*|бумаг\w*|фото\s*рамк\w*|рамк\w*|винил\w*)\b"
+    category = (item["category"] or "").strip().casefold()
+    name = re.sub(r"^тест\s*·\s*", "", (item["name"] or "").strip().casefold())
+    return "warehouse" if re.match(material, category) or re.match(material, name) else "any"
 
 
 def list_stock_rooms(conn):
@@ -12,12 +50,14 @@ def list_stock_rooms(conn):
         LEFT JOIN items i ON i.code=s.item_code AND i.is_archived=0
         GROUP BY l.id,l.name,l.type ORDER BY l.id
     """)]
-    equipment_count = sum(row["equipment_count"] for row in rows)
+    equipment_count = sum(row["equipment_count"] for row in rows if row["type"] not in DESTINATION_LABELS)
     result = []
     for row in rows:
         name = normalize_office(row["name"])
         if name == "техника":
             row.update(equipment_count=equipment_count, consumable_count=0, count=equipment_count)
+        elif row["type"] in DESTINATION_LABELS:
+            row["count"] = row["equipment_count"] + row["consumable_count"]
         else:
             row.update(equipment_count=0, count=row["consumable_count"])
         if name not in ("этаж2", "2этаж") or row["count"] > 0:
@@ -26,7 +66,7 @@ def list_stock_rooms(conn):
 
 
 def stock_room_detail(conn, location_id):
-    location = conn.execute("SELECT name FROM locations WHERE id=?", (location_id,)).fetchone()
+    location = conn.execute("SELECT name,type FROM locations WHERE id=?", (location_id,)).fetchone()
     if location is None:
         return None
     name = location["name"]
@@ -36,8 +76,9 @@ def stock_room_detail(conn, location_id):
         # Open checkouts can still reference their original room after consolidation.
         available = conn.execute(f"""
             SELECT {columns}, SUM(s.quantity) AS quantity
-            FROM stock s JOIN items i ON i.code=s.item_code
+            FROM stock s JOIN items i ON i.code=s.item_code JOIN locations l ON l.id=s.location_id
             WHERE s.quantity>0 AND i.kind='equipment' AND i.is_archived=0
+              AND l.type NOT IN ('site','vessel')
             GROUP BY i.code ORDER BY i.name, i.code
         """)
         issued = conn.execute(f"""
@@ -52,15 +93,17 @@ def stock_room_detail(conn, location_id):
         items.extend(dict(row, is_on_hand=True) for row in issued)
         return {"location_name": name, "kind": "equipment", "items": items, "out_of_stock": []}
 
+    external = location["type"] in DESTINATION_LABELS
     stock = [dict(row, is_on_hand=False) for row in conn.execute(f"""
         SELECT {columns}, s.quantity
         FROM stock s JOIN items i ON i.code=s.item_code
-        WHERE s.location_id=? AND s.quantity>=0 AND i.kind='consumable' AND i.is_archived=0
+        WHERE s.location_id=? AND s.quantity>=0 AND (i.kind='consumable' OR ?)
+          AND i.is_archived=0
         ORDER BY i.name, i.code
-    """, (location_id,))]
+    """, (location_id, external))]
     return {
         "location_name": name,
-        "kind": "consumable",
+        "kind": "mixed" if external else "consumable",
         "items": [row for row in stock if row["quantity"] > 0],
         "out_of_stock": [row for row in stock if row["quantity"] == 0],
     }
