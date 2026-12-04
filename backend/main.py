@@ -54,6 +54,7 @@ from frame_stock import register_frames, register_materials
 from stock_room_views import (DESTINATION_LABELS, ensure_equipment_location, equipment_family,
                               list_stock_rooms, movement_scope, normalize_location,
                               remember_destinations, stock_room_detail)
+from user_history import user_history_page
 
 import urllib3
 urllib3.disable_warnings()
@@ -778,6 +779,18 @@ def list_users(x_init_data: Optional[str] = Header(None)):
         held = conn.execute("SELECT item_code FROM checkouts WHERE user_id = ? AND returned_at IS NULL", (u["tg_id"],)).fetchall()
         result.append({"tg_id": u["tg_id"], "full_name": u["full_name"], "role": ("" if u["tg_id"] == MAIN_ADMIN_ID and not actor["is_owner"] else u["role"]), "is_owner": actor["is_owner"] and u["tg_id"] == MAIN_ADMIN_ID, "held_items": [h["item_code"] for h in held], "username": (u["username"] or "") if u["tg_id"] != MAIN_ADMIN_ID or actor["is_owner"] else "", "blocked": bool(u["blocked"])})
     conn.close(); return result
+
+@app.get("/api/users/{tg_id}/history")
+def get_user_history(tg_id: int, offset: int = Query(0, ge=0, le=2**31-1),
+                     x_init_data: Optional[str] = Header(None)):
+    check_admin(x_init_data)
+    if not -(2**52) < tg_id < 2**52:
+        raise HTTPException(404, "Пользователь не найден")
+    with contextmanager_session() as conn:
+        if not conn.execute("SELECT 1 FROM users WHERE tg_id=?", (tg_id,)).fetchone():
+            raise HTTPException(404, "Пользователь не найден")
+        return user_history_page(conn, tg_id, offset)
+
 
 @app.post("/api/users/{tg_id}/update")
 def update_user(tg_id: int, req: UserUpdate, x_init_data: Optional[str] = Header(None)):

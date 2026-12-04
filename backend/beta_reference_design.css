@@ -1271,15 +1271,24 @@ body .modal-overlay .beta-app-sheet > .beta-app-sheet-header:first-child .beta-s
  border-color:var(--beta-edge);background:var(--beta-panel);box-shadow:none;
 }
 #screen-users #users-list .r185-user-info{
- display:grid;gap:4px;align-content:center;justify-items:start;min-width:0;min-height:44px;
- margin:0;padding:0;border:0;background:transparent;box-shadow:none;
+ display:grid;grid-template-columns:minmax(0,1fr) 12px;gap:8px;align-items:center;
+ width:100%;min-width:0;min-height:44px;margin:0;padding:6px 6px 6px 2px;
+ border:0;border-radius:var(--beta-control-radius);background:transparent;box-shadow:none;
  color:var(--text);font-size:15px;line-height:1.3;text-align:left;
  overflow-wrap:anywhere;
+}
+#screen-users #users-list .r185-user-info:active{
+ background:var(--beta-panel-raised);transform:none;
+}
+.r185-user-overview{display:grid;gap:4px;min-width:0}
+.r185-user-info::after{
+ content:'';justify-self:center;width:7px;height:7px;
+ border:solid var(--text-muted);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);
 }
 .r185-user-held,.r185-user-info .r185-user-role,.r185-user-info .r185-blocked{
  font-size:12px;font-weight:500;
 }
-.r185-user-held{color:var(--text-muted)}
+.r185-user-held,.r185-user-role{color:var(--text-muted)}
 #screen-users .r185-user-controls:not(:empty){
  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--beta-control-gap);
  padding-top:8px;border-top:1px solid var(--beta-edge);
@@ -1291,6 +1300,25 @@ body .modal-overlay .beta-app-sheet > .beta-app-sheet-header:first-child .beta-s
 }
 #screen-users .r185-user-controls button.danger{color:var(--danger)}
 #screen-users .r185-user-controls button:last-child:nth-child(odd){grid-column:1/-1}
+
+.user-history-sheet .beta-app-sheet-header{align-items:center}
+.user-history-sheet .beta-app-sheet-header h2{min-width:0;overflow-wrap:anywhere}
+.user-history-role,.user-history-status{
+ margin:0 0 10px;color:var(--text-muted);font-size:13px;line-height:1.45;
+}
+.user-history-sheet h3{margin:12px 0 8px;font-size:15px;line-height:1.3}
+.user-history-holdings,.user-history-feed{
+ border:1px solid var(--beta-edge);border-radius:var(--beta-control-radius);
+ background:var(--beta-panel);min-width:0;
+}
+.user-history-holdings summary{
+ min-height:44px;padding:12px;cursor:pointer;font-size:14px;font-weight:650;
+}
+.user-history-holding-items{display:grid;gap:6px;padding:0 8px 8px}
+.user-history-holding-items button{margin:0;min-height:44px;overflow-wrap:anywhere}
+.user-history-feed .beta-history-entry{border-color:var(--beta-edge)}
+.user-history-sheet .user-history-more{margin:8px 0 0;min-height:44px}
+.user-history-feed:empty,.user-history-status:empty,.user-history-more[hidden]{display:none}
 
 .r184-admin-dot.r184-admin-inline::after{
  position:static;display:inline-block;margin-inline-start:6px;

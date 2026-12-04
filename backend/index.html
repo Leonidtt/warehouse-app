@@ -318,7 +318,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
     <script src="/flash_lifecycle_ui.js?v=20261128-main-promotion"></script>
     <link rel="stylesheet" href="/beta_appearance.css?v=18.6.3">
     <link rel="stylesheet" href="/beta_refined_ui.css?v=20261128-main-promotion">
-<link rel="stylesheet" href="/beta_reference_design.css?v=18.6.3">
+<link rel="stylesheet" href="/beta_reference_design.css?v=20261204-user-history">
 <script src="/frame-stock.js?v=20261128-admin-markers" defer></script>
 </head>
 <body>
@@ -1311,21 +1311,27 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     const info = document.createElement('button');
                     info.type='button';
                     info.className='r185-user-info';
+                    info.setAttribute('aria-haspopup','dialog');
                     info.addEventListener('click',()=>userCard17(u));
-                    const name = document.createElement('b'); name.textContent = u.full_name || '—'; info.appendChild(name);
+                    const overview = document.createElement('span');
+                    overview.className='r185-user-overview';
+                    const name = document.createElement('b');
+                    name.textContent = u.full_name || 'Пользователь';
+                    overview.append(name);
+                    info.append(overview);
                     const roleLabel = currentUser.is_owner ? visibleUserRole(u) : '';
                     if (roleLabel) {
                         const label = document.createElement('span');
                         label.className = 'r185-user-role';
-                        label.textContent = ' (' + roleLabel + ')';
-                        info.appendChild(label);
+                        label.textContent = roleLabel;
+                        overview.append(label);
                     }
                     if(!u.role) {card.append(info,telegramNick185(u));list.appendChild(card);continue;}
-                    if(u.blocked){const blocked=document.createElement('span');blocked.className='r185-blocked';blocked.textContent='Заблокирован';info.append(blocked);}
+                    if(u.blocked){const blocked=document.createElement('span');blocked.className='r185-blocked';blocked.textContent='Заблокирован';overview.append(blocked);}
                     if (u.held_items && u.held_items.length) {
                         const held = document.createElement('span');
                         held.className = 'r185-user-held';
-                        held.textContent = 'На руках: ' + u.held_items.join(', '); info.appendChild(held);
+                        held.textContent = 'На руках: ' + u.held_items.join(', '); overview.append(held);
                     }
                     const controls = document.createElement('div'); controls.className='r185-user-controls';
                     const addButton = (label, cls, action) => {
@@ -2362,10 +2368,17 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             title.className='beta-history-title';
             const operation=log.type==='checkout'?(log.taken_for?'Выдал':'Взял')
               :({return:'Вернул',move:'Переместил',writeoff:'Списал',buyout:'Выкуплено'}[log.type]||log.type);
-            title.textContent=operation+': '+(log.user_name||'—');
+            title.textContent=log.operation||operation+': '+(log.user_name||'—');
             const time=document.createElement('time');
             time.className='beta-history-time';
             time.textContent=String(log.date||'').replace('T',' ').slice(0,19);
+            if(log.operation&&log.date){
+                const instant=historyInstant17(log.date);
+                if(!Number.isNaN(instant.getTime())){
+                    time.textContent=historyDayFormat17.format(instant).split('-').reverse().join('.')
+                        +' · '+historyTimeFormat17.format(instant);
+                }
+            }
             if(log.date)time.dateTime=String(log.date);
             head.append(title,time);
             content.append(head);
@@ -2373,6 +2386,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 const meta=document.createElement('div');
                 meta.className='beta-history-meta';
                 meta.textContent=[log.name||log.item_code||'Товар',
+                    log.operation&&log.name!==log.item_code?log.item_code:'',
                     log.quantity!=null?String(log.quantity)+' шт.':''].filter(Boolean).join(' · ');
                 content.append(meta);
             } else if(log.quantity!=null){
@@ -2381,10 +2395,10 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 amount.textContent=String(log.quantity)+' шт.';
                 content.append(amount);
             }
-            if(log.taken_for){
+            if(log.detail||log.taken_for){
                 const recipient=document.createElement('div');
                 recipient.className='beta-history-target';
-                recipient.textContent='Кому: '+log.taken_for;
+                recipient.textContent=log.detail||'Кому: '+log.taken_for;
                 content.append(recipient);
             }
             entry.append(icon,content);
@@ -3424,14 +3438,71 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
 
         async function showExtra(section){const titles={categories:'Категории',finance:'Финансы',purchases:'Закупки',archive:'Архив',audit:'Журнал администратора',bookings:'Календарь бронирований',inventorylog:'История инвентаризации'};$('extra-title').textContent=titles[section];showScreen('screen-extra');const box=$('extra-content');box.className='data-list';box.textContent='Загрузка…';try{if(section==='categories'){await renderCategorySettings(box);}else if(section==='finance'){const [r,items]=await Promise.all([api('/api/dashboard'),api('/api/items')]);box.replaceChildren();const f=r.finance;if(!f)throw Error('Нет доступа');const costs=card17(box,'Стоимость');const costRows=document.createElement('div');costRows.className='beta-item-details';for(const [label,key]of [['Всего','total'],['На руках','on_hand'],['В ремонте','repair'],['Расходники','consumables'],['Учтённые закупки за 30 дней','receipt_cost_30_days']])costRows.append(itemDetailRow(label,money17(f[key]),true));costs.append(costRows);renderFinanceBars17(box,f.by_category);renderFinanceEquipment17(box,items);}else if(section==='purchases'){const rows=await api('/api/purchases');box.replaceChildren();if(!rows.length)box.textContent='Все запасы выше минимума';for(const r of rows){const c=card17(box,r.name,`Осталось: ${r.remaining} ${r.unit}\nМинимум: ${r.min_stock}\nРасход за 30 дней: ${r.used_30_days}\nДокупить: ${r.suggested_quantity}\nПоставщик: ${r.supplier||'—'}`);if(r.price!==undefined)c.append(adminPrice(r.suggested_quantity*r.price));btn17(c,'Открыть товар',()=>openItem(r.code));if(currentUser.role==='admin')btn17(c,'Принять закупку',()=>replenish17(r.code,r.suggested_quantity,r.price,()=>showExtra('purchases')))}}else if(section==='archive'){const rows=await api('/api/archive');box.replaceChildren();if(!rows.length)box.textContent='Архив пуст';for(const r of rows){const desc=r.archive_reason==='buyout'?'Выкуплено · '+(r.buyer_name||'—')+' · '+(r.archive_date||''):r.original_code?'Прежний код: '+r.original_code:r.code;const c=card17(box,r.name,desc);if(r.archive_reason!=='buyout')btn17(c,'Восстановить',async()=>{try{await api('/api/archive/'+encodeURIComponent(r.code)+'/restore',{method:'POST'});showToast('Восстановлено');showExtra(section);loadItems()}catch(error){notify(error.message)}})}}else if(section==='audit'){const rows=await api('/api/audit');box.replaceChildren();if(!rows.length)box.textContent='Нет записей';for(const r of rows)card17(box,r.action,`${r.created_at} · ${r.full_name||'—'}\n${r.subject}`)}else if(section==='inventorylog'){const rows=await api('/api/inventory_runs');box.replaceChildren();if(!rows.length)box.textContent='Нет проверок';for(const record of rows)renderInventoryHistory(box,record)}else if(section==='bookings'){const rows=await api('/api/booking_calendar');box.replaceChildren();renderCalendar17(box,rows);if(!rows.length)card17(box,'Нет предстоящих броней');for(const r of rows){const c=card17(box,r.name,`${r.date_from} — ${r.date_to}\n${r.full_name||'—'}`);btn17(c,'Открыть товар',()=>openItem(r.item_code));if(r.user_id===currentUser.tg_id||currentUser.role==='admin')btn17(c,'Отменить бронь',async()=>{if(confirm('Отменить бронь?')){await api('/api/bookings/id/'+r.id,{method:'DELETE'});showExtra(section);loadMyBookings();loadDashboard17()}})}}}catch(e){box.textContent=e.message}}
         function userCard17(user) {
-            const {b} = overlay17(user.full_name || 'Пользователь');
+            const {o,b} = overlay17(user.full_name || 'Пользователь');
+            b.classList.add('user-history-sheet');
             const roleLabel = currentUser.is_owner ? visibleUserRole(user) : '';
-            if (roleLabel) card17(b, 'Роль', roleLabel);
-            for (const code of user.held_items || []) {
-                const item = allItems.find(i => i.code === code);
-                btn17(b, item?.name || code, () => { b.parentElement.remove(); openItem(code); });
+            if (roleLabel) {
+                const role = document.createElement('p');
+                role.className='user-history-role';
+                role.textContent=roleLabel;
+                b.append(role);
             }
-            if (!user.held_items?.length) card17(b, 'На руках', 'Нет оборудования');
+            const codes=user.held_items||[];
+            if(codes.length){
+                const holdings=document.createElement('details');
+                holdings.className='user-history-holdings';
+                const summary=document.createElement('summary');
+                summary.textContent='На руках · '+codes.length;
+                const items=document.createElement('div');
+                items.className='user-history-holding-items';
+                for(const code of codes){
+                    const item=allItems.find(i=>i.code===code);
+                    btn17(items,item?.name||code,()=>{o.remove();openItem(code);});
+                }
+                holdings.append(summary,items);
+                b.append(holdings);
+            }
+
+            const heading=document.createElement('h3');
+            heading.textContent='Личная история';
+            const status=document.createElement('p');
+            status.className='user-history-status';
+            status.setAttribute('role','status');
+            const feed=document.createElement('div');
+            feed.className='beta-history-feed user-history-feed';
+            const more=document.createElement('button');
+            more.type='button';
+            more.className='secondary user-history-more';
+            more.textContent='Показать ещё';
+            more.hidden=true;
+            b.append(heading,feed,status,more);
+
+            let offset=0;
+            async function loadPage(){
+                if(more.disabled||offset===null)return;
+                more.disabled=true;
+                status.textContent='Загружаем историю…';
+                try{
+                    const result=await api('/api/users/'+user.tg_id+'/history?offset='+offset);
+                    if(!o.isConnected)return;
+                    const fragment=document.createDocumentFragment();
+                    for(const log of result.rows)fragment.append(betaHistoryEntry(log));
+                    feed.append(fragment);
+                    status.textContent=feed.childElementCount?'':'Складских операций пока нет';
+                    offset=result.next_offset;
+                    more.textContent='Показать ещё';
+                    more.hidden=offset===null;
+                }catch(error){
+                    if(!o.isConnected)return;
+                    status.textContent=error.message||'Не удалось загрузить историю';
+                    more.textContent='Повторить';
+                    more.hidden=false;
+                }finally{
+                    more.disabled=false;
+                }
+            }
+            more.onclick=loadPage;
+            loadPage();
         }
         let formFieldCount = 0;
         function field17(parent, label, value = '', type = 'text') {
