@@ -22,17 +22,24 @@ def check_home_gear(page, screenshots):
     group.locator('summary').click()
     totals = group.locator('.r188-bottom .r182-total')
     expect(totals).to_have_count(2)
+    top_art = page.locator('#dashboard-v17 .r188-top .r182-total').first
     for scheme, setting, light in [('dark', '', False), ('light', 'dark', False),
                                    ('light', '', True), ('dark', 'light', True)]:
         page.emulate_media(color_scheme=scheme)
         page.evaluate('(theme) => { document.documentElement.dataset.theme = theme; }', setting)
         artwork = totals.evaluate_all('''nodes => nodes.map(node => {
             const style = getComputedStyle(node, '::before');
-            return {image: style.backgroundImage !== 'none', clip: style.clipPath, filter: style.filter};
+            return {image: style.backgroundImage !== 'none', clip: style.clipPath, filter: style.filter,
+                    mask: style.maskImage, opacity: Number(style.opacity)};
         })''')
         assert all(art['image'] and (art['clip'] != 'none') == light for art in artwork), (scheme, setting, artwork)
-        if not light:
-            assert all(art['filter'] == 'brightness(1.32)' for art in artwork), artwork
+        if light:
+            top_mask = top_art.evaluate("node => getComputedStyle(node, '::before').maskImage")
+            assert top_mask != 'none' and all(art['mask'] == top_mask and 0 < art['opacity'] < 1
+                                              for art in artwork), artwork
+        else:
+            assert all(art['filter'] == 'brightness(1.32)' and art['mask'] == 'none' and art['opacity'] == 1
+                       for art in artwork), artwork
         if screenshots and setting:
             screenshots.mkdir(parents=True, exist_ok=True)
             group.screenshot(path=screenshots/f'home-gear-{setting}.png', animations='disabled')
