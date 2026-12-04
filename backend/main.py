@@ -50,6 +50,7 @@ from telegram_schedule import init_telegram_schedule
 from return_reminders import PLANS, init_return_reminders, queue_return_reminder, register_return_reminders
 from pwa_assets import render_icon_png
 from delivery_schedule import can_view_delivery_schedule, init_delivery_schedule, register_delivery_schedule
+from google_schedule import schedule_spreadsheet_id
 from frame_stock import register_frames, register_materials
 from stock_room_views import (DESTINATION_LABELS, ensure_equipment_location, equipment_family,
                               list_stock_rooms, movement_scope, normalize_location,
@@ -533,6 +534,7 @@ def get_me(x_init_data: Optional[str] = Header(None)):
     return {
         **user,
         "can_view_delivery_schedule": can_view_delivery_schedule(user),
+        "has_google_schedule": bool(schedule_spreadsheet_id() and can_view_delivery_schedule(user)),
         "can_view_warehouse": can_view_warehouse(user),
     }
 

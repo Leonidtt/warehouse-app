@@ -239,7 +239,7 @@ class WarehouseSmokeTest(unittest.TestCase):
             self.assertEqual(len(detail['buyout_payments']), 1)
             self.assertTrue(detail['has_photo'])
 
-    def test_equipment_schedule_checks_cameras_and_laptops_independently(self):
+    def test_equipment_schedule_counts_cameras_and_reads_selected_google_week(self):
         day = date(2026, 11, 30)
         workbook = Workbook()
         sheet = workbook.active
@@ -263,6 +263,11 @@ class WarehouseSmokeTest(unittest.TestCase):
             sheet.cell(row, 1, name)
             sheet.cell(row, 3, marker)
             sheet.cell(row, 4, assignment).fill = fill
+        following = workbook.copy_worksheet(sheet)
+        following.title = '07.12 - 13.12'
+        for offset in range(7):
+            following.cell(2, 4 + offset, day + timedelta(days=offset+7))
+        following['A31'] = 'Новая смена'
         sheet['A33'].fill = fill
         sheet['D33'].fill = PatternFill()
         raw = BytesIO()
@@ -311,16 +316,29 @@ class WarehouseSmokeTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         report = response.json()
         cameras = report['venues'][0]
-        laptops = report['laptops']['venues'][0]
         self.assertEqual([person['name'] for person in cameras['held']], ['Соколова'])
         self.assertEqual(cameras['held'][0]['camera_codes'], ['CAM'])
         self.assertEqual([person['name'] for person in cameras['deliver']], ['Орлова', 'Иванова'])
-        self.assertEqual([person['name'] for person in laptops['held']], ['Петрова'])
-        self.assertEqual([person['name'] for person in laptops['deliver']], ['Соколова', 'Котова', 'Иванова'])
         self.assertEqual(report['stock'], 1)
-        self.assertEqual(report['laptops']['stock'], 1)
-        self.assertEqual(laptops['deliver'][0]['suggested_laptop']['code'], 'SHELF-LAP')
-        self.assertEqual(report['laptops']['unmatched'], [{'name': 'Белова', 'reason': 'Выходной'}])
+        self.assertNotIn('laptops', report)
+
+        with patch('delivery_schedule.read_google_workbook', return_value=raw.getvalue()) as google:
+            google_day = (day + timedelta(days=7)).isoformat()
+            remote = self.client.post(path, headers=admin, data={'day': google_day, 'source': 'google'})
+            self.assertEqual(remote.status_code, 200, remote.text)
+            self.assertEqual(remote.json()['date'], google_day)
+            venue = remote.json()['venues'][0]
+            self.assertFalse(venue['held'])
+            self.assertIn('Новая смена', [person['name'] for person in venue['deliver']])
+            self.assertNotIn('laptops', remote.json())
+            expected_week = {google_day: (day + timedelta(days=13)).isoformat()}
+            week_url = '/api/delivery-schedule/week-preview'
+            week = self.client.post(week_url, headers=admin, data={'day': google_day, 'source': 'google'})
+            self.assertEqual(week.json()['weeks'], expected_week)
+            self.assertEqual({row['sheet'] for row in week.json()['rows']}, {'07.12 - 13.12'})
+            forbidden = self.client.post(path, headers=employee, data={'day': google_day, 'source': 'google'})
+            self.assertEqual(forbidden.status_code, 403)
+            self.assertEqual(google.call_count, 2)
 
         packing_path = '/api/delivery-schedule/camera-packing'
         packing = {**data, 'venue': 'Площадка', 'name': 'Орлова', 'code': 'SHELF-CAM'}
@@ -328,7 +346,7 @@ class WarehouseSmokeTest(unittest.TestCase):
         packed = self.client.post(packing_path, headers=admin, data=packing, files=upload)
         self.assertEqual(packed.status_code, 200, packed.text)
         self.assertEqual(packed.json()['venues'][0]['deliver'][0]['packed_camera']['code'], 'SHELF-CAM')
-        self.assertEqual(packed.json()['laptops'], report['laptops'])
+        self.assertNotIn('laptops', packed.json())
         packed_again = self.client.post(path, headers=admin, data=data, files=upload).json()
         self.assertEqual(packed_again['held'], report['held'])
         self.assertEqual(packed_again['venues'][0]['deliver'][0]['packed_camera']['code'], 'SHELF-CAM')
@@ -344,7 +362,7 @@ class WarehouseSmokeTest(unittest.TestCase):
         self.assertEqual(correction.status_code, 200, correction.text)
         self.assertEqual(correction.json()['held'], 0)
         self.assertEqual(correction.json()['stock'], report['stock'])
-        self.assertEqual(correction.json()['laptops'], report['laptops'])
+        self.assertNotIn('laptops', correction.json())
 
     def test_telegram_schedule_workbook_requires_its_registered_admin(self):
         from delivery_schedule import MAX_WORKBOOK_BYTES

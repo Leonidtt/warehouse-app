@@ -23,6 +23,14 @@ async function scheduleWorkbookStorage(owner,file){
   return saved instanceof File?saved:null;
 }
 
+function scheduleForm(file,fields={}){
+  const data=new FormData();
+  for(const [name,value] of Object.entries(fields))data.append(name,value);
+  if(file)data.append('file',file);
+  else data.append('source','google');
+  return data;
+}
+
 function installDeliverySchedule(){
   const main=document.getElementById('screen-main');
   if(!main||document.getElementById('camera-schedule-entry'))return;
@@ -51,6 +59,7 @@ function installDeliverySchedule(){
     return (weeks.filter(([start])=>start<=today).at(-1)||weeks[0])[0];
   };
   const permitted=()=>currentUser?.can_view_delivery_schedule===true;
+  const hasGoogle=()=>currentUser?.has_google_schedule===true;
   const documentUrl=new URL(location.href);
   const telegramDocument=documentUrl.searchParams.get('schedule_document');
   const telegramUploadPath='/api/delivery-schedule/telegram-upload';
@@ -121,11 +130,9 @@ function installDeliverySchedule(){
     };
     return {control,input,browser};
   }
-  const readWorkbook=file=>{
-    const data=new FormData();
-    data.append('file',file);
-    return api('/api/delivery-schedule/week-preview',{method:'POST',body:data});
-  };
+  const readWorkbook=(file,day)=>api('/api/delivery-schedule/week-preview',{
+    method:'POST',body:scheduleForm(file,day?{day}:{}),
+  });
 
   let owner=null,workbookFile=null,uploading=false,accountRequest=0;
   function datePreference(section,value){
@@ -139,13 +146,13 @@ function installDeliverySchedule(){
     }catch{}
     return '';
   }
-  const options={el,localDate,offset,chooseDay,permitted,workbookPicker,importWorkbook,readWorkbook,datePreference};
+  const options={el,localDate,offset,chooseDay,permitted,hasGoogle,workbookPicker,importWorkbook,readWorkbook,datePreference};
   const camera=installCameraSchedule(options);
   const activity=main.querySelector('#main-activity');
   if(activity)activity.after(camera.panel);else main.querySelector('#items-list')?.before(camera.panel);
   const staff=installStaffSchedule(camera.panel,options);
   const panels=[camera,staff];
-  const attention=installShiftAttention(camera.panel,{el,localDate,permitted,
+  const attention=installShiftAttention(camera.panel,{el,localDate,permitted,hasGoogle,
     getWorkbook:()=>workbookFile,openCamera:day=>camera.openForDate(day)});
   function useWorkbook(file,data){
     workbookFile=file;
@@ -172,6 +179,7 @@ function installDeliverySchedule(){
         });
         return;
       }
+      if(hasGoogle())return;
       scheduleWorkbookStorage(next).then(saved=>{
         if(saved&&revision===accountRequest&&!workbookFile)useWorkbook(saved,null);
       }).catch(()=>{});
@@ -231,7 +239,7 @@ function installDeliverySchedule(){
   loadItems=async(...args)=>{const result=await loadBefore(...args);updateAccess();return result;};
 }
 
-function installShiftAttention(anchor,{el,localDate,permitted,getWorkbook,openCamera}){
+function installShiftAttention(anchor,{el,localDate,permitted,hasGoogle,getWorkbook,openCamera}){
   const panel=el('details','delivery-panel shift-attention-panel hidden');
   panel.id='shift-attention';
   const heading=el('summary','delivery-heading');
@@ -273,14 +281,13 @@ function installShiftAttention(anchor,{el,localDate,permitted,getWorkbook,openCa
   async function render(){
     if(!panel.open||!permitted())return;
     const request=++revision,day=localDate(),file=getWorkbook();
-    const stored=new FormData();
-    if(file){stored.append('day',day);stored.append('file',file);}
+    const hasSchedule=Boolean(file||hasGoogle());
     refresh.disabled=true;
     content.replaceChildren();
     status.textContent='Обновляем данные на смену…';
     const [warehouse,cameras,vessels]=await Promise.allSettled([
       api('/api/delivery-schedule/shift-attention?day='+day),
-      file?api('/api/delivery-schedule/camera-preview',{method:'POST',body:stored}):null,
+      hasSchedule?api('/api/delivery-schedule/camera-preview',{method:'POST',body:scheduleForm(file,{day})}):null,
       window.warehouseVesselAttention?.(),
     ]);
     if(request!==revision||!permitted())return;
@@ -293,7 +300,7 @@ function installShiftAttention(anchor,{el,localDate,permitted,getWorkbook,openCa
       .map(person=>[person.name,venue.name+(person.packed_camera?.issue?' · '+person.packed_camera.issue:'')]))||[];
     const reviews=report?.unmatched.map(person=>[person.name,'Уточнить: '+person.reason])||[];
     const cameraNote=report?(pending.length||reviews.length?'':'Все подтверждённые камеры подготовлены или уже на руках.'):
-      file?(cameras.reason?.message||'Сверка камер недоступна.'):'Загрузите Excel с графиком на сегодня.';
+      hasSchedule?(cameras.reason?.message||'Сверка камер недоступна.'):'Загрузите Excel с графиком на сегодня.';
     const cameraSection=section('Камеры к смене',[...pending,...reviews],cameraNote);
     const cameraButton=el('button','secondary delivery-control','Открыть сверку камер');
     cameraButton.type='button';cameraButton.onclick=()=>openCamera(day);
@@ -330,11 +337,11 @@ function installShiftAttention(anchor,{el,localDate,permitted,getWorkbook,openCa
   };
 }
 
-function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbookPicker,importWorkbook,datePreference}){
+function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogle,workbookPicker,importWorkbook,datePreference}){
   const panel=el('details','delivery-panel camera-schedule-panel hidden');
   panel.id='camera-schedule-entry';
   const heading=el('summary','delivery-heading');
-  heading.append(el('strong','r184-admin-dot r184-admin-inline','Фотоаппараты и ноутбуки по графику'));
+  heading.append(el('strong','r184-admin-dot r184-admin-inline','Фотоаппараты по графику'));
   const body=el('div','delivery-body');
   const form=el('form','camera-schedule-form');
   const dayLabel=el('label','camera-schedule-day-label','Дата смены');
@@ -366,8 +373,8 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
   const openVenues=new Set();
   const updateControls=()=>{
     upload.control.disabled=uploading;
-    day.disabled=comparing;
-    submit.disabled=!workbook||comparing||uploading;
+    day.disabled=uploading;
+    submit.disabled=(!workbook&&!hasGoogle())||comparing||uploading;
   };
 
   function cameraScheduleDate(day){
@@ -376,7 +383,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
   }
 
   function equipmentSchedulePerson(person){
-    const item=person.suggested_camera||person.suggested_laptop;
+    const item=person.suggested_camera;
     const name=person.name+(person.manual?' *':'');
     return item ? name+' · '+item.code+' ('+item.model+') на складе' : name;
   }
@@ -481,7 +488,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
     }
     for(const venue of report.venues){
       for(const person of venue.deliver){
-        const item=person.suggested_camera||person.suggested_laptop;
+        const item=person.suggested_camera;
         if(!item) continue;
         const note=el('p','camera-schedule-stock');
         note.append(el('strong','',person.name),el('span','',item.model+' ('+item.code+') числится на складе'));
@@ -506,10 +513,9 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
   }
 
   async function setPreparation(report,venue,name,code,remove=false){
-    if(comparing||currentUser?.preview_role||!permitted()||!workbook||day.value!==report.date||!code)return;
+    if(comparing||currentUser?.preview_role||!permitted()||(!workbook&&!hasGoogle())||day.value!==report.date||!code)return;
     const request=++revision;
-    const data=new FormData();
-    for(const [key,value] of Object.entries({day:report.date,venue,name,code,remove,file:workbook}))data.append(key,value);
+    const data=scheduleForm(workbook,{day:report.date,venue,name,code,remove});
     comparing=true;
     updateControls();
     result.setAttribute('aria-busy','true');
@@ -604,12 +610,8 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
     const date=cameraScheduleDate(report.date);
     const exclusions=report.excluded||[];
     const manualCorrections=report.corrections||[];
-    const showCameras=!report.laptops||report.venues.length||report.unmatched.length||exclusions.length;
-    const sections=[];
-    if(showCameras)sections.push([report,'Фотоаппараты']);
-    if(report.laptops)sections.push([report.laptops,'Ноутбуки']);
-    const reviews=sections.filter(([data])=>data.unmatched.length);
-    const title=sections.length>1?'Фотоаппараты и ноутбуки':sections[0][1];
+    const reviews=report.unmatched;
+    const title='Фотоаппараты';
     const card=el('article','camera-schedule-card');
     const hero=el('header','camera-schedule-hero');
     const shiftDate=el('time','camera-schedule-date',
@@ -620,12 +622,9 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
     if(exclusions.length)hero.append(el('p','camera-exclusion-pill','Исключения по фотоаппаратам: '+exclusions.map(p=>p.name).join(', ')));
 
     card.append(hero);
-    for(const [data,label] of sections){
-      const body=el('section','camera-schedule-body');
-      if(sections.length>1)body.append(el('h4','camera-schedule-section-title',label));
-      renderEquipmentSchedule(body,data,label);
-      card.append(body);
-    }
+    const reportBody=el('section','camera-schedule-body');
+    renderEquipmentSchedule(reportBody,report,title);
+    card.append(reportBody);
     const footer=el('footer','camera-schedule-body');
     footer.append(el('p','camera-schedule-freshness','Остатки и открытые выдачи на момент сверки'));
     if(manualCorrections.length)footer.append(el('p','camera-schedule-freshness','* Ручная корректировка отчёта, без изменения выдачи'));
@@ -634,21 +633,17 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
     const image=el('button','','Картинка сводки');
     image.type='button';
     image.onclick=()=>{
-      if(permitted())showScheduleImage({title,date,sections,exclusions,corrections:manualCorrections},report.date);
+      if(permitted())showScheduleImage({title,date,sections:[[report,title]],exclusions,corrections:manualCorrections},report.date);
     };
     actions.append(image);
     result.replaceChildren(actions,card);
     renderPacking(report);
     if(reviews.length){
       const review=el('details','camera-schedule-review');
-      const count=reviews.reduce((total,[data])=>total+data.unmatched.length,0);
-      review.append(el('summary','','Нужно проверить · '+count));
-      for(const [data,label] of reviews){
-        if(sections.length>1)review.append(el('h4','',label));
-        const list=el('ul');
-        for(const person of data.unmatched)list.append(el('li','',person.name+' — '+person.reason));
-        review.append(list);
-      }
+      review.append(el('summary','','Нужно проверить · '+reviews.length));
+      const list=el('ul');
+      for(const person of reviews)list.append(el('li','',person.name+' — '+person.reason));
+      review.append(list);
       result.append(review);
     }
     const corrections=el('details','camera-correction-box');
@@ -674,11 +669,9 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
       const update=()=>{venue.classList.toggle('hidden',action.value!=='venue');save.disabled=comparing||!name.value||(action.value==='venue'&&!venue.value);};
       name.onchange=action.onchange=venue.onchange=update;
       save.onclick=async()=>{
-        if(comparing||!permitted()||!workbook||day.value!==report.date||!name.value)return;
+        if(comparing||!permitted()||(!workbook&&!hasGoogle())||day.value!==report.date||!name.value)return;
         const req=++revision;
-        const data=new FormData();
-        data.append('day',report.date);data.append('file',workbook);
-        data.append('name',name.value);data.append('action',action.value);data.append('venue',venue.value);
+        const data=scheduleForm(workbook,{day:report.date,name:name.value,action:action.value,venue:venue.value});
         comparing=true;updateControls();update();
         status.textContent='Сохраняем корректировку…';
         try{
@@ -693,23 +686,16 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
       correctionBody.append(el('p','delivery-muted','Изменения действуют только на выбранную дату и не изменяют складские выдачи.'),name,action,venue,save);
     }
     corrections.append(correctionBody);
-    if(showCameras)result.append(corrections);
+    result.append(corrections);
     const copy=el('button','secondary','Скопировать сводку');
     copy.type='button';
     copy.onclick=()=>{
-      const lines=[title+' · Москва · '+date];
-      for(const [data,label] of sections){
-        if(sections.length>1)lines.push('',label);
-        lines.push(...scheduleSummaryLines(data));
-      }
+      const lines=[title+' · Москва · '+date,...scheduleSummaryLines(report)];
       if(exclusions.length)lines.push('','Исключения по фотоаппаратам: '+exclusions.map(p=>p.name).join(', '));
       if(manualCorrections.length)lines.push('','Корректировки фотоаппаратов: '+manualCorrections.map(p=>p.name).join(', '));
       if(reviews.length){
         lines.push('','Нужно проверить');
-        for(const [data,label] of reviews){
-          if(sections.length>1)lines.push(label);
-          for(const person of data.unmatched)lines.push(person.name+' — '+person.reason);
-        }
+        for(const person of reviews)lines.push(person.name+' — '+person.reason);
       }
       return copyText(lines.join('\n'));
     };
@@ -727,14 +713,12 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
     updateControls();
   }
   async function compare(){
-    if(!panel.open||!permitted()||!workbook||!day.value||uploading||comparing)return;
+    if(!panel.open||!permitted()||(!workbook&&!hasGoogle())||!day.value||uploading||comparing)return;
     const request=++revision;
-    const data=new FormData();
-    data.append('day',day.value);
-    data.append('file',workbook);
+    const data=scheduleForm(workbook,{day:day.value});
     comparing=true;
     updateControls();
-    status.textContent='Сверяем график с открытыми выдачами…';
+    status.textContent=workbook?'Сверяем график с открытыми выдачами…':'Загружаем неделю из Графика МСК…';
     try{
       const report=await api('/api/delivery-schedule/camera-preview',{method:'POST',body:data});
       if(request!==revision||!permitted())return;
@@ -758,6 +742,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
     updateDate();
     if(day.value)datePreference('camera',day.value);
     resetReport();
+    compare();
   };
   panel.addEventListener('toggle',()=>{
     if(panel.open&&!result.firstChild)compare();
@@ -776,7 +761,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
     },
     setWorkbook(file,data){
       workbook=file;
-      filename.textContent=file?.name||'';
+      filename.textContent=file?.name||(hasGoogle()?'График МСК · Google':'');
       filename.title=filename.textContent;
       day.value=datePreference('camera')||offset(localDate(),1);
       if(data)day.value=chooseDay(data,day.value);
@@ -796,7 +781,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
   return controller;
 }
 
-function installStaffSchedule(anchor,{el,localDate,offset,chooseDay,permitted,workbookPicker,importWorkbook,readWorkbook,datePreference}){
+function installStaffSchedule(anchor,{el,localDate,offset,chooseDay,permitted,hasGoogle,workbookPicker,importWorkbook,readWorkbook,datePreference}){
   const panel=el('details','delivery-panel staff-panel hidden');
   panel.id='staff-schedule-panel';
   const heading=el('summary','delivery-heading');
@@ -1007,6 +992,12 @@ function installStaffSchedule(anchor,{el,localDate,offset,chooseDay,permitted,wo
         const start=offset(day,-daysFromMonday),end=offset(start,6);
         draw({start,end,meta:uploaded,rows:uploaded.rows.filter(row=>row.work_date>=start&&row.work_date<=end)},day);
         datePreference('staff',day);
+      }else if(hasGoogle()){
+        const data=await readWorkbook(null,day);
+        if(revision!==request||!panel.open||!permitted())return;
+        const [[start,end]]=Object.entries(data.weeks);
+        draw({start,end,meta:data,rows:data.rows},day);
+        datePreference('staff',day);
       }else{
         const data=await api('/api/delivery-schedule/week?date='+encodeURIComponent(day),{cache:'no-store'});
         if(revision!==request||!panel.open||!permitted())return;
@@ -1038,10 +1029,10 @@ function installStaffSchedule(anchor,{el,localDate,offset,chooseDay,permitted,wo
       loaded='';
       venueFilter='';
       colorFilter=null;
-      datePicker.classList.add('hidden');
+      datePicker.classList.toggle('hidden',!hasGoogle());
       range.textContent='';
       content.replaceChildren();
-      filename.textContent=file?.name||'';
+      filename.textContent=file?.name||(hasGoogle()?'График МСК · Google':'');
       notice.textContent='';
       dateInput.value=datePreference('staff')||localDate();
       if(data)dateInput.value=chooseDay(data,dateInput.value);

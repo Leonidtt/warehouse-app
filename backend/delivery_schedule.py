@@ -1,4 +1,5 @@
 """Import weekly Moscow rota and group equipment deliveries by venue."""
+import asyncio
 from collections import defaultdict
 from colorsys import hls_to_rgb, rgb_to_hls
 import io
@@ -9,10 +10,12 @@ import zipfile
 import zlib
 from datetime import date, datetime, timedelta
 from xml.etree import ElementTree as ET
+from zoneinfo import ZoneInfo
 from fastapi import File, Form, Header, HTTPException, Query, UploadFile
 from openpyxl.styles.colors import COLOR_INDEX
 from pydantic import BaseModel, Field
-from release_v184 import active_checkout_rows, held_camera_count, laptop_count
+from release_v184 import active_checkout_rows, held_camera_count
+from google_schedule import MAX_WORKBOOK_BYTES, read_google_workbook, schedule_spreadsheet_id
 from camera_packing import add_packing_to_report, expected_camera_returns, init_camera_packing, supply_attention, update_preparation
 from camera_overrides import person_key, init_camera_overrides, save_camera_override, apply_camera_overrides
 
@@ -27,7 +30,6 @@ ROSTER_EQUIPMENT=re.compile(r'(?<!\w)(?:ФН|НФ|Ф|Н)(?!\w)',re.I)
 SHIFT_EQUIPMENT=re.compile(r'[ФН](?:[\s,/;+&-]*[ФН])*',re.I)
 ABSENCE=re.compile(r'\b(?:БОЛЕЕТ|БОЛЬНИЧ\w*|ОТПУСК\w*|ВЫХ|ВЫХОДН\w*|ОТГУЛ\w*)\b',re.I)
 VENUE_ROSTER_VERSION=5
-MAX_WORKBOOK_BYTES=8_000_000
 
 
 class VenueDeliveryNotes(BaseModel):
@@ -174,12 +176,13 @@ def classify(text,needs_camera,venue):
         return 'review'
     return 'delivery' if needs_camera else 'no_camera'
 
-def parse_xlsx_schedule(raw, *, preview=False, camera_day=None):
+def parse_xlsx_schedule(raw, *, preview=False, camera_day=None, week_day=None):
     if len(raw)>MAX_WORKBOOK_BYTES or not raw.startswith(b'PK'):
         raise ValueError('Нужен файл Excel .xlsx не больше 8 МБ')
     rows,coverage=[],set()
     weeks={}
     count=0
+    requested_day=camera_day or week_day
     for sheet,cells,fills,epoch in sheets_from_xlsx(raw):
         count+=1
         # Find all seven week dates from the header. Three oldest tabs are shifted
@@ -197,7 +200,7 @@ def parse_xlsx_schedule(raw, *, preview=False, camera_day=None):
         dates=[date.fromisoformat(days[col]) for col in sorted(days)]
         if any(dates[i]-dates[i-1]!=timedelta(days=1) for i in range(1,7)):
             continue
-        if camera_day and camera_day not in days.values():
+        if requested_day and requested_day not in days.values():
             continue
         # The first two tabs have surnames and venue names in B, later tabs in A.
         name_col='B' if plain(cells.get('B4','')).upper()=='МОСКВА' else 'A'
@@ -258,17 +261,17 @@ def parse_xlsx_schedule(raw, *, preview=False, camera_day=None):
                     needs_laptop='Н' in marks
                     if not (needs_camera or needs_laptop):
                         continue
-                    equipment={'needs_camera':needs_camera,'needs_laptop':needs_laptop}
+                    equipment={'needs_camera':needs_camera}
                 if assignment or colored_venue or camera_day:
                     venue=colored_venue if preview else colored_venue or guess_venue(assignment,venues.values())
                     rows.append({
                         'work_date':day,'person':person,'department':department,
                         'assignment':assignment,'venue':venue,
                         'venue_color':fill if colored_venue else '',
-                        'status':classify(assignment,needs_camera or equipment.get('needs_laptop'),venue),
+                        'status':classify(assignment,needs_camera,venue),
                         'sheet':sheet,**equipment
                     })
-    if camera_day and camera_day not in coverage:
+    if requested_day and requested_day not in coverage:
         raise ValueError('Дата не найдена в графике. Проверьте файл и выбранную дату.')
     if count<1 or len(coverage)<7 or len(rows)>12000:
         raise ValueError('Не удалось прочитать недельный график')
@@ -382,7 +385,7 @@ def camera_availability(conn,people,*,preview=False,count_item=held_camera_count
     return result
 
 
-def equipment_preview_data(conn, day, rows, count_item, suggestion_key):
+def equipment_preview_data(conn, day, rows):
     by_person=defaultdict(list)
     for row in rows:
         by_person[camera_name_key(row['person'])].append(row)
@@ -404,14 +407,14 @@ def equipment_preview_data(conn, day, rows, count_item, suggestion_key):
                 reason+=' ('+row['assignment']+')'
         unmatched.append({'name':row['person'],'reason':reason})
 
-    codes={} if suggestion_key=='suggested_camera' else None
-    availability=camera_availability(conn,{name for _,name in assignments},preview=True,count_item=count_item,codes=codes)
+    codes={}
+    availability=camera_availability(conn,{name for _,name in assignments},preview=True,codes=codes)
     shelf=[row for row in conn.execute("""SELECT i.code,i.name,i.category,i.kit_body,i.kit_flash,i.buyout_status
         FROM items i WHERE i.kind='equipment' AND i.is_archived=0 AND i.needs_repair=0
           AND EXISTS (SELECT 1 FROM stock s JOIN locations l ON l.id=s.location_id
                       WHERE s.item_code=i.code AND s.quantity>0 AND l.type NOT IN ('site','vessel'))
           AND NOT EXISTS (SELECT 1 FROM checkouts c WHERE c.item_code=i.code AND c.returned_at IS NULL)
-        """) if count_item(row)]
+        """) if held_camera_count(row)]
     groups=defaultdict(lambda:{'deliver':[],'held':[]})
     for venue,name in assignments:
         count=availability[name]
@@ -420,8 +423,7 @@ def equipment_preview_data(conn, day, rows, count_item, suggestion_key):
             continue
         person={'name':name}
         if count:
-            if codes is not None:
-                person['camera_codes']=codes[name]
+            person['camera_codes']=codes[name]
             groups[venue]['held'].append(person)
         else:
             key=camera_name_key(name)
@@ -429,8 +431,7 @@ def equipment_preview_data(conn, day, rows, count_item, suggestion_key):
                 or (' ' not in key and camera_name_key(row['buyout_status']).startswith(key+' ')))]
             if len(suggestions)==1:
                 item=suggestions[0]
-                model=item['kit_body'] if suggestion_key=='suggested_camera' else ''
-                person[suggestion_key]={'code':item['code'],'model':model or item['name']}
+                person['suggested_camera']={'code':item['code'],'model':item['kit_body'] or item['name']}
             groups[venue]['deliver'].append(person)
     venues=[dict(name=name,**group) for name,group in sorted(
         groups.items(),key=lambda pair:(-len(pair[1]['deliver']),pair[0].casefold()))]
@@ -443,11 +444,7 @@ def equipment_preview_data(conn, day, rows, count_item, suggestion_key):
 
 def camera_preview_data(conn,day,rows):
     cameras=[row for row in rows if row['needs_camera']]
-    laptops=[row for row in rows if row['needs_laptop']]
-    report=apply_camera_overrides(conn,
-        equipment_preview_data(conn,day,cameras,held_camera_count,'suggested_camera'))
-    if laptops:
-        report['laptops']=equipment_preview_data(conn,day,laptops,laptop_count,'suggested_laptop')
+    report=apply_camera_overrides(conn,equipment_preview_data(conn,day,cameras))
     report['available_venues']=sorted({row['venue'] for row in rows if row['venue']},key=str.casefold)
     return add_packing_to_report(conn,report)
 
@@ -525,16 +522,32 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
             audit(conn,user,'Уточнение плана площадки',day+' · '+venue)
         return {'status':'ok'}
 
-    def read_upload(file, **options):
-        if not file.filename or not file.filename.lower().endswith('.xlsx'):
-            raise HTTPException(400,'Выберите файл .xlsx')
-        raw=file.file.read(MAX_WORKBOOK_BYTES+1)
+    def read_upload(file, *, source='', **options):
+        if file is None and source=='google':
+            raw=read_google_workbook()
+        else:
+            if file is None or not file.filename or not file.filename.lower().endswith('.xlsx'):
+                raise HTTPException(400,'Выберите файл .xlsx')
+            raw=file.file.read(MAX_WORKBOOK_BYTES+1)
         try:
             return parse_xlsx_schedule(raw,**options)
         except ValueError as error:
             raise HTTPException(400,str(error)) from None
         except (zipfile.BadZipFile,ET.ParseError,KeyError,IndexError,OSError,RuntimeError,zlib.error):
             raise HTTPException(400,'Не удалось прочитать Excel') from None
+
+    if schedule_spreadsheet_id():
+        def verify_google_week():
+            today=datetime.now(ZoneInfo('Europe/Moscow')).date().isoformat()
+            try:
+                read_upload(None,source='google',preview=True,week_day=today)
+                print('Main Google schedule: current week readable',flush=True)
+            except HTTPException as error:
+                print('Main Google schedule: '+str(error.detail),flush=True)
+
+        @app.on_event('startup')
+        async def verify_google_source():
+            asyncio.create_task(asyncio.to_thread(verify_google_week))
 
     @app.get('/api/delivery-schedule/shift-attention')
     def shift_attention(day:date=Query(...),x_init_data:str=Header(None)):
@@ -547,10 +560,11 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
     @app.post('/api/delivery-schedule/camera-packing')
     def camera_packing(day:date=Form(...), venue:str=Form(...,max_length=160),
                        name:str=Form(...,max_length=160), code:str=Form(...,max_length=160),
-                       remove:bool=Form(False), file:UploadFile=File(...), x_init_data:str=Header(None)):
+                       remove:bool=Form(False), file:UploadFile|None=File(None), source:str=Form(''),
+                       x_init_data:str=Header(None)):
         user = require_admin(x_init_data)
         work_date = day.isoformat()
-        upload = read_upload(file, preview=True, camera_day=work_date)
+        upload = read_upload(file, source=source, preview=True, camera_day=work_date)
         with transaction() as conn:
             report = camera_preview_data(conn, work_date, upload['rows'])
             venue, name, code = plain(venue), plain(name), code.strip()
@@ -560,10 +574,11 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
             return camera_preview_data(conn, work_date, upload['rows'])
 
     @app.post('/api/delivery-schedule/camera-preview')
-    def camera_preview(day:date=Form(...),file:UploadFile=File(...),x_init_data:str=Header(None)):
+    def camera_preview(day:date=Form(...),file:UploadFile|None=File(None),source:str=Form(''),
+                       x_init_data:str=Header(None)):
         require_admin(x_init_data)
         work_date=day.isoformat()
-        upload=read_upload(file,preview=True,camera_day=work_date)
+        upload=read_upload(file,source=source,preview=True,camera_day=work_date)
         with session() as conn:
             conn.execute('BEGIN')
             return camera_preview_data(conn,work_date,upload['rows'])
@@ -571,10 +586,10 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
     @app.post('/api/delivery-schedule/camera-correction')
     def camera_correction(day:date=Form(...),name:str=Form(...,max_length=160),
                           action:str=Form(...,max_length=16),venue:str=Form('',max_length=160),
-                          file:UploadFile=File(...),x_init_data:str=Header(None)):
+                          file:UploadFile|None=File(None),source:str=Form(''),x_init_data:str=Header(None)):
         user=require_admin(x_init_data)
         work_date=day.isoformat()
-        upload=read_upload(file,preview=True,camera_day=work_date)
+        upload=read_upload(file,source=source,preview=True,camera_day=work_date)
         rows=upload['rows']
         camera_rows=[row for row in rows if row['needs_camera']]
         name=plain(name)
@@ -592,9 +607,10 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
             return camera_preview_data(conn,work_date,rows)
 
     @app.post('/api/delivery-schedule/week-preview')
-    def staff_preview(file:UploadFile=File(...),x_init_data:str=Header(None)):
+    def staff_preview(file:UploadFile|None=File(None),source:str=Form(''),day:date|None=Form(None),
+                      x_init_data:str=Header(None)):
         require_admin(x_init_data)
-        return read_upload(file,preview=True)
+        return read_upload(file,source=source,preview=True,week_day=day.isoformat() if day else None)
 
     @app.post('/api/delivery-schedule/upload')
     def upload_delivery(file:UploadFile=File(...),x_init_data:str=Header(None)):
