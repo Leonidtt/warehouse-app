@@ -638,6 +638,14 @@
 .camera-correction-body{display:grid;gap:8px;padding:0 12px 12px;min-width:0}
 .camera-correction-body select,.camera-correction-body button{width:100%;min-width:0;min-height:44px;margin:0;font-size:13px}
 .camera-correction-body .hidden{display:none!important}
+.camera-rules-form,.camera-rules-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.camera-rules-form label{grid-column:1/-1;color:var(--text);font-size:13px;font-weight:600}
+.camera-rules-form input{width:100%;min-width:0;min-height:44px;margin:0;box-sizing:border-box;font-size:16px}
+.camera-rules-form button,.camera-rules-row button{width:auto;padding-inline:12px}
+.camera-rules-list{display:grid;gap:4px;list-style:none;padding:0;margin:0}
+.camera-rules-list:empty,.camera-rules-status:empty{display:none}
+.camera-rules-row{padding-top:4px;border-top:1px solid var(--beta-edge,var(--border));font-size:14px;overflow-wrap:anywhere}
+.camera-rules-status{margin:0}
 .camera-excluded-name{margin:0;padding:8px;border-radius:10px;background:var(--beta-panel-raised,var(--card-bg));color:var(--text);font-size:13px;overflow-wrap:anywhere}
 .camera-schedule-card{border:1px solid var(--beta-edge,var(--border));border-radius:20px}
 .camera-schedule-stat{border-radius:14px}

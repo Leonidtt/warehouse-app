@@ -268,6 +268,7 @@ class WarehouseSmokeTest(unittest.TestCase):
         for offset in range(7):
             following.cell(2, 4 + offset, day + timedelta(days=offset+7))
         following['A31'] = 'Новая смена'
+        following['A33'] = 'Орлова Анна'
         sheet['A33'].fill = fill
         sheet['D33'].fill = PatternFill()
         raw = BytesIO()
@@ -357,12 +358,64 @@ class WarehouseSmokeTest(unittest.TestCase):
         self.assertNotIn('packed_camera', removed.json()['venues'][0]['deliver'][0])
         self.assertEqual(self.client.get('/api/delivery-schedule/shift-attention', params=data, headers=admin).status_code, 200)
 
+        rules = '/api/delivery-schedule/camera-always-held'
+        self.assertEqual(self.client.get(rules, headers=employee).status_code, 403)
+        for method in ('POST', 'DELETE'):
+            denied = self.client.request(method, rules, headers=employee, json={'name': 'Орлова'})
+            self.assertEqual(denied.status_code, 403)
+        for name, names in [
+            ('  Орлова  ', ['Орлова']),
+            ('орлова', ['Орлова']),
+            ('Иванова', ['Иванова', 'Орлова']),
+        ]:
+            saved = self.client.post(rules, headers=admin, json={'name': name})
+            self.assertEqual(saved.status_code, 200, saved.text)
+            self.assertEqual(saved.json()['names'], names)
+        self.assertEqual(self.client.get(rules, headers=admin).json()['names'], ['Иванова', 'Орлова'])
+
+        updated = self.client.post(path, headers=admin, data=data, files=upload).json()
+        self.assertEqual((updated['held'], updated['deliver'], updated['stock']), (3, 0, report['stock']))
+        held = {person['name']: person for person in updated['venues'][0]['held']}
+        self.assertEqual(held['Соколова']['camera_codes'], ['CAM'])
+        self.assertNotIn('camera_codes', held['Орлова'])
+        self.assertNotIn('suggested_camera', held['Иванова'])
+
+        correction_path = '/api/delivery-schedule/camera-correction'
+        one_day = self.client.post(correction_path, headers=admin, files=upload,
+                                   data={**data, 'name': 'Орлова', 'action': 'delivery'})
+        self.assertEqual(one_day.status_code, 200, one_day.text)
+        self.assertEqual([p['name'] for p in one_day.json()['venues'][0]['deliver']], ['Орлова'])
+        with patch('delivery_schedule.read_google_workbook', return_value=raw.getvalue()):
+            query = {'day': google_day, 'source': 'google'}
+            other_date = self.client.post(path, headers=admin, data=query).json()
+            self.assertEqual({p['name'] for p in other_date['venues'][0]['held']}, {'Орлова Анна', 'Иванова'})
+            absent = self.client.post(path, headers=admin, data={**query, 'day': (day + timedelta(days=8)).isoformat()}).json()
+            self.assertEqual((absent['held'], absent['deliver']), (0, 0))
+            cleared = self.client.request('DELETE', rules, headers=admin, json={'name': 'орлова'})
+            self.assertEqual(cleared.status_code, 200, cleared.text)
+            self.assertEqual(cleared.json()['names'], ['Иванова'])
+            other_date = self.client.post(path, headers=admin, data=query).json()
+            self.assertIn('Орлова Анна', [p['name'] for p in other_date['venues'][0]['deliver']])
+        self.client.request('DELETE', rules, headers=admin, json={'name': 'Иванова'}).raise_for_status()
+
         correction = self.client.post('/api/delivery-schedule/camera-correction', headers=admin, files=upload,
                                       data={**data, 'name': 'Соколова', 'action': 'exclude'})
         self.assertEqual(correction.status_code, 200, correction.text)
         self.assertEqual(correction.json()['held'], 0)
         self.assertEqual(correction.json()['stock'], report['stock'])
         self.assertNotIn('laptops', correction.json())
+
+    def test_removed_initial_camera_exception_stays_removed_on_restart(self):
+        from camera_overrides import list_camera_always_held, remove_camera_always_held
+
+        with patch.dict(os.environ, {'CAMERA_ALWAYS_HELD_INITIAL': '  Кузнецова\n  Павлов  '}):
+            restarted = load_main(self.database.parent)
+            with restarted['transaction']() as conn:
+                self.assertEqual(list_camera_always_held(conn), ['Кузнецова', 'Павлов'])
+                self.assertTrue(remove_camera_always_held(conn, 'Кузнецова'))
+            restarted = load_main(self.database.parent)
+            with restarted['contextmanager_session']() as conn:
+                self.assertEqual(list_camera_always_held(conn), ['Павлов'])
 
     def test_telegram_schedule_workbook_requires_its_registered_admin(self):
         from delivery_schedule import MAX_WORKBOOK_BYTES

@@ -17,7 +17,10 @@ from pydantic import BaseModel, Field
 from release_v184 import active_checkout_rows, held_camera_count
 from google_schedule import MAX_WORKBOOK_BYTES, read_google_workbook, schedule_spreadsheet_id
 from camera_packing import add_packing_to_report, expected_camera_returns, init_camera_packing, supply_attention, update_preparation
-from camera_overrides import person_key, init_camera_overrides, save_camera_override, apply_camera_overrides
+from camera_overrides import (
+    add_camera_always_held, apply_camera_overrides, init_camera_overrides, list_camera_always_held,
+    person_key, remove_camera_always_held, save_camera_override,
+)
 
 N='{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
 RN='{http://schemas.openxmlformats.org/officeDocument/2006/relationships}'
@@ -36,6 +39,11 @@ class VenueDeliveryNotes(BaseModel):
     venue: str = Field(min_length=1, max_length=160)
     equipment: str = Field(default='', max_length=3000)
     supplies: str = Field(default='', max_length=3000)
+
+
+class CameraAlwaysHeld(BaseModel):
+    name: str = Field(min_length=1, max_length=160)
+
 
 def plain(value):
     return ' '.join(str(value or '').split()).strip()
@@ -605,6 +613,33 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
                 raise HTTPException(400,str(exc)) from None
             audit(conn,user,'Ручная корректировка сводки камер',work_date+' · '+name+' · '+action+(' · '+venue if action=='venue' else ''))
             return camera_preview_data(conn,work_date,rows)
+
+    @app.get('/api/delivery-schedule/camera-always-held')
+    def camera_always_held(x_init_data:str=Header(None)):
+        require_admin(x_init_data)
+        with session() as conn:
+            return {'names': list_camera_always_held(conn)}
+
+    def change_camera_always_held(data, x_init_data, *, remove):
+        user = require_admin(x_init_data)
+        name = plain(data.name)
+        if not name:
+            raise HTTPException(400, 'Введите фамилию')
+        with transaction() as conn:
+            if remove:
+                if remove_camera_always_held(conn, name):
+                    audit(conn, user, 'Убрали постоянное исключение для фотоаппаратов', name)
+            elif add_camera_always_held(conn, name):
+                audit(conn, user, 'Добавили постоянное исключение для фотоаппаратов', name)
+            return {'names': list_camera_always_held(conn)}
+
+    @app.post('/api/delivery-schedule/camera-always-held')
+    def add_always_held(data:CameraAlwaysHeld,x_init_data:str=Header(None)):
+        return change_camera_always_held(data, x_init_data, remove=False)
+
+    @app.delete('/api/delivery-schedule/camera-always-held')
+    def remove_always_held(data:CameraAlwaysHeld,x_init_data:str=Header(None)):
+        return change_camera_always_held(data, x_init_data, remove=True)
 
     @app.post('/api/delivery-schedule/week-preview')
     def staff_preview(file:UploadFile|None=File(None),source:str=Form(''),day:date|None=Form(None),
