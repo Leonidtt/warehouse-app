@@ -27,6 +27,22 @@ function scheduleStockCounts(report){
   return {inStock:report.stock,shortage:Math.max(0,report.deliver-report.stock)};
 }
 
+function scheduleSummaryCards(report){
+  if(Number.isInteger(report.stock)){
+    const {inStock,shortage}=scheduleStockCounts(report);
+    return [
+      [inStock,'На складе','held'],
+      [report.deliver,'Привезти','delivery'],
+      [shortage,'Не хватает',shortage?'delivery':'total'],
+    ];
+  }
+  return [
+    [report.held+report.deliver,'По графику','total'],
+    [report.held,'На руках','held'],
+    [report.deliver,'Привезти','delivery'],
+  ];
+}
+
 function createScheduleImage({title,date,sections,exclusions,corrections,formatPerson}){
   const canvas=document.createElement('canvas');
   const ctx=canvas.getContext('2d');
@@ -94,16 +110,13 @@ function createScheduleImage({title,date,sections,exclusions,corrections,formatP
 
   const delivery={ink:'#8b3825',paper:'#ffe9df'};
   const held={ink:'#165646',paper:'#ddf3e9'};
+  const statColors={delivery,held,total:{ink,paper:'#e4ebf6'}};
   for(const [report,label] of sections){
     if(sections.length>1)line(label,{size:27,weight:800});
-    const stats=[
-      ['По графику',report.held+report.deliver,{ink,paper:'#e4ebf6'}],
-      ['На руках',report.held,held],
-      ['Привезти',report.deliver,delivery],
-    ];
     const gap=10;
     const statWidth=(contentWidth-2*gap)/3;
-    stats.forEach(([name,count,colors],index)=>{
+    scheduleSummaryCards(report).forEach(([count,name,kind],index)=>{
+      const colors=statColors[kind];
       const left=margin+index*(statWidth+gap);
       box(left,y,statWidth,61,colors.paper,12);
       textAt(layout(count,statWidth-24,29,800),left+12,y+5,colors.ink);
@@ -111,8 +124,7 @@ function createScheduleImage({title,date,sections,exclusions,corrections,formatP
     });
     y+=71;
     if(Number.isInteger(report.stock)){
-      const {inStock,shortage}=scheduleStockCounts(report);
-      line('На складе '+inStock+' · Не хватает '+shortage,{size:18,weight:650,color:shortage?delivery.ink:muted});
+      line('По графику '+(report.held+report.deliver)+' · На руках '+report.held,{size:18,weight:650,color:muted});
       y+=6;
     }
 
@@ -138,7 +150,6 @@ function createScheduleImage({title,date,sections,exclusions,corrections,formatP
       y+=height+8;
     }
     if(!report.venues.length)line('Нет подтверждённых назначений',{size:18,color:muted});
-    note('Требуют проверки',report.unmatched.map(p=>p.name+' — '+p.reason));
     y+=16;
   }
 
@@ -163,6 +174,6 @@ function createScheduleImage({title,date,sections,exclusions,corrections,formatP
       canvas.width=canvas.height=1;
       if(blob)resolve(blob);
       else reject(new Error('Не удалось создать изображение.'));
-    },'image/png');
+    },'image/jpeg',0.94);
   });
 }

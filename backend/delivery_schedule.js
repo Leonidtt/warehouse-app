@@ -288,11 +288,11 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
       const blob=await createScheduleImage({...options,formatPerson:equipmentSchedulePerson});
       if(!o.isConnected)return;
       url=URL.createObjectURL(blob);
-      const filename='Склад — техника по графику — '+day+'.png';
-      const file=new File([blob],filename,{type:'image/png'});
+      const filename='Склад — техника по графику — '+day+'.jpg';
+      const file=new File([blob],filename,{type:'image/jpeg'});
       const shareData={files:[file]};
       const actions=el('div','camera-schedule-actions');
-      btn17(actions,'Сохранить PNG',()=>{
+      btn17(actions,'Сохранить JPEG',()=>{
         const link=el('a');
         link.href=url;
         link.download=filename;
@@ -304,7 +304,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
         btn17(actions,'Поделиться',async()=>{
           try{await navigator.share(shareData);}
           catch(error){
-            if(error.name!=='AbortError')notice.textContent='Не удалось поделиться. Сохраните PNG и отправьте его из нужного приложения.';
+            if(error.name!=='AbortError')notice.textContent='Не удалось поделиться. Сохраните JPEG и отправьте его из нужного приложения.';
           }
         });
       }
@@ -321,25 +321,14 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
 
   function renderEquipmentSchedule(body,report,label){
     const summary=el('div','camera-schedule-summary');
-    const stats=[
-      [report.held+report.deliver,'По графику','total'],
-      [report.held,'На руках','held'],
-      [report.deliver,'Привезти','delivery'],
-    ];
-    for(const [count,label,kind] of stats){
+    for(const [count,label,kind] of scheduleSummaryCards(report)){
       const stat=el('div','camera-schedule-stat camera-schedule-'+kind);
       stat.append(el('strong','',count),el('span','',label));
       summary.append(stat);
     }
     body.append(summary);
     if(Number.isInteger(report.stock)){
-      const {inStock,shortage}=scheduleStockCounts(report);
-      const stock=el('div','camera-schedule-stock-summary');
-      stock.append(
-        el('span','','На складе '+inStock),
-        el('strong',shortage?'camera-schedule-shortage':'','Не хватает '+shortage),
-      );
-      body.append(stock);
+      body.append(el('p','camera-schedule-context','По графику '+(report.held+report.deliver)+' · На руках '+report.held));
     }
 
     if(report.venues.length){
@@ -388,31 +377,19 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
         body.append(note);
       }
     }
-    if(report.unmatched.length){
-      const details=el('details','camera-schedule-review');
-      details.append(el('summary','','Требуют проверки · '+report.unmatched.length));
-      const list=el('ul');
-      for(const person of report.unmatched) list.append(el('li','',person.name+' — '+person.reason));
-      details.append(list);
-      body.append(details);
-    }
   }
 
   function scheduleSummaryLines(report){
     const lines=['По графику: '+(report.held+report.deliver)+' · На руках: '+report.held
-      +' · Привезти: '+report.deliver+' · Площадок доставки: '+report.delivery_venues];
+      +' · Площадок доставки: '+report.delivery_venues];
     if(Number.isInteger(report.stock)){
       const {inStock,shortage}=scheduleStockCounts(report);
-      lines.push('На складе: '+inStock+' · Не хватает: '+shortage);
-    }
+      lines.push('На складе: '+inStock+' · Привезти: '+report.deliver+' · Не хватает: '+shortage);
+    }else lines[0]+=' · Привезти: '+report.deliver;
     for(const venue of report.venues){
       lines.push('',venue.name);
       if(venue.deliver.length)lines.push('Привезти ('+venue.deliver.length+'): '+venue.deliver.map(equipmentSchedulePerson).join(', '));
       if(venue.held.length)lines.push('На руках ('+venue.held.length+'): '+venue.held.map(person=>person.name).join(', '));
-    }
-    if(report.unmatched.length){
-      lines.push('','Требуют проверки');
-      for(const person of report.unmatched)lines.push(person.name+' — '+person.reason);
     }
     return lines;
   }
@@ -426,6 +403,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
     const sections=[];
     if(showCameras)sections.push([report,'Фотоаппараты']);
     if(report.laptops)sections.push([report.laptops,'Ноутбуки']);
+    const reviews=sections.filter(([data])=>data.unmatched.length);
     const title=sections.length>1?'Фотоаппараты и ноутбуки':sections[0][1];
     const card=el('article','camera-schedule-card');
     const hero=el('header','camera-schedule-hero');
@@ -455,6 +433,18 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
     };
     actions.append(image);
     result.replaceChildren(actions,card);
+    if(reviews.length){
+      const review=el('details','camera-schedule-review');
+      const count=reviews.reduce((total,[data])=>total+data.unmatched.length,0);
+      review.append(el('summary','','Нужно проверить · '+count));
+      for(const [data,label] of reviews){
+        if(sections.length>1)review.append(el('h4','',label));
+        const list=el('ul');
+        for(const person of data.unmatched)list.append(el('li','',person.name+' — '+person.reason));
+        review.append(list);
+      }
+      result.append(review);
+    }
     const corrections=el('details','camera-correction-box');
     corrections.append(el('summary','','Корректировки фотоаппаратов · '+manualCorrections.length+' / Исключения · '+exclusions.length));
     const correctionBody=el('div','camera-correction-body');
@@ -508,6 +498,13 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
       }
       if(exclusions.length)lines.push('','Исключения по фотоаппаратам: '+exclusions.map(p=>p.name).join(', '));
       if(manualCorrections.length)lines.push('','Корректировки фотоаппаратов: '+manualCorrections.map(p=>p.name).join(', '));
+      if(reviews.length){
+        lines.push('','Нужно проверить');
+        for(const [data,label] of reviews){
+          if(sections.length>1)lines.push(label);
+          for(const person of data.unmatched)lines.push(person.name+' — '+person.reason);
+        }
+      }
       return copyText(lines.join('\n'));
     };
     actions.append(copy);

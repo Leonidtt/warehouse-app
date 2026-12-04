@@ -351,21 +351,14 @@
 .camera-schedule-delivery .camera-schedule-badge { background: var(--schedule-peach); color: var(--schedule-red); }
 .camera-schedule-stat.camera-schedule-held,
 .camera-schedule-held .camera-schedule-badge { background: var(--schedule-mint); color: var(--schedule-green); }
-.camera-schedule-stock-summary {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  margin-bottom: 6px;
-  padding: 6px 8px;
-  border-radius: 8px;
-  background: var(--schedule-paper);
+.camera-schedule-context {
+  margin: 0 0 6px;
+  padding: 2px 2px 4px;
   color: var(--schedule-muted);
   font-size: 12px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
-.camera-schedule-stock-summary .camera-schedule-shortage { color: var(--schedule-red); }
 .camera-schedule-section-title {
   margin: 0 0 5px;
   font-size: 13px;
@@ -434,6 +427,7 @@
 .camera-schedule-freshness, .camera-schedule-empty { margin: 7px 0 0; color: var(--schedule-muted); font-size: 11px; }
 .camera-schedule-review { margin-top: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; font-size: 13px; }
 .camera-schedule-review summary { cursor: pointer; }
+.camera-schedule-review h4 { margin: 9px 0 0; font-size: inherit; }
 .camera-schedule-review ul { margin: 5px 0 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
 .camera-schedule-actions {
   display: flex;
