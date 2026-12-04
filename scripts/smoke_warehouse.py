@@ -282,8 +282,17 @@ class WarehouseSmokeTest(unittest.TestCase):
                 ('LAP', 'ThinkPad T14', 'Ноутбуки', ''),
                 ('RETURNED-LAP', 'MacBook Air', 'Ноутбуки', ''),
                 ('SHELF-LAP', 'Dell Latitude', 'Ноутбуки', 'Соколова Анна'),
+                ('SHELF-CAM', 'Sony', 'Фотоаппараты', ''),
+                ('REPAIR-CAM', 'Nikon', 'Фотоаппараты', ''),
+                ('ARCHIVED-CAM', 'Canon', 'Фотоаппараты', ''),
             ])
-            conn.execute("INSERT INTO stock(item_code,location_id,quantity) VALUES('SHELF-LAP',1,1)")
+            conn.execute("UPDATE items SET needs_repair=1 WHERE code='REPAIR-CAM'")
+            conn.execute("UPDATE items SET is_archived=1 WHERE code='ARCHIVED-CAM'")
+            conn.executemany("INSERT INTO stock(item_code,location_id,quantity) VALUES(?,1,1)", [
+                (code,) for code in ('SHELF-LAP', 'SHELF-CAM', 'CAM', 'REPAIR-CAM', 'ARCHIVED-CAM')
+            ])
+            other_room = conn.execute("INSERT INTO locations(name) VALUES('Вторая полка') RETURNING id").fetchone()[0]
+            conn.execute("INSERT INTO stock(item_code,location_id,quantity) VALUES('SHELF-CAM',?,1)", (other_room,))
             conn.execute("INSERT INTO checkouts(item_code,user_id,giver_id,location_id) VALUES('CAM',2,1,1)")
             conn.execute("""INSERT INTO checkouts(item_code,user_id,giver_id,location_id,taken_for)
                 VALUES('LAP',1,1,1,'Петрова Мария')""")
@@ -305,6 +314,8 @@ class WarehouseSmokeTest(unittest.TestCase):
         self.assertEqual([person['name'] for person in cameras['deliver']], ['Орлова', 'Иванова'])
         self.assertEqual([person['name'] for person in laptops['held']], ['Петрова'])
         self.assertEqual([person['name'] for person in laptops['deliver']], ['Соколова', 'Котова', 'Иванова'])
+        self.assertEqual(report['stock'], 1)
+        self.assertEqual(report['laptops']['stock'], 1)
         self.assertEqual(laptops['deliver'][0]['suggested_laptop']['code'], 'SHELF-LAP')
         self.assertEqual(report['laptops']['unmatched'], [{'name': 'Белова', 'reason': 'Выходной'}])
 
@@ -312,6 +323,7 @@ class WarehouseSmokeTest(unittest.TestCase):
                                       data={**data, 'name': 'Соколова', 'action': 'exclude'})
         self.assertEqual(correction.status_code, 200, correction.text)
         self.assertEqual(correction.json()['held'], 0)
+        self.assertEqual(correction.json()['stock'], report['stock'])
         self.assertEqual(correction.json()['laptops'], report['laptops'])
 
     def test_telegram_schedule_workbook_requires_its_registered_admin(self):

@@ -322,7 +322,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
   function renderEquipmentSchedule(body,report,label){
     const summary=el('div','camera-schedule-summary');
     const stats=[
-      [report.held+report.deliver,'Нужно всего','total'],
+      [report.held+report.deliver,'По графику','total'],
       [report.held,'На руках','held'],
       [report.deliver,'Привезти','delivery'],
     ];
@@ -332,6 +332,15 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
       summary.append(stat);
     }
     body.append(summary);
+    if(Number.isInteger(report.stock)){
+      const {inStock,shortage}=scheduleStockCounts(report);
+      const stock=el('div','camera-schedule-stock-summary');
+      stock.append(
+        el('span','','На складе '+inStock),
+        el('strong',shortage?'camera-schedule-shortage':'','Не хватает '+shortage),
+      );
+      body.append(stock);
+    }
 
     if(report.venues.length){
       const table=el('table','camera-schedule-table');
@@ -390,8 +399,12 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
   }
 
   function scheduleSummaryLines(report){
-    const lines=['Нужно всего: '+(report.held+report.deliver)+' · На руках: '+report.held
+    const lines=['По графику: '+(report.held+report.deliver)+' · На руках: '+report.held
       +' · Привезти: '+report.deliver+' · Площадок доставки: '+report.delivery_venues];
+    if(Number.isInteger(report.stock)){
+      const {inStock,shortage}=scheduleStockCounts(report);
+      lines.push('На складе: '+inStock+' · Не хватает: '+shortage);
+    }
     for(const venue of report.venues){
       lines.push('',venue.name);
       if(venue.deliver.length)lines.push('Привезти ('+venue.deliver.length+'): '+venue.deliver.map(equipmentSchedulePerson).join(', '));
@@ -431,7 +444,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
       card.append(body);
     }
     const footer=el('footer','camera-schedule-body');
-    footer.append(el('p','camera-schedule-freshness','По открытым выдачам на момент сверки'));
+    footer.append(el('p','camera-schedule-freshness','Остатки и открытые выдачи на момент сверки'));
     if(manualCorrections.length)footer.append(el('p','camera-schedule-freshness','* Ручная корректировка отчёта, без изменения выдачи'));
     card.append(footer);
     const actions=el('div','camera-schedule-actions');
