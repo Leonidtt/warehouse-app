@@ -670,11 +670,30 @@
 #screen-main.r191-reference-home .r182-overview .r188-bottom > [data-gear] .r182-total-copy{
  order:0;min-width:0;width:100%;text-align:center;justify-items:center;
 }
+/* In light mode, crop the two silhouettes out of the dark artwork's baked-in background. */
+:root:not([data-theme="dark"]){
+ --beta-secondary-art-light-filter:brightness(2.8) contrast(.92);
+ --beta-secondary-art-laptop-outline:polygon(41% 20%,91% 20%,93% 22%,88% 62%,66% 77%,10% 68%,9% 66%,35% 55%);
+ --beta-secondary-art-printer-outline:polygon(13% 25%,65% 22%,87% 29%,89% 33%,89% 69%,35% 76%,32% 76%,13% 63%);
+}
+@media (prefers-color-scheme:dark){
+ :root:not([data-theme="light"]){
+  --beta-secondary-art-light-filter:initial;
+  --beta-secondary-art-laptop-outline:initial;
+  --beta-secondary-art-printer-outline:initial;
+ }
+}
 #screen-main.r191-reference-home .r182-overview .r188-bottom > [data-gear] .r182-total::before{
  content:"";display:block;position:static;z-index:auto;transform:none;
  grid-column:2;grid-row:1;order:1;
  width:min(100%,80px);height:auto;aspect-ratio:1;
- opacity:1;filter:brightness(1.32);pointer-events:none;
+ opacity:1;filter:var(--beta-secondary-art-light-filter,brightness(1.32));pointer-events:none;
+}
+#screen-main.r191-reference-home .r188-bottom > [data-gear="laptop"] .r182-total::before{
+ clip-path:var(--beta-secondary-art-laptop-outline,none);
+}
+#screen-main.r191-reference-home .r188-bottom > [data-gear="printer"] .r182-total::before{
+ clip-path:var(--beta-secondary-art-printer-outline,none);
 }
 #screen-main.r191-reference-home .r182-overview .r188-bottom > [data-gear] .r182-total::before{
  -webkit-mask-image:none;mask-image:none;

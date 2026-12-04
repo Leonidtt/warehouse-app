@@ -17,6 +17,30 @@ sys.path[:0] = [str(ROOT / 'backend'), str(ROOT / 'backend/tests')]
 from test_shift_workflow import ADMIN_SESSION, EMPLOYEE_SESSION, FIRST_SITE, TODAY, disposable_beta, synthetic_workbook
 
 
+def check_home_gear(page, screenshots):
+    group = page.locator('#dashboard-v17 .r188-disclosure')
+    group.locator('summary').click()
+    totals = group.locator('.r188-bottom .r182-total')
+    expect(totals).to_have_count(2)
+    for scheme, setting, light in [('dark', '', False), ('light', 'dark', False),
+                                   ('light', '', True), ('dark', 'light', True)]:
+        page.emulate_media(color_scheme=scheme)
+        page.evaluate('(theme) => { document.documentElement.dataset.theme = theme; }', setting)
+        artwork = totals.evaluate_all('''nodes => nodes.map(node => {
+            const style = getComputedStyle(node, '::before');
+            return {image: style.backgroundImage !== 'none', clip: style.clipPath, filter: style.filter};
+        })''')
+        assert all(art['image'] and (art['clip'] != 'none') == light for art in artwork), (scheme, setting, artwork)
+        if not light:
+            assert all(art['filter'] == 'brightness(1.32)' for art in artwork), artwork
+        if screenshots and setting:
+            screenshots.mkdir(parents=True, exist_ok=True)
+            group.screenshot(path=screenshots/f'home-gear-{setting}.png', animations='disabled')
+    page.evaluate("document.documentElement.dataset.theme = ''")
+    page.emulate_media(color_scheme=None)
+    group.locator('summary').click()
+
+
 def check_shared_layout(page, screenshots):
     catalog = page.locator('.beta-catalog-controls')
     sort = catalog.locator('.r186-sort-select')
@@ -94,6 +118,7 @@ def check_beta(browser, origin, module, screenshots):
     expect(page.get_by_role('heading', name='Сортировка товаров')).to_have_count(0)
     assert sort.evaluate('(node) => getComputedStyle(node).borderColor') == rest_border
 
+    check_home_gear(page, screenshots)
     check_placements_and_inventory(page, screenshots)
 
     camera = page.locator('#camera-schedule-entry')
