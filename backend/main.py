@@ -275,6 +275,11 @@ def init_db(db_path):
     )""")
     c.execute("CREATE INDEX IF NOT EXISTS idx_checkouts_code_return ON checkouts(item_code,returned_at)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_bookings_dates ON bookings(item_code,date_from,date_to)")
+    c.execute("""CREATE TABLE IF NOT EXISTS booking_checkout_attempts (
+        actor_id INTEGER NOT NULL, item_code TEXT NOT NULL, scope TEXT NOT NULL,
+        attempts INTEGER NOT NULL CHECK(attempts BETWEEN 1 AND 2), expires INTEGER NOT NULL,
+        PRIMARY KEY(actor_id,item_code,scope)
+    )""")
     c.execute("CREATE INDEX IF NOT EXISTS idx_stock_location ON stock(location_id)")
     c.execute("CREATE TABLE IF NOT EXISTS consumable_returns (id INTEGER PRIMARY KEY, item_code TEXT NOT NULL, location_id INTEGER NOT NULL, quantity INTEGER NOT NULL CHECK(quantity>0), user_id INTEGER NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
     c.execute("CREATE TABLE IF NOT EXISTS receipts (id INTEGER PRIMARY KEY, item_code TEXT NOT NULL, location_id INTEGER NOT NULL, quantity INTEGER NOT NULL, unit_price REAL NOT NULL, user_id INTEGER NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
@@ -1324,30 +1329,67 @@ def checkout_recipients(x_init_data: Optional[str] = Header(None)):
     return sorted(results, key=lambda row: recipient_key(row["name"]))
 
 
+class BookingCheckoutWarning(Exception):
+    def __init__(self, scope, attempt):
+        self.scope = scope
+        self.attempt = attempt
+        self.message = f"Сегодня техника забронирована другим сотрудником. Попытка {attempt}/3. Повторите выдачу, если техника действительно нужна."
+
+
+def _checkout_attempt(conn, user, code, taken_for, recipient_id):
+    """Persist only the warning counter; failed checkout side effects are rolled back."""
+    conn.execute("SAVEPOINT booking_checkout")
+    try:
+        _checkout_one(conn,user,code,taken_for,recipient_id,booking_attempt=True)
+    except BookingCheckoutWarning as warning:
+        conn.execute("ROLLBACK TO booking_checkout")
+        conn.execute("RELEASE booking_checkout")
+        now = int(time.time())
+        conn.execute("DELETE FROM booking_checkout_attempts WHERE expires<=?", (now,))
+        conn.execute("""
+            INSERT INTO booking_checkout_attempts(actor_id,item_code,scope,attempts,expires)
+            VALUES(?,?,?,?,?)
+            ON CONFLICT(actor_id,item_code,scope) DO UPDATE SET attempts=excluded.attempts,expires=excluded.expires
+        """, (user["tg_id"],code,warning.scope,warning.attempt,now+300))
+        return warning.message
+    except BaseException:
+        conn.execute("ROLLBACK TO booking_checkout")
+        conn.execute("RELEASE booking_checkout")
+        raise
+    else:
+        conn.execute("RELEASE booking_checkout")
+        return None
+
+
 @app.post("/api/checkout_batch")
 async def checkout_batch(req: BatchCheckoutRequest, x_init_data: Optional[str] = Header(None)):
-    user=get_user(x_init_data); success=[]; errors=[]
+    user=get_user(x_init_data); success=[]; errors=[]; failed=[]
     with transaction() as conn:
         for code in dict.fromkeys(req.codes):
-            conn.execute("SAVEPOINT batch_checkout")
             try:
-                _checkout_one(conn,user,code,req.taken_for,req.recipient_id)
-                success.append(code)
+                warning = _checkout_attempt(conn,user,code,req.taken_for,req.recipient_id)
+                if warning:
+                    errors.append(f"{code}: {warning}")
+                    failed.append(code)
+                else:
+                    success.append(code)
             except HTTPException as exc:
-                conn.execute("ROLLBACK TO batch_checkout")
                 errors.append(f"{code}: {exc.detail}")
-            finally:
-                conn.execute("RELEASE batch_checkout")
-    return {"status":"ok","success_count":len(success),"errors":errors}
+                failed.append(code)
+    return {"status":"ok","success_count":len(success),"errors":errors,"failed_codes":failed}
+
 
 @app.post("/api/checkout")
 async def checkout(req: CheckoutRequest, x_init_data: Optional[str] = Header(None)):
     user=get_user(x_init_data)
-    with transaction() as conn: _checkout_one(conn,user,req.code,req.taken_for,req.recipient_id)
+    with transaction() as conn:
+        warning = _checkout_attempt(conn,user,req.code,req.taken_for,req.recipient_id)
+    if warning:
+        raise HTTPException(409,warning)
     return {"status":"ok"}
 
 
-def _checkout_one(conn,user,code,taken_for,recipient_id=None):
+def _checkout_one(conn,user,code,taken_for,recipient_id=None,*,booking_attempt=False):
     item=active_item(conn,code)
     if item["kind"]!="equipment": raise HTTPException(400,"Это расходник")
     if item["needs_repair"]: raise HTTPException(400,"Товар в ремонте")
@@ -1362,8 +1404,19 @@ def _checkout_one(conn,user,code,taken_for,recipient_id=None):
         target, taken_for = resolve_recipient(conn, taken_for, recipient_id)
         if target == user["tg_id"]:
             taken_for = ""
-    booking=conn.execute("SELECT user_id FROM bookings WHERE item_code=? AND date('now') BETWEEN date_from AND date_to",(code,)).fetchall()
-    if booking and not all(b['user_id']==target for b in booking): raise HTTPException(409,"Сегодня оборудование забронировано другим сотрудником")
+    booking=conn.execute("SELECT id,user_id FROM bookings WHERE item_code=? AND date('now') BETWEEN date_from AND date_to ORDER BY id",(code,)).fetchall()
+    if booking and not all(b['user_id']==target for b in booking):
+        if not booking_attempt:
+            raise HTTPException(409,"Сегодня оборудование забронировано другим сотрудником")
+        recipient_scope = str(target) if target > 0 else "guest:"+recipient_key(taken_for)
+        scope = json.dumps([recipient_scope,[b["id"] for b in booking]],ensure_ascii=False)
+        now = int(time.time())
+        row = conn.execute("SELECT attempts FROM booking_checkout_attempts WHERE actor_id=? AND item_code=? AND scope=? AND expires>?",(user["tg_id"],code,scope,now)).fetchone()
+        attempts = row["attempts"] if row else 0
+        if attempts < 2:
+            raise BookingCheckoutWarning(scope,attempts+1)
+        audit(conn,user,"Выдача поверх брони",f"{code}; получатель {target}; брони "+",".join(str(b["id"]) for b in booking))
+    conn.execute("DELETE FROM booking_checkout_attempts WHERE item_code=?", (code,))
     record = conn.execute("""
         INSERT INTO checkouts(item_code,user_id,giver_id,location_id,taken_for)
         VALUES(?,?,?,?,?) RETURNING id,taken_at
@@ -1980,6 +2033,8 @@ def cancel_booking(booking_id:int,x_init_data:Optional[str]=Header(None)):
         if not row: raise HTTPException(404,'Бронь не найдена')
         if row['user_id']!=user['tg_id'] and user['role']!='admin': raise HTTPException(403,'Нет доступа')
         conn.execute('DELETE FROM bookings WHERE id=?',(booking_id,))
+        conn.execute('DELETE FROM booking_checkout_attempts WHERE item_code=?',(row['item_code'],))
+        audit(conn,user,'Бронь снята',f"{row['item_code']}; {row['date_from']} — {row['date_to']}")
     return {'status':'ok'}
 
 @app.get('/api/booking_calendar')
