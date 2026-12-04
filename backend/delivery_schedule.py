@@ -13,6 +13,7 @@ from fastapi import File, Form, Header, HTTPException, Query, UploadFile
 from openpyxl.styles.colors import COLOR_INDEX
 from pydantic import BaseModel, Field
 from release_v184 import active_checkout_rows, held_camera_count, laptop_count
+from camera_packing import add_packing_to_report, expected_camera_returns, init_camera_packing, supply_attention, update_preparation
 from camera_overrides import person_key, init_camera_overrides, save_camera_override, apply_camera_overrides
 
 N='{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
@@ -244,6 +245,9 @@ def parse_xlsx_schedule(raw, *, preview=False, camera_day=None):
                 assignment=cells.get(address,'')
                 fill=fills.get(address,'')
                 colored_venue=colors[col].get(fill,'')
+                if preview and assignment and not colored_venue:
+                    fill=fills.get(name_col+str(row),'')
+                    colored_venue=colors[col].get(fill,'')
                 needs_camera=roster_photo or (preview and PHOTO.fullmatch(assignment) is not None)
                 equipment={}
                 if camera_day:
@@ -293,6 +297,7 @@ def save_schedule(conn,data,source):
 
 def init_delivery_schedule(conn):
     init_camera_overrides(conn)
+    init_camera_packing(conn)
     conn.execute("""CREATE TABLE IF NOT EXISTS delivery_schedule(
         id INTEGER PRIMARY KEY AUTOINCREMENT,work_date TEXT NOT NULL,
         person TEXT NOT NULL,department TEXT NOT NULL,assignment TEXT NOT NULL,
@@ -320,7 +325,7 @@ def camera_name_key(value):
     return surname+separator+rest
 
 
-def camera_availability(conn,people,*,preview=False,count_item=held_camera_count):
+def camera_availability(conn,people,*,preview=False,count_item=held_camera_count,codes=None):
     if not people:
         return {}
     by_name,by_surname=defaultdict(set),defaultdict(set)
@@ -338,6 +343,7 @@ def camera_availability(conn,people,*,preview=False,count_item=held_camera_count
         if count_item(row)
     }
     held=defaultdict(int)
+    held_codes=defaultdict(set)
     handed=set() if preview else {r['checkout_id'] for r in conn.execute('SELECT checkout_id FROM checkout_handoffs')}
     for row in active_checkout_rows(conn):
         if row['item_code'] not in item_codes:
@@ -353,6 +359,8 @@ def camera_availability(conn,people,*,preview=False,count_item=held_camera_count
             user_id=next(iter(matches)) if len(matches)==1 else ('recipient',key)
         index_name(user_id,recipient or row['full_name'])
         held[user_id]+=1
+        if codes is not None:
+            held_codes[user_id].add(row['item_code'])
 
     result={}
     for person in people:
@@ -369,6 +377,8 @@ def camera_availability(conn,people,*,preview=False,count_item=held_camera_count
             result[person]=0
         else:
             result[person]=held[next(iter(matches))] if len(matches)==1 else None
+            if codes is not None and len(matches)==1:
+                codes[person]=sorted(held_codes[next(iter(matches))])
     return result
 
 
@@ -394,20 +404,24 @@ def equipment_preview_data(conn, day, rows, count_item, suggestion_key):
                 reason+=' ('+row['assignment']+')'
         unmatched.append({'name':row['person'],'reason':reason})
 
-    availability=camera_availability(conn,{name for _,name in assignments},preview=True,count_item=count_item)
+    codes={} if suggestion_key=='suggested_camera' else None
+    availability=camera_availability(conn,{name for _,name in assignments},preview=True,count_item=count_item,codes=codes)
     shelf=[row for row in conn.execute("""SELECT i.code,i.name,i.category,i.kit_body,i.kit_flash,i.buyout_status
         FROM items i WHERE i.kind='equipment' AND i.is_archived=0 AND i.needs_repair=0
-          AND EXISTS (SELECT 1 FROM stock s WHERE s.item_code=i.code AND s.quantity>0)
+          AND EXISTS (SELECT 1 FROM stock s JOIN locations l ON l.id=s.location_id
+                      WHERE s.item_code=i.code AND s.quantity>0 AND l.type NOT IN ('site','vessel'))
           AND NOT EXISTS (SELECT 1 FROM checkouts c WHERE c.item_code=i.code AND c.returned_at IS NULL)
         """) if count_item(row)]
     groups=defaultdict(lambda:{'deliver':[],'held':[]})
     for venue,name in assignments:
         count=availability[name]
         if count is None:
-            unmatched.append({'name':name,'reason':venue+' · несколько сотрудников с этой фамилией'})
+            unmatched.append({'name':name,'venue':venue,'reason':venue+' · несколько сотрудников с этой фамилией'})
             continue
         person={'name':name}
         if count:
+            if codes is not None:
+                person['camera_codes']=codes[name]
             groups[venue]['held'].append(person)
         else:
             key=camera_name_key(name)
@@ -434,7 +448,8 @@ def camera_preview_data(conn,day,rows):
         equipment_preview_data(conn,day,cameras,held_camera_count,'suggested_camera'))
     if laptops:
         report['laptops']=equipment_preview_data(conn,day,laptops,laptop_count,'suggested_laptop')
-    return report
+    report['available_venues']=sorted({row['venue'] for row in rows if row['venue']},key=str.casefold)
+    return add_packing_to_report(conn,report)
 
 
 def delivery_data(conn,work_date):
@@ -520,6 +535,29 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
             raise HTTPException(400,str(error)) from None
         except (zipfile.BadZipFile,ET.ParseError,KeyError,IndexError,OSError,RuntimeError,zlib.error):
             raise HTTPException(400,'Не удалось прочитать Excel') from None
+
+    @app.get('/api/delivery-schedule/shift-attention')
+    def shift_attention(day:date=Query(...),x_init_data:str=Header(None)):
+        require_admin(x_init_data)
+        with session() as conn:
+            conn.execute('BEGIN')
+            return {'date': day.isoformat(), 'supplies': supply_attention(conn),
+                    'expected_returns': expected_camera_returns(conn, day.isoformat())}
+
+    @app.post('/api/delivery-schedule/camera-packing')
+    def camera_packing(day:date=Form(...), venue:str=Form(...,max_length=160),
+                       name:str=Form(...,max_length=160), code:str=Form(...,max_length=160),
+                       remove:bool=Form(False), file:UploadFile=File(...), x_init_data:str=Header(None)):
+        user = require_admin(x_init_data)
+        work_date = day.isoformat()
+        upload = read_upload(file, preview=True, camera_day=work_date)
+        with transaction() as conn:
+            report = camera_preview_data(conn, work_date, upload['rows'])
+            venue, name, code = plain(venue), plain(name), code.strip()
+            if update_preparation(conn, report, venue, name, code, remove=remove):
+                action = 'Сняли камеру со сборки' if remove else 'Собрали камеру по графику'
+                audit(conn, user, action, f'{work_date} · {venue} · {name} · {code}')
+            return camera_preview_data(conn, work_date, upload['rows'])
 
     @app.post('/api/delivery-schedule/camera-preview')
     def camera_preview(day:date=Form(...),file:UploadFile=File(...),x_init_data:str=Header(None)):

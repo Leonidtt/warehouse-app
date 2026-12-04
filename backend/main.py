@@ -51,7 +51,9 @@ from return_reminders import PLANS, init_return_reminders, queue_return_reminder
 from pwa_assets import render_icon_png
 from delivery_schedule import can_view_delivery_schedule, init_delivery_schedule, register_delivery_schedule
 from frame_stock import register_frames, register_materials
-from stock_room_views import ensure_equipment_location, list_stock_rooms, normalize_location, stock_room_detail
+from stock_room_views import (DESTINATION_LABELS, ensure_equipment_location, equipment_family,
+                              list_stock_rooms, movement_scope, normalize_location,
+                              remember_destinations, stock_room_detail)
 
 import urllib3
 urllib3.disable_warnings()
@@ -70,7 +72,7 @@ except ValueError:
 
 SPREADSHEET_ID = os.environ.get("SPREADSHEET_ID", "").strip()
 
-APP_VERSION = "18.5.18"
+APP_VERSION = "18.6.3"
 app = FastAPI(title="Склад", version=APP_VERSION)
 
 async def notify_admin_about_error(error_text: str, user_info: str = "Неизвестно"):
@@ -441,7 +443,17 @@ def active_item(conn, code):
 
 
 def valid_location(conn, loc):
-    if not conn.execute("SELECT 1 FROM locations WHERE id=?",(loc,)).fetchone(): raise HTTPException(404,"Помещение не найдено")
+    location = conn.execute("SELECT id,name,type FROM locations WHERE id=?", (loc,)).fetchone()
+    if not location:
+        raise HTTPException(404, "Помещение не найдено")
+    return location
+
+
+def internal_location(conn, loc):
+    location = valid_location(conn, loc)
+    if location["type"] in DESTINATION_LABELS:
+        raise HTTPException(409, "Используйте перемещение из склада для площадок и теплоходов")
+    return location
 
 
 def validate_item_fields(name,kind,min_stock,prices):
@@ -510,6 +522,7 @@ class InventoryResult(BaseModel):
     location_id: int
     found: List[str]
     counts: Optional[dict[str,int]] = None
+    equipment_only: bool = False
 class LogErrorRequest(BaseModel):
     error: str
 
@@ -533,7 +546,7 @@ async def log_error(req: LogErrorRequest, x_init_data: Optional[str] = Header(No
 
 @app.get("/api/sync_google")
 def sync_google(sheet_name: Optional[str] = None, x_init_data: Optional[str] = Header(None)):
-    get_user(x_init_data)
+    user = get_user(x_init_data)
     sheet_name = sheet_name or os.environ.get("SHEET_NAME", "").strip() or "кц"
     if sheet_name not in ("кц","тх мск"): raise HTTPException(403,"Лист недоступен")
     if not SPREADSHEET_ID:
@@ -580,10 +593,20 @@ def sync_google(sheet_name: Optional[str] = None, x_init_data: Optional[str] = H
                 
             for i in range(start_idx, len(headers)):
                 h = headers[i].strip() if i < len(headers) else ""
+                if is_th_sheet and re.match(r"^возврат[\s_-]+долга(?=$|[\W_])", h, re.IGNORECASE):
+                    continue
                 if h and i < len(row):
                     record[h] = row[i].strip() if row[i] else ""
             records.append(record)
-            
+
+        if can_view_warehouse(user) and user["role"] == "admin":
+            kind = "vessel" if is_th_sheet else "site"
+            names = [
+                record.get("Название") if is_th_sheet else record.get("Площадка") or record.get("Название")
+                for record in records
+            ]
+            with transaction() as conn:
+                remember_destinations(conn, kind, names)
         return {"status": "ok", "sheet_title": target_sheet.title, "data": records}
     except Exception as e:
         return {"status": "error", "message": "Не удалось прочитать таблицу Google Sheets. Проверьте настройки."}
@@ -727,7 +750,7 @@ def replenish_item(code: str, req: ReplenishRequest, x_init_data: Optional[str] 
     if req.quantity<=0: raise HTTPException(400,"Количество должно быть больше нуля")
     if req.unit_price is not None and (req.unit_price<0 or not math.isfinite(req.unit_price)): raise HTTPException(400,"Некорректная цена")
     with transaction() as conn:
-        item=active_item(conn,code); valid_location(conn,req.location_id)
+        item=active_item(conn,code); internal_location(conn,req.location_id)
         if item["quantity_many"]: raise HTTPException(409,"Сначала укажите точный остаток")
         if item["kind"]=="equipment" and (req.quantity!=1 or conn.execute("SELECT 1 FROM stock WHERE item_code=? AND quantity>0",(code,)).fetchone() or conn.execute("SELECT 1 FROM checkouts WHERE item_code=? AND returned_at IS NULL",(code,)).fetchone()): raise HTTPException(409,"Каждая единица оборудования должна иметь собственный QR-код")
         conn.execute("INSERT INTO stock(item_code,location_id,quantity) VALUES(?,?,?) ON CONFLICT(item_code,location_id) DO UPDATE SET quantity=quantity+excluded.quantity", (code,req.location_id,req.quantity))
@@ -824,8 +847,9 @@ def create_location(req: LocationCreate, x_init_data: Optional[str] = Header(Non
 def update_location(req: LocationUpdate, x_init_data: Optional[str] = Header(None)):
     check_admin(x_init_data)
     with transaction() as conn:
-        old=conn.execute("SELECT name FROM locations WHERE id=?",(req.id,)).fetchone()
-        if not old: raise HTTPException(404,"Помещение не найдено")
+        old = valid_location(conn, req.id)
+        if old["type"] in DESTINATION_LABELS:
+            raise HTTPException(409, "Название берётся из таблицы площадок или теплоходов")
         new_name=req.name.strip()
         if normalize_location(old["name"])=='техника' and normalize_location(new_name)!='техника':
             raise HTTPException(409,"«Техника» закреплён за оборудованием и не может быть переименован")
@@ -894,7 +918,7 @@ def list_items(x_init_data: Optional[str] = Header(None)):
     is_admin = get_user(x_init_data)["role"] == "admin"
     conn = get_conn(x_init_data); items = conn.execute("SELECT i.code,i.name,i.kind,i.min_stock,i.quantity_many,i.needs_repair,i.kit_body,i.kit_lens,i.kit_flash,i.kit_acc,i.kit_add,i.budget_tag,i.serial_number,i.buyout_status,i.category,i.created_at,i.price,i.price_body,i.price_lens,i.price_flash,i.price_acc,i.price_add,CASE WHEN LENGTH(COALESCE(i.photo,''))>0 THEN 1 ELSE 0 END AS has_photo,COALESCE(m.site,'') AS site,COALESCE(m.vessel,'') AS vessel,COALESCE(m.unit,'шт.') AS unit FROM items i LEFT JOIN item_metadata m ON m.code=i.code WHERE i.is_archived=0 ORDER BY i.name").fetchall(); result = []
     stock_map={}; holder_map={}
-    for row in conn.execute("SELECT s.item_code,s.location_id,l.name AS location_name,s.quantity FROM stock s JOIN locations l ON l.id=s.location_id JOIN items i ON i.code=s.item_code WHERE s.quantity>0 OR i.quantity_many=1"):
+    for row in conn.execute("SELECT s.item_code,s.location_id,l.name AS location_name,l.type AS location_type,s.quantity FROM stock s JOIN locations l ON l.id=s.location_id JOIN items i ON i.code=s.item_code WHERE s.quantity>0 OR i.quantity_many=1"):
         v=dict(row); key=v.pop("item_code"); stock_map.setdefault(key,[]).append(v)
     for row in active_checkout_rows(conn):
         v=dict(row); key=v.pop("item_code"); holder_map.setdefault(key,[]).append(v)
@@ -907,6 +931,7 @@ def list_items(x_init_data: Optional[str] = Header(None)):
         item_data = {"code": it["code"], "name": it["name"], "kind": it["kind"], "min_stock": it["min_stock"], "needs_repair": it["needs_repair"], "kit_body": it["kit_body"], "kit_lens": it["kit_lens"], "kit_flash": it["kit_flash"], "kit_acc": it["kit_acc"], "kit_add": it["kit_add"], "budget_tag": it["budget_tag"], "serial_number": it["serial_number"], "buyout_status": it["buyout_status"], "category": it["category"], "total": total, "created_at": c_at, "quantity_many": bool(it["quantity_many"]), "is_low": not it["quantity_many"] and total <= it["min_stock"] and it["min_stock"] > 0 and it["kind"] == "consumable", "stocks": [dict(s) for s in stocks], "holders": [dict(h) for h in holders]}
         
         item_data.update({"has_photo":bool(it["has_photo"]),"site":it["site"],"vessel":it["vessel"],"unit":it["unit"],
+                          "movement_scope": stock_movement_scope(it), "can_checkout": checkout_stock(it, stocks) is not None,
                           "held_camera_count": held_camera_count(it) if it["kind"] == "equipment" else 0})
         if is_admin: 
             item_data["price"] = it["price"]
@@ -929,7 +954,7 @@ def get_item(code: str, x_init_data: Optional[str] = Header(None)):
         WHERE i.code=? AND i.is_archived=0
     """, (code,)).fetchone()
     if not item: conn.close(); raise HTTPException(404, "Товар не найден")
-    stocks = conn.execute("SELECT s.location_id, l.name AS location_name, s.quantity FROM stock s JOIN locations l ON l.id = s.location_id WHERE s.item_code = ? AND (s.quantity > 0 OR ?)", (code, item["quantity_many"])).fetchall()
+    stocks = conn.execute("SELECT s.location_id, l.name AS location_name,l.type AS location_type,s.quantity FROM stock s JOIN locations l ON l.id = s.location_id WHERE s.item_code = ? AND (s.quantity > 0 OR ?)", (code, item["quantity_many"])).fetchall()
     holders = conn.execute("""
         SELECT c.id, c.user_id, u.full_name, c.taken_at, c.taken_for, c.giver_id, g.full_name as giver_name, reminder.plan AS return_plan, handoff.handed_at
         FROM checkouts c 
@@ -960,6 +985,11 @@ def get_item(code: str, x_init_data: Optional[str] = Header(None)):
     result = {"code": item["code"], "name": item["name"], "kind": item["kind"], "min_stock": item["min_stock"], "needs_repair": item["needs_repair"], "kit_body": item["kit_body"], "kit_lens": item["kit_lens"], "kit_flash": item["kit_flash"], "kit_acc": item["kit_acc"], "kit_add": item["kit_add"], "budget_tag": item["budget_tag"], "serial_number": item["serial_number"], "buyout_status": item["buyout_status"], "category": item["category"], "created_at": c_at, "unit": item["unit"], "quantity_many": bool(item["quantity_many"]), "stocks": [dict(s) for s in stocks], "holders": [dict(h, return_plan=PLANS.get(h["return_plan"])) for h in holders]}
     
     result["has_photo"] = bool(item["photo"])
+    result["movement_scope"] = stock_movement_scope(item)
+    result["can_checkout"] = checkout_stock(item, stocks) is not None
+    result["can_book"] = item["kind"] == "equipment" and not item["needs_repair"] and equipment_family(item) != "printer" and not any(
+        stock["location_type"] in DESTINATION_LABELS for stock in stocks
+    )
     if is_admin: 
         result["price"] = item["price"]
         result["price_body"] = item["price_body"]
@@ -1264,7 +1294,7 @@ async def create_item(code: str = Form(""), name: str = Form(...), kind: str = F
         elif location_id == 0:
             location = conn.execute("SELECT id FROM locations ORDER BY id LIMIT 1").fetchone()
             location_id = location["id"] if location else 1
-        valid_location(conn, location_id)
+        internal_location(conn, location_id)
         if flash:
             number,code=flash_number(conn,budget_tag)
             name=str(number)
@@ -1389,13 +1419,30 @@ async def checkout(req: CheckoutRequest, x_init_data: Optional[str] = Header(Non
     return {"status":"ok"}
 
 
+def checkout_stock(item, stocks):
+    if item["kind"] != "equipment" or equipment_family(item) == "printer":
+        return None
+    return next((stock for stock in stocks
+                 if stock["quantity"] > 0 and stock["location_type"] not in DESTINATION_LABELS), None)
+
+
+def stock_movement_scope(item):
+    return None if item["quantity_many"] else movement_scope(item)
+
+
 def _checkout_one(conn,user,code,taken_for,recipient_id=None,*,booking_attempt=False):
     item=active_item(conn,code)
     if item["kind"]!="equipment": raise HTTPException(400,"Это расходник")
+    if equipment_family(item) == "printer":
+        raise HTTPException(409,"Принтер можно закрепить за площадкой или теплоходом")
     if item["needs_repair"]: raise HTTPException(400,"Товар в ремонте")
     if conn.execute("SELECT 1 FROM checkouts WHERE item_code=? AND returned_at IS NULL",(code,)).fetchone(): raise HTTPException(409,"Уже выдано")
-    stock=conn.execute("SELECT location_id FROM stock WHERE item_code=? AND quantity>0 ORDER BY location_id LIMIT 1",(code,)).fetchone()
-    if not stock: raise HTTPException(409,"Нет в наличии")
+    stock = checkout_stock(item, conn.execute("""
+        SELECT s.location_id,s.quantity,l.type AS location_type FROM stock s
+        JOIN locations l ON l.id=s.location_id WHERE s.item_code=? AND s.quantity>0
+        ORDER BY s.location_id
+    """, (code,)))
+    if not stock: raise HTTPException(409,"Техника недоступна на складе")
     taken_for = recipient_name(taken_for)
     if len(taken_for) > 150:
         raise HTTPException(400, "Укажите имя получателя до 150 символов")
@@ -1456,14 +1503,37 @@ async def return_item(code: str, x_init_data: Optional[str] = Header(None)):
 
 @app.post("/api/move")
 def move_item(req: MoveRequest, x_init_data: Optional[str] = Header(None)):
-    user=get_user(x_init_data)
+    user=check_warehouse_view(x_init_data)
     with transaction() as conn: _move_one(conn,user,req.code,req.from_location,req.to_location,req.quantity)
     return {"status":"ok"}
 
 
 def _move_one(conn,user,code,source,dest,quantity):
     if quantity<=0 or source==dest: raise HTTPException(400,"Проверьте количество и помещения")
-    active_item(conn,code); valid_location(conn,source); valid_location(conn,dest)
+    item = active_item(conn, code)
+    origin = valid_location(conn, source)
+    destination = valid_location(conn, dest)
+    outside = origin["type"] in DESTINATION_LABELS or destination["type"] in DESTINATION_LABELS
+    if outside and (user["role"] != "admin" or not user["is_registered"]):
+        raise HTTPException(403,"Перемещения между складом, площадками и теплоходами доступны администраторам")
+    scope = stock_movement_scope(item)
+    if item["kind"] == "equipment":
+        if scope != "equipment" or not outside:
+            raise HTTPException(409,"На площадках и теплоходах закрепляются ноутбуки и принтеры")
+        if quantity != 1 or item["needs_repair"] or conn.execute(
+            "SELECT 1 FROM checkouts WHERE item_code=? AND returned_at IS NULL", (code,)
+        ).fetchone():
+            raise HTTPException(409,"Переместить можно одну свободную единицу техники")
+        if destination["type"] in DESTINATION_LABELS and conn.execute(
+            "SELECT 1 FROM bookings WHERE item_code=? AND date_to>=date('now')", (code,)
+        ).fetchone():
+            raise HTTPException(409,"У техники есть действующая бронь")
+    elif not scope:
+        raise HTTPException(409,"Сначала укажите точный остаток")
+    elif destination["type"] in DESTINATION_LABELS and scope == "warehouse":
+        raise HTTPException(409,"Бумага, рамки и винил учитываются отдельно")
+    elif normalize_location(destination["name"]) == "техника":
+        raise HTTPException(409,"Помещение «Техника» предназначено для оборудования")
     row=conn.execute("SELECT quantity FROM stock WHERE item_code=? AND location_id=?",(code,source)).fetchone()
     if not row or row[0]<quantity: raise HTTPException(400,"Недостаточно товара")
     conn.execute("UPDATE stock SET quantity=quantity-? WHERE item_code=? AND location_id=?",(quantity,code,source))
@@ -1473,7 +1543,7 @@ def _move_one(conn,user,code,source,dest,quantity):
 
 @app.post("/api/move_batch")
 def move_batch(req: BatchMoveRequest, x_init_data: Optional[str] = Header(None)):
-    user=get_user(x_init_data); errors=[]; count=0
+    user=check_warehouse_view(x_init_data); errors=[]; count=0
     with transaction() as conn:
         for code in dict.fromkeys(req.codes):
             try: _move_one(conn,user,code,req.from_location,req.to_location,1); count+=1
@@ -1512,7 +1582,13 @@ def create_booking(req: BookingRequest, x_init_data: Optional[str] = Header(None
     if start>end or start<date.today(): raise HTTPException(400,"Проверьте даты бронирования")
     with transaction() as conn:
         item=active_item(conn,req.code)
-        if item["kind"]!="equipment" or item["needs_repair"]: raise HTTPException(409,"Бронирование недоступно")
+        if item["kind"]!="equipment" or item["needs_repair"] or equipment_family(item) == "printer":
+            raise HTTPException(409,"Бронирование недоступно")
+        if conn.execute("""
+            SELECT 1 FROM stock s JOIN locations l ON l.id=s.location_id
+            WHERE s.item_code=? AND s.quantity>0 AND l.type IN ('site','vessel')
+        """, (req.code,)).fetchone():
+            raise HTTPException(409,"Техника закреплена за площадкой или теплоходом")
         if conn.execute("SELECT 1 FROM bookings WHERE item_code=? AND date_from<=? AND date_to>=?",(req.code,end.isoformat(),start.isoformat())).fetchone(): raise HTTPException(409,"Оборудование уже забронировано на эти даты")
         conn.execute("INSERT INTO bookings(item_code,user_id,date_from,date_to) VALUES(?,?,?,?)",(req.code,user["tg_id"],start.isoformat(),end.isoformat()))
     return {"status":"ok"}
@@ -1541,20 +1617,53 @@ def clear_database(x_init_data: Optional[str] = Header(None)):
 def inventory_finish(req: InventoryResult, x_init_data: Optional[str] = Header(None)):
     user=check_admin(x_init_data)
     with transaction() as conn:
-        valid_location(conn,req.location_id)
-        rows=conn.execute("SELECT s.item_code,s.quantity,i.kind,i.name FROM stock s JOIN items i ON i.code=s.item_code WHERE s.location_id=? AND s.quantity>0 AND i.is_archived=0",(req.location_id,)).fetchall()
+        location = valid_location(conn, req.location_id)
+        all_internal_equipment = req.equipment_only and normalize_location(location["name"]) == "техника"
+        rows = conn.execute("""
+            SELECT s.item_code,SUM(s.quantity) AS quantity,i.kind,i.name
+            FROM stock s JOIN items i ON i.code=s.item_code JOIN locations l ON l.id=s.location_id
+            WHERE (s.location_id=? OR (? AND l.type NOT IN ('site','vessel')))
+              AND s.quantity>0 AND i.is_archived=0 AND (NOT ? OR i.kind='equipment')
+              AND (NOT ? OR NOT EXISTS (
+                  SELECT 1 FROM checkouts c WHERE c.item_code=i.code AND c.returned_at IS NULL
+              ))
+            GROUP BY s.item_code ORDER BY i.name,i.code
+        """, (req.location_id, all_internal_equipment, req.equipment_only, req.equipment_only)).fetchall()
         expected={r["item_code"]:r for r in rows}
-        actual=req.counts if req.counts is not None else {c:expected[c]["quantity"] if c in expected else 1 for c in req.found}
+        if req.equipment_only:
+            if len(req.found)>3000 or any(not code.strip() or len(code)>250 for code in req.found):
+                raise HTTPException(400,"Проверьте список отсканированных кодов")
+            actual={code.strip():1 for code in req.found}
+        else:
+            actual=req.counts if req.counts is not None else {c:expected[c]["quantity"] if c in expected else 1 for c in req.found}
         if any(q<0 or q>1000000 for q in actual.values()): raise HTTPException(400,"Некорректное количество")
         missing=[c for c,r in expected.items() if actual.get(c,0)<r["quantity"]]
         extra=[c for c,q in actual.items() if q>(expected[c]["quantity"] if c in expected else 0)]
         differences=[{"code":c,"expected":expected[c]["quantity"] if c in expected else 0,"actual":actual.get(c,0)} for c in dict.fromkeys(missing+extra)]
-        for c in missing:
-            if expected[c]["kind"]=="equipment" and actual.get(c,0)==0: conn.execute("INSERT INTO lost_items(item_code,user_id) VALUES(?,?)",(c,user["tg_id"]))
         report={"status":"ok","missing":missing,"extra":extra,"differences":differences}
+        if req.equipment_only:
+            report.update(equipment_only=True, expected_count=len(expected),
+                          matched_count=sum(actual.get(code,0)==row["quantity"] for code,row in expected.items()),
+                          scanned=list(actual), extra_details=[inventory_extra(conn,code) for code in extra])
+        else:
+            for c in missing:
+                if expected[c]["kind"]=="equipment" and actual.get(c,0)==0: conn.execute("INSERT INTO lost_items(item_code,user_id) VALUES(?,?)",(c,user["tg_id"]))
         conn.execute("INSERT INTO inventory_runs(location_id,user_id,report) VALUES(?,?,?)",(req.location_id,user["tg_id"],json.dumps(report,ensure_ascii=False)))
         audit(conn,user,"Инвентаризация",req.location_id)
     return report
+
+
+def inventory_extra(conn, code):
+    item=conn.execute("SELECT name,kind FROM items WHERE code=? AND is_archived=0", (code,)).fetchone()
+    if not item:
+        return {"code":code,"name":code,"status":"Код не найден"}
+    if item["kind"]!="equipment":
+        return {"code":code,"name":item["name"],"status":"Расходный материал"}
+    checkout=conn.execute("SELECT 1 FROM checkouts WHERE item_code=? AND returned_at IS NULL", (code,)).fetchone()
+    places=[row[0] for row in conn.execute("""SELECT l.name FROM stock s JOIN locations l ON l.id=s.location_id
+               WHERE s.item_code=? AND s.quantity>0 ORDER BY l.name""", (code,))]
+    status="На руках" if checkout else "Числится: "+", ".join(places) if places else "Нет остатка в приложении"
+    return {"code":code,"name":item["name"],"status":status}
 
 @app.get('/api/inventory_runs')
 def inventory_runs(x_init_data:Optional[str]=Header(None)):
