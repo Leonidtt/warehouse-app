@@ -17,6 +17,65 @@ sys.path[:0] = [str(ROOT / 'backend'), str(ROOT / 'backend/tests')]
 from test_shift_workflow import ADMIN_SESSION, EMPLOYEE_SESSION, FIRST_SITE, TODAY, disposable_beta, synthetic_workbook
 
 
+def check_shared_layout(page, screenshots):
+    catalog = page.locator('.beta-catalog-controls')
+    sort = catalog.locator('.r186-sort-select')
+    filters = catalog.get_by_role('button', name='Фильтры товаров')
+    supplies = catalog.get_by_role('button', name='Расходники')
+    for width in (320, 390, 430):
+        page.set_viewport_size({'width': width, 'height': 844})
+        expect(sort).to_be_visible()
+        sort_box, filter_box, supplies_box = [item.bounding_box() for item in (sort, filters, supplies)]
+        assert abs(sort_box['width'] - filter_box['width']) <= 1, (width, sort_box, filter_box)
+        assert abs(sort_box['height'] - filter_box['height']) <= 1, (width, sort_box, filter_box)
+        assert abs(supplies_box['x'] - filter_box['x']) <= 1, (width, supplies_box, filter_box)
+        assert abs(supplies_box['width'] - filter_box['width']) <= 1, (width, supplies_box, filter_box)
+        gap = catalog.evaluate('(node) => parseFloat(getComputedStyle(node).rowGap)')
+        assert abs(sort_box['y'] - (supplies_box['y'] + supplies_box['height']) - gap) <= 1
+    page.set_viewport_size({'width': 390, 'height': 844})
+    filters.click()
+    expect(filters).to_have_attribute('aria-expanded', 'true')
+    expect(catalog.get_by_label('Помещение')).to_be_visible()
+    filters.click()
+    expect(filters).to_have_attribute('aria-expanded', 'false')
+
+    if screenshots:
+        screenshots.mkdir(parents=True, exist_ok=True)
+        catalog.screenshot(path=screenshots/'catalog-controls.png', animations='disabled')
+
+    page.locator('#nav-th').click()
+    vessel = page.locator('#th-list article').filter(has_text='Судно А')
+    expect(vessel).to_be_visible()
+    label = vessel.get_by_text('Запас бумаги', exact=True)
+    value = vessel.get_by_text('Две полные упаковки', exact=True)
+    for theme in ('light', 'dark'):
+        page.evaluate('(theme) => { document.documentElement.dataset.theme = theme; }', theme)
+        for width in (320, 390):
+            page.set_viewport_size({'width': width, 'height': 844})
+            expect(label).to_be_visible()
+            assert label.evaluate('(node) => parseFloat(getComputedStyle(node).fontSize)') >= 15
+            assert label.bounding_box()['y'] < value.bounding_box()['y']
+            assert vessel.evaluate('(card) => card.scrollWidth <= card.clientWidth + 1')
+        if screenshots:
+            vessel.screenshot(path=screenshots/f'vessel-{theme}.png', animations='disabled')
+
+    page.locator('#screen-th').get_by_role('button', name='Нужно привезти', exact=False).click()
+    expect(page.locator('#th-list article')).to_have_count(1)
+    for nav in ('platforms', 'rooms', 'buyout-sheet', 'settings'):
+        page.locator(f'#nav-{nav}').click()
+        section = page.locator(f'#screen-{nav}')
+        expect(section).to_be_visible()
+        if nav == 'platforms':
+            expect(section.get_by_text(FIRST_SITE, exact=True)).to_be_visible()
+        if nav == 'buyout-sheet':
+            expect(section.get_by_text('Тестов', exact=True)).to_be_visible()
+        assert section.evaluate('(node) => node.scrollWidth <= node.clientWidth + 1'), nav
+        if screenshots:
+            page.screenshot(path=screenshots/f'{nav}-dark.png', animations='disabled')
+    page.locator('#nav-main').click()
+    expect(catalog).to_be_visible()
+
+
 def check_beta(browser, origin, module, screenshots):
     context = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
     context.add_cookies([{'name': module.WEB_COOKIE, 'value': ADMIN_SESSION, 'url': origin}])
@@ -25,14 +84,7 @@ def check_beta(browser, origin, module, screenshots):
     page.goto(origin+'/pwa/', wait_until='domcontentloaded')
     expect(page.locator('#screen-main')).to_be_visible()
     sort = page.locator('#screen-main button.r186-sort-select')
-    filters = page.get_by_role('button', name='Фильтры товаров')
-    for width in (320, 390, 430):
-        page.set_viewport_size({'width': width, 'height': 844})
-        expect(sort).to_be_visible()
-        first, second = sort.bounding_box(), filters.bounding_box()
-        assert abs(first['width'] - second['width']) <= 1, (width, first, second)
-        assert abs(first['height'] - second['height']) <= 1, (width, first, second)
-    page.set_viewport_size({'width': 390, 'height': 844})
+    check_shared_layout(page, screenshots)
     rest_border = sort.evaluate('(node) => getComputedStyle(node).borderColor')
     sort.click()
     expect(sort).to_have_attribute('aria-expanded', 'true')
@@ -132,11 +184,23 @@ def main():
         @module.app.middleware('http')
         async def test_sheets(request, call_next):
             if request.url.path == '/api/sync_google':
+                if request.query_params.get('sheet_name') == 'кц':
+                    return JSONResponse({'status': 'ok', 'data': [
+                        {'Площадка': FIRST_SITE, 'Дата': TODAY.strftime('%d.%m.%Y'),
+                         'чего не хватает': 'Всё есть', 'счетчик': 100},
+                    ]})
                 return JSONResponse({'status': 'ok', 'data': [
-                    {'Название': 'Судно А', 'Дата': TODAY.strftime('%d.%m.%Y'), 'Что просят': 'Довезти винил'},
+                    {'Название': 'Судно А', 'Дата': TODAY.strftime('%d.%m.%Y'), 'Что просят': 'Довезти винил',
+                     'Счётчик': 12345, 'Запас бумаги': 'Две полные упаковки', 'Винил': 41, 'Рамки': 100},
                     {'Название': 'Судно Б', 'Дата': TODAY.strftime('%d.%m.%Y'), 'Что просят': 'Всё есть'},
                     {'Название': 'Судно В', 'Дата': TODAY.strftime('%d.%m.%Y'), 'Возврат долга': 'Не хватает оплаты'},
                 ]})
+            if request.url.path == '/api/beta/buyout-sheet':
+                return JSONResponse({'snapshot': {
+                    'synced_at': TODAY.isoformat(),
+                    'rows': [['Фамилия', 'Модель', 'Сумма', 'Остаток'],
+                             ['Тестов', 'Тестовый комплект', '10000', '5000']],
+                }})
             return await call_next(request)
 
         listener.bind(('127.0.0.1', 0))
