@@ -1,19 +1,26 @@
 /* Staff rota and equipment delivery plan. */
-function scheduleWorkbookStorage(owner,file){
-  return new Promise((resolve,reject)=>{
+async function scheduleWorkbookStorage(owner,file){
+  const record=file===undefined?undefined:{
+    bytes:await file.arrayBuffer(),name:file.name,type:file.type,lastModified:file.lastModified,
+  };
+  const saved=await new Promise((resolve,reject)=>{
     const open=indexedDB.open('warehouse-beta-schedules',1);
     open.onupgradeneeded=()=>open.result.createObjectStore('workbooks');
     open.onerror=()=>reject(open.error);
     open.onsuccess=()=>{
       const db=open.result;
-      const write=file!==undefined;
+      const write=record!==undefined;
       const transaction=db.transaction('workbooks',write?'readwrite':'readonly');
       const store=transaction.objectStore('workbooks');
-      const operation=write?store.put(file,owner):store.get(owner);
+      const operation=write?store.put(record,owner):store.get(owner);
       transaction.oncomplete=()=>{db.close();resolve(operation.result);};
       transaction.onabort=()=>{db.close();reject(transaction.error);};
     };
   });
+  if(saved?.bytes instanceof ArrayBuffer){
+    return new File([saved.bytes],saved.name,{type:saved.type,lastModified:saved.lastModified});
+  }
+  return saved instanceof File?saved:null;
 }
 
 function installDeliverySchedule(){
@@ -138,13 +145,17 @@ function installDeliverySchedule(){
   if(activity)activity.after(camera.panel);else main.querySelector('#items-list')?.before(camera.panel);
   const staff=installStaffSchedule(camera.panel,options);
   const panels=[camera,staff];
+  const attention=installShiftAttention(camera.panel,{el,localDate,permitted,
+    getWorkbook:()=>workbookFile,openCamera:day=>camera.openForDate(day)});
   function useWorkbook(file,data){
     workbookFile=file;
     for(const panel of panels)panel.setWorkbook(file,data);
+    attention.refresh();
   }
   function updateAccess(){
     const next=permitted()?String(currentUser.tg_id):null;
     for(const panel of panels)panel.setAccess(next!==null);
+    attention.setAccess(next!==null);
     if(next===owner)return;
     owner=next;
     const revision=++accountRequest;
@@ -220,6 +231,105 @@ function installDeliverySchedule(){
   loadItems=async(...args)=>{const result=await loadBefore(...args);updateAccess();return result;};
 }
 
+function installShiftAttention(anchor,{el,localDate,permitted,getWorkbook,openCamera}){
+  const panel=el('details','delivery-panel shift-attention-panel hidden');
+  panel.id='shift-attention';
+  const heading=el('summary','delivery-heading');
+  heading.append(el('strong','r184-admin-dot r184-admin-inline','Сводка на смену'));
+  const body=el('div','delivery-body');
+  const content=el('div','shift-attention-content');
+  const refresh=el('button','secondary delivery-control','Обновить сводку');
+  refresh.type='button';
+  const status=el('p','delivery-source');
+  status.setAttribute('role','status');
+  body.append(refresh,status,content);
+  panel.append(heading,body);
+  anchor.before(panel);
+  let revision=0;
+
+  function section(title,rows,note){
+    const part=el('section','shift-attention-group');
+    part.append(el('h4','',title));
+    if(note)part.append(el('p','delivery-muted',note));
+    function taskList(entries){
+      const list=el('ul');
+      for(const [name,detail] of entries){
+        const row=el('li');
+        row.append(el('strong','',name));
+        if(detail)row.append(el('span','',detail));
+        list.append(row);
+      }
+      return list;
+    }
+    if(rows.length)part.append(taskList(rows.slice(0,5)));
+    if(rows.length>5){
+      const more=el('details','shift-attention-more');
+      more.append(el('summary','','Ещё '+(rows.length-5)),taskList(rows.slice(5)));
+      part.append(more);
+    }
+    return part;
+  }
+
+  async function render(){
+    if(!panel.open||!permitted())return;
+    const request=++revision,day=localDate(),file=getWorkbook();
+    const stored=new FormData();
+    if(file){stored.append('day',day);stored.append('file',file);}
+    refresh.disabled=true;
+    content.replaceChildren();
+    status.textContent='Обновляем данные на смену…';
+    const [warehouse,cameras,vessels]=await Promise.allSettled([
+      api('/api/delivery-schedule/shift-attention?day='+day),
+      file?api('/api/delivery-schedule/camera-preview',{method:'POST',body:stored}):null,
+      window.warehouseVesselAttention?.(),
+    ]);
+    if(request!==revision||!permitted())return;
+    refresh.disabled=false;
+    status.textContent=new Intl.DateTimeFormat('ru-RU',{dateStyle:'long',timeZone:'UTC'})
+      .format(new Date(day+'T12:00:00Z'))+' · Москва';
+    const report=cameras.status==='fulfilled'?cameras.value:null;
+    const pending=report?.venues.flatMap(venue=>venue.deliver
+      .filter(person=>!person.packed_camera||person.packed_camera.issue)
+      .map(person=>[person.name,venue.name+(person.packed_camera?.issue?' · '+person.packed_camera.issue:'')]))||[];
+    const reviews=report?.unmatched.map(person=>[person.name,'Уточнить: '+person.reason])||[];
+    const cameraNote=report?(pending.length||reviews.length?'':'Все подтверждённые камеры подготовлены или уже на руках.'):
+      file?(cameras.reason?.message||'Сверка камер недоступна.'):'Загрузите Excel с графиком на сегодня.';
+    const cameraSection=section('Камеры к смене',[...pending,...reviews],cameraNote);
+    const cameraButton=el('button','secondary delivery-control','Открыть сверку камер');
+    cameraButton.type='button';cameraButton.onclick=()=>openCamera(day);
+    cameraSection.append(cameraButton);
+    content.append(cameraSection);
+    const stock=warehouse.status==='fulfilled'?warehouse.value:null;
+    const returns=stock?.expected_returns.map(row=>[row.code+' · '+row.model,
+      [row.name,row.date===day?'К этой смене':'Ожидали '+row.date.split('-').reverse().join('.')].filter(Boolean).join(' · ')])||[];
+    content.append(section('Ожидаем возврат камер',returns,
+      stock?(returns.length?'':'Нет отмеченных возвратов.'):'Не удалось получить данные о возвратах.'));
+    const boats=vessels.status==='fulfilled'?vessels.value:null;
+    const needs=boats?.requests.map(row=>{
+      const values=[row.status,...row.deliveryFields.map(([,value])=>String(value))].filter(Boolean);
+      return [row.name,[...new Set(values)].join(' · ')+(row.date?' · '+row.date:'')];
+    })||[];
+    const vesselNote=boats?.fresh?(needs.length?'':'Нет заявок на доставку.'):
+      boats?.stamp?'Обновление недоступно. Показаны последние данные от '+new Date(boats.stamp).toLocaleString('ru-RU')+'.':
+      'Свежие данные о заявках недоступны.';
+    content.append(section('Теплоходы · нужно привезти',needs,vesselNote));
+    const supplies=stock?.supplies.map(row=>[row.name,row.quantity===null?'Не посчитано':
+      row.quantity+' '+(row.unit||'шт.')+' · минимум '+row.minimum])||[];
+    content.append(section('Расходники',supplies,
+      stock?(supplies.length?'':'Нет позиций, требующих проверки.'):'Не удалось получить остатки.'));
+  }
+
+  refresh.onclick=render;
+  panel.addEventListener('toggle',()=>{if(panel.open)render();});
+  return {
+    refresh:render,
+    setAccess(show){
+      panel.classList.toggle('hidden',!show);
+      if(!show){++revision;panel.open=false;content.replaceChildren();status.textContent='';}
+    },
+  };
+}
+
 function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbookPicker,importWorkbook,datePreference}){
   const panel=el('details','delivery-panel camera-schedule-panel hidden');
   panel.id='camera-schedule-entry';
@@ -253,6 +363,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
   body.append(form,upload.input,filename,uploadStatus,upload.browser,status,result);
   panel.append(heading,body);
   let workbook=null,uploading=false,comparing=false,revision=0,imageOverlay=null;
+  const openVenues=new Set();
   const updateControls=()=>{
     upload.control.disabled=uploading;
     day.disabled=comparing;
@@ -394,6 +505,100 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
     return lines;
   }
 
+  async function setPreparation(report,venue,name,code,remove=false){
+    if(comparing||currentUser?.preview_role||!permitted()||!workbook||day.value!==report.date||!code)return;
+    const request=++revision;
+    const data=new FormData();
+    for(const [key,value] of Object.entries({day:report.date,venue,name,code,remove,file:workbook}))data.append(key,value);
+    comparing=true;
+    updateControls();
+    result.setAttribute('aria-busy','true');
+    status.textContent=remove?'Снимаем камеру со сборки…':'Сохраняем сборку…';
+    try{
+      const fresh=await api('/api/delivery-schedule/camera-packing',{method:'POST',body:data});
+      if(request!==revision||!permitted())return;
+      renderCameraSchedule(result,fresh);
+      status.textContent=remove?'Камера снята со сборки.':'Камера добавлена в сборку.';
+    }catch(error){
+      if(request===revision)status.textContent=error.message;
+    }finally{
+      if(request===revision){
+        comparing=false;
+        result.removeAttribute('aria-busy');
+        updateControls();
+      }
+    }
+  }
+
+  function renderPacking(report){
+    const pack=el('section','camera-packing');
+    pack.append(el('h4','','Сборка по площадкам'));
+    for(const venue of report.venues){
+      const panel=el('details','camera-packing-venue');
+      const prepared=venue.deliver.filter(person=>person.packed_camera&&!person.packed_camera.issue).length;
+      panel.open=openVenues.has(venue.name);
+      panel.addEventListener('toggle',()=>{
+        if(!panel.isConnected)return;
+        if(panel.open)openVenues.add(venue.name);else openVenues.delete(venue.name);
+      });
+      const summary=el('summary');
+      summary.append(el('strong','',venue.name),el('span','',
+        venue.deliver.length?'Собрано '+prepared+' из '+venue.deliver.length:'На руках · '+venue.held.length));
+      panel.append(summary);
+      const rows=el('div','camera-packing-rows');
+      for(const person of venue.deliver){
+        const row=el('div','camera-packing-row');
+        const description=el('div');
+        const camera=person.packed_camera;
+        description.append(el('strong','',person.name),el('span',camera?.issue?'camera-packing-issue':'',
+          camera?[camera.code,camera.issue||'Собрано'].join(' · '):
+            person.suggested_camera?'Подготовить · '+person.suggested_camera.code:'Подготовить камеру'));
+        const action=el('button','secondary delivery-control',camera?'Снять':'Сканировать QR');
+        action.type='button';
+        action.setAttribute('aria-label',action.textContent+' · '+person.name);
+        action.onclick=()=>camera?
+          setPreparation(report,venue.name,person.name,camera.code,true):
+          scan17(code=>setPreparation(report,venue.name,person.name,code));
+        row.append(description);
+        if(!currentUser?.preview_role)row.append(action);
+        rows.append(row);
+      }
+      for(const person of venue.held){
+        const row=el('div','camera-packing-row');
+        row.append(el('strong','',person.name),el('span','camera-packing-held',
+          'Уже на руках'+(person.camera_codes?.length?' · '+person.camera_codes.join(', '):'')));
+        rows.append(row);
+      }
+      panel.append(rows);
+      pack.append(panel);
+    }
+    for(const person of report.other_preparations||[]){
+      const row=el('div','camera-packing-row camera-packing-other');
+      const description=el('div');
+      description.append(el('strong','',person.name),el('span','camera-packing-issue',
+        'Вне текущей сверки · '+person.venue+' · '+person.code));
+      const action=el('button','secondary delivery-control','Снять');
+      action.type='button';
+      action.setAttribute('aria-label','Снять · '+person.name);
+      action.onclick=()=>setPreparation(report,person.venue,person.name,person.code,true);
+      row.append(description);
+      if(!currentUser?.preview_role)row.append(action);
+      pack.append(row);
+    }
+    if(report.expected_returns?.length){
+      const waiting=el('details','camera-packing-venue');
+      const heading=el('summary');
+      heading.append(el('strong','','Ожидаем возврат'),el('span','',report.expected_returns.length));
+      waiting.append(heading);
+      const list=el('ul','camera-packing-waiting');
+      for(const row of report.expected_returns)list.append(el('li','',
+        [row.code,row.model,row.name].filter(Boolean).join(' · ')));
+      waiting.append(list);
+      pack.append(waiting);
+    }
+    if(pack.children.length>1)result.append(pack);
+  }
+
   function renderCameraSchedule(result, report){
     imageOverlay?.remove();
     const date=cameraScheduleDate(report.date);
@@ -433,6 +638,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
     };
     actions.append(image);
     result.replaceChildren(actions,card);
+    renderPacking(report);
     if(reviews.length){
       const review=el('details','camera-schedule-review');
       const count=reviews.reduce((total,[data])=>total+data.unmatched.length,0);
@@ -459,7 +665,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
       [...candidates].sort((a,b)=>a.localeCompare(b,'ru')).forEach(n=>name.add(new Option(n,n)));
       for(const [v,t] of [['exclude','Не учитывать на эту дату'],['held','Камера уже на руках'],['delivery','Нужно привезти камеру'],['venue','Изменить площадку'],['reset','Сбросить ручные изменения']])action.add(new Option(t,v));
       venue.add(new Option('Выберите площадку',''));
-      for(const v of report.venues)venue.add(new Option(v.name,v.name));
+      for(const v of report.available_venues||[])venue.add(new Option(v,v));
       for(const p of exclusions)if(p.venue&&!Array.from(venue.options).some(o=>o.value===p.venue))venue.add(new Option(p.venue,p.venue));
       venue.classList.add('hidden');
       const save=el('button','secondary','Применить');
@@ -515,6 +721,8 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
     comparing=false;
     imageOverlay?.remove();
     result.replaceChildren();
+    result.removeAttribute('aria-busy');
+    openVenues.clear();
     status.textContent='';
     updateControls();
   }
@@ -556,6 +764,12 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
   });
   const controller={
     panel,
+    openForDate(value){
+      if(day.value!==value){day.value=value;day.onchange();}
+      panel.open=true;
+      panel.scrollIntoView({block:'start'});
+      compare();
+    },
     setAccess(show){
       panel.classList.toggle('hidden',!show);
       if(!show)panel.open=false;

@@ -48,10 +48,12 @@ def apply_camera_overrides(conn, report):
             person['manual'] = True
             corrections.append({'name':person['name'],'venue':change['venue'],'state':change['state']})
         if not venue or state not in ('delivery','held'):
-            unmatched.append({'name':person['name'],'reason':reason or 'Уточните площадку и наличие камеры'})
+            unmatched.append({'name':person['name'],'venue':venue,'reason':reason or 'Уточните площадку и наличие камеры'})
             return
         if state == 'held' or (change and change['state'] == 'delivery'):
             person.pop('suggested_camera',None)
+        if state != 'held':
+            person.pop('camera_codes',None)
         groups[venue]['held' if state == 'held' else 'deliver'].append(person)
 
     for group in report['venues']:
@@ -60,7 +62,7 @@ def apply_camera_overrides(conn, report):
         for person in group['held']:
             place(person,group['name'],'held')
     for person in report['unmatched']:
-        place({'name':person['name']},'', '',person['reason'])
+        place({'name':person['name']},person.get('venue',''),'',person['reason'])
     venues = [dict(name=name, **group) for name,group in sorted(groups.items(),key=lambda p:(-len(p[1]['deliver']),p[0].casefold()))]
     return dict(report,venues=venues,unmatched=unmatched,excluded=excluded,corrections=corrections,
                 deliver=sum(len(v['deliver']) for v in venues),held=sum(len(v['held']) for v in venues),

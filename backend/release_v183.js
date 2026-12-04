@@ -26,8 +26,9 @@ function installRelease183(){
     const loc=document.createElement('select');
     loc.setAttribute('aria-label','Помещение для возврата');
     loc.add(new Option('Выберите помещение',''));
-    for(const l of locations)loc.add(new Option(l.name,l.id));
-    if(locations.length===1)loc.value=locations[0].id;
+    const storage=locations.filter(location=>!isRemoteLocation(location)&&!isEquipmentRoom(location));
+    for(const location of storage)loc.add(new Option(location.name,location.id));
+    if(storage.length===1)loc.value=storage[0].id;
     const qty=document.createElement('input');
     qty.type='number';
     qty.min='1';

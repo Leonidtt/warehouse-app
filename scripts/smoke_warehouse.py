@@ -16,7 +16,7 @@ from contextlib import closing
 from datetime import date, timedelta
 from io import BytesIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import httpx
 from fastapi.testclient import TestClient
@@ -263,6 +263,8 @@ class WarehouseSmokeTest(unittest.TestCase):
             sheet.cell(row, 1, name)
             sheet.cell(row, 3, marker)
             sheet.cell(row, 4, assignment).fill = fill
+        sheet['A33'].fill = fill
+        sheet['D33'].fill = PatternFill()
         raw = BytesIO()
         workbook.save(raw)
 
@@ -311,6 +313,7 @@ class WarehouseSmokeTest(unittest.TestCase):
         cameras = report['venues'][0]
         laptops = report['laptops']['venues'][0]
         self.assertEqual([person['name'] for person in cameras['held']], ['Соколова'])
+        self.assertEqual(cameras['held'][0]['camera_codes'], ['CAM'])
         self.assertEqual([person['name'] for person in cameras['deliver']], ['Орлова', 'Иванова'])
         self.assertEqual([person['name'] for person in laptops['held']], ['Петрова'])
         self.assertEqual([person['name'] for person in laptops['deliver']], ['Соколова', 'Котова', 'Иванова'])
@@ -318,6 +321,23 @@ class WarehouseSmokeTest(unittest.TestCase):
         self.assertEqual(report['laptops']['stock'], 1)
         self.assertEqual(laptops['deliver'][0]['suggested_laptop']['code'], 'SHELF-LAP')
         self.assertEqual(report['laptops']['unmatched'], [{'name': 'Белова', 'reason': 'Выходной'}])
+
+        packing_path = '/api/delivery-schedule/camera-packing'
+        packing = {**data, 'venue': 'Площадка', 'name': 'Орлова', 'code': 'SHELF-CAM'}
+        self.assertEqual(self.client.post(packing_path, headers=employee, data=packing, files=upload).status_code, 403)
+        packed = self.client.post(packing_path, headers=admin, data=packing, files=upload)
+        self.assertEqual(packed.status_code, 200, packed.text)
+        self.assertEqual(packed.json()['venues'][0]['deliver'][0]['packed_camera']['code'], 'SHELF-CAM')
+        self.assertEqual(packed.json()['laptops'], report['laptops'])
+        packed_again = self.client.post(path, headers=admin, data=data, files=upload).json()
+        self.assertEqual(packed_again['held'], report['held'])
+        self.assertEqual(packed_again['venues'][0]['deliver'][0]['packed_camera']['code'], 'SHELF-CAM')
+        duplicate = self.client.post(packing_path, headers=admin, data={**packing, 'name': 'Иванова'}, files=upload)
+        self.assertEqual(duplicate.status_code, 409)
+        removed = self.client.post(packing_path, headers=admin, data={**packing, 'remove': True}, files=upload)
+        self.assertEqual(removed.status_code, 200, removed.text)
+        self.assertNotIn('packed_camera', removed.json()['venues'][0]['deliver'][0])
+        self.assertEqual(self.client.get('/api/delivery-schedule/shift-attention', params=data, headers=admin).status_code, 200)
 
         correction = self.client.post('/api/delivery-schedule/camera-correction', headers=admin, files=upload,
                                       data={**data, 'name': 'Соколова', 'action': 'exclude'})
@@ -480,6 +500,96 @@ class WarehouseSmokeTest(unittest.TestCase):
                     self.assertEqual(self.client.get(path, headers=denied).status_code, 403, path)
         for path in paths:
             self.assertEqual(self.client.get(path).status_code, 401, path)
+
+    def test_placements_and_equipment_inventory(self):
+        with self.main['transaction']() as conn:
+            conn.executemany("INSERT INTO users(tg_id,full_name,role,is_registered) VALUES(?,?,?,1)", [
+                (1, 'Admin', 'admin'), (2, 'Employee', 'employee'),
+            ])
+            for name, uid in [('placements-admin', 1), ('placements-staff', 2)]:
+                conn.execute("INSERT INTO web_sessions VALUES(?,?,?)",
+                             (self.main['web_digest'](name), uid, int(time.time()) + 600))
+            equipment = conn.execute("SELECT id FROM locations WHERE name='Техника'").fetchone()[0]
+            conn.executemany("INSERT INTO items(code,name,kind,category) VALUES(?,?,?,?)", [
+                ('MOVE-CAM', 'Камера', 'equipment', 'Фотоаппараты'),
+                ('MOVE-LAP', 'Ноутбук', 'equipment', 'Ноутбуки'),
+                ('MOVE-PRINT', 'Принтер', 'equipment', 'Принтеры'),
+                ('MOVE-PACK', 'Пакеты', 'consumable', ''),
+                ('MOVE-PAPER', 'Фотобумага 4×6', 'consumable', ''),
+            ])
+            conn.executemany("INSERT INTO stock(item_code,location_id,quantity) VALUES(?,2,?)", [
+                ('MOVE-CAM', 1), ('MOVE-LAP', 1), ('MOVE-PRINT', 1), ('MOVE-PACK', 7), ('MOVE-PAPER', 3),
+            ])
+
+        def signed_in(name):
+            return {'Cookie': f"{self.main['WEB_COOKIE']}=placements-{name}", 'Origin': 'http://testserver'}
+
+        admin, employee = signed_in('admin'), signed_in('staff')
+        sheet = Mock()
+        sheet.title = 'тх мск'
+        sheet.get_all_values.return_value = [
+            ['Теплоход', 'Дата', 'Возврат долга, руб.', 'Что просят'],
+            ['Тестовый рейс', '2026-12-03', 'Не хватает 3000', 'Нужны пакеты'],
+        ]
+        sheets = Mock()
+        sheets.open_by_key.return_value.worksheet.return_value = sheet
+        with patch.dict(self.main, {'SPREADSHEET_ID': 'offline-test'}), patch.dict(os.environ, {'GOOGLE_CREDENTIALS_JSON': 'e30='}), \
+                patch('google.oauth2.service_account.Credentials.from_service_account_info'), patch('gspread.authorize', return_value=sheets):
+            sync = '/api/sync_google'
+            params = {'sheet_name': 'тх мск'}
+            shown = self.client.get(sync, params=params, headers=employee).json()['data'][0]
+            self.assertEqual(shown, {'Название': 'Тестовый рейс', 'Дата': '2026-12-03', 'Что просят': 'Нужны пакеты'})
+            self.assertFalse(any(room['type'] == 'vessel' for room in self.client.get('/api/locations_view', headers=employee).json()))
+            self.assertEqual(self.client.get(sync, params=params, headers=admin).json()['status'], 'ok')
+            self.assertEqual(self.client.get(sync, params=params, headers=admin).json()['status'], 'ok')
+
+        rooms = self.client.get('/api/locations_view', headers=employee).json()
+        [vessel] = [room['id'] for room in rooms if room['type'] == 'vessel']
+
+        def move(headers, code, source, destination, amount=1):
+            return self.client.post('/api/move', headers=headers, json={
+                'code': code, 'from_location': source, 'to_location': destination, 'quantity': amount,
+            })
+
+        self.assertEqual(move(employee, 'MOVE-PACK', 2, 3, 2).status_code, 200)
+        self.assertEqual(move(employee, 'MOVE-PACK', 2, vessel).status_code, 403)
+        self.assertEqual(move(admin, 'MOVE-PACK', 2, vessel, 3).status_code, 200)
+        self.assertEqual(move(admin, 'MOVE-PAPER', 2, vessel).status_code, 409)
+        self.assertEqual(move(admin, 'MOVE-CAM', 2, vessel).status_code, 409)
+        self.assertEqual(move(employee, 'MOVE-LAP', 2, vessel).status_code, 403)
+        self.assertEqual(move(admin, 'MOVE-LAP', 2, vessel).status_code, 200)
+        self.assertEqual(move(admin, 'MOVE-PRINT', 2, vessel).status_code, 200)
+        self.assertEqual(move(employee, 'MOVE-PACK', vessel, 2).status_code, 403)
+        placed = self.client.get(f'/api/room_detail/{vessel}', headers=employee).json()
+        self.assertEqual(placed['kind'], 'mixed')
+        self.assertEqual({row['code']: row['quantity'] for row in placed['items']},
+                         {'MOVE-LAP': 1, 'MOVE-PRINT': 1, 'MOVE-PACK': 3})
+        self.assertNotIn('price', placed['items'][0])
+
+        def checkout(code):
+            return self.client.post('/api/checkout', headers=employee, json={'code': code})
+
+        self.assertEqual(checkout('MOVE-LAP').status_code, 409)
+        self.assertEqual(move(admin, 'MOVE-PRINT', vessel, equipment).status_code, 200)
+        self.assertEqual(checkout('MOVE-PRINT').status_code, 409)
+        self.assertEqual(move(admin, 'MOVE-LAP', vessel, equipment).status_code, 200)
+        self.assertEqual(checkout('MOVE-LAP').status_code, 200)
+
+        inventory = {'location_id': equipment, 'equipment_only': True,
+                     'found': ['MOVE-CAM', 'MOVE-CAM', 'MOVE-LAP', 'UNKNOWN']}
+        self.assertEqual(self.client.post('/api/inventory_finish', headers=employee, json=inventory).status_code, 403)
+        response = self.client.post('/api/inventory_finish', headers=admin, json=inventory)
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()
+        self.assertEqual(result['expected_count'], 2)
+        self.assertEqual(result['matched_count'], 1)
+        self.assertEqual(result['missing'], ['MOVE-PRINT'])
+        self.assertEqual(result['scanned'], ['MOVE-CAM', 'MOVE-LAP', 'UNKNOWN'])
+        self.assertEqual({row['code']: row['status'] for row in result['extra_details']},
+                         {'MOVE-LAP': 'На руках', 'UNKNOWN': 'Код не найден'})
+        with self.main['transaction']() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM lost_items").fetchone()[0], 0)
+            self.assertEqual(conn.execute("SELECT quantity FROM stock WHERE item_code='MOVE-PRINT'").fetchone()[0], 1)
 
     def test_snapshot_includes_only_buyout_amount_fields(self):
         with closing(sqlite3.connect(self.database)) as conn, conn:

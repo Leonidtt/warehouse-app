@@ -57,7 +57,8 @@ def register_183(app, get_user, check_admin, transaction, active_item, valid_loc
                 raise HTTPException(400,'Операция только для расходников')
             if 'quantity_many' in item.keys() and item['quantity_many']:
                 raise HTTPException(409,'Сначала укажите точный остаток')
-            valid_location(conn,req.location_id)
+            if valid_location(conn,req.location_id)["type"] in ('site','vessel'):
+                raise HTTPException(409,'Верните расходник на склад, затем переместите его на место')
             conn.execute('INSERT INTO stock(item_code,location_id,quantity) VALUES(?,?,?) ON CONFLICT(item_code,location_id) DO UPDATE SET quantity=quantity+excluded.quantity',(code,req.location_id,req.quantity))
             conn.execute('INSERT INTO consumable_returns(item_code,location_id,quantity,user_id) VALUES(?,?,?,?)',(code,req.location_id,req.quantity,actor['tg_id']))
             audit(conn,actor,f'Возврат расходника: +{req.quantity}; помещение {req.location_id}',code)
@@ -89,7 +90,9 @@ def register_183(app, get_user, check_admin, transaction, active_item, valid_loc
             items = [active_item(conn,code) for code in codes]
             if action in ('move','copy','stock'):
                 if req.location is None: raise HTTPException(400,'Выберите помещение')
-                valid_location(conn,req.location)
+                destination = valid_location(conn,req.location)
+                if action != 'move' and destination["type"] in ('site','vessel'):
+                    raise HTTPException(409,'Используйте перемещение из склада для площадок и теплоходов')
             if action == 'move':
                 if req.source is None or req.source == req.location: raise HTTPException(400,'Выберите разные помещения')
                 valid_location(conn,req.source)

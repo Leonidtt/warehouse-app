@@ -118,6 +118,7 @@ function installBetaReferenceDesign(){
     }
     for(const [id,icon,list] of [
       ['held-list1857','hand',issues],
+      ['shift-attention','issued',schedules],
       ['staff-schedule-panel','calendar',schedules],
       ['camera-schedule-entry','camera',schedules],
       ['buyout-list1856','checkout',accounts],
@@ -225,6 +226,20 @@ function installBetaReferenceDesign(){
       return {section,tiles};
     };
     const storage=stockSection('Помещения и техника'),supplies=stockSection('Расходники');
+    const destinations=stockSection('Вне склада');
+    destinations.section.classList.add('beta-stock-destinations');
+    for (const [kind,title,icon] of [
+      ['site','Площадки','<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>'],
+      ['vessel','Теплоходы','<path d="M3 14l9-4 9 4-3 5H6zM7 12V6h10v6m-5-6V3M3 21h18"/>']
+    ]) {
+      const tile=make('button','r191-category r192-room-tile');
+      tile.type='button';tile.dataset.roomKind=kind;
+      const art=make('span','r192-room-art beta-row-icon');
+      art.setAttribute('aria-hidden','true');art.append(svg(icon));
+      tile.append(make('span','r192-room-title',title),art);
+      tile.onclick=()=>showRemoteRooms(kind,title);
+      destinations.tiles.append(tile);
+    }
     const catalog=make('div','hidden');
     catalog.append(search,categories,counters,toolbar,filterBox,rows);
     rooms.open=false;
@@ -262,7 +277,7 @@ function installBetaReferenceDesign(){
       stockStatistics.append(low);
     }
     supplies.section.append(stockStatistics);
-    root.append(storage.section,supplies.section);
+    root.append(storage.section,destinations.section,supplies.section);
     // Keep the existing room list and launch targets mounted, but not on the visible Stock screen.
     root.append(rooms,catalog);
     header.after(root);

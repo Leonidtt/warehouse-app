@@ -32,7 +32,14 @@ function installRelease182(){
   };
   addOverviewFilters();
   const filter=$('filter-status');filter.add(new Option('На складе','stock182'));filter.add(new Option('В работе','work182'));
-  const prevMatches=matchesStatus17;matchesStatus17=(i,s)=>s==='stock182'?i.kind==='equipment'&&!i.needs_repair&&i.total>0:s==='work182'?i.kind==='equipment'&&!i.needs_repair&&i.holders.length>0:prevMatches(i,s);
+  const prevMatches=matchesStatus17;
+  matchesStatus17=(item,status)=>{
+    if(status!=='stock182'&&status!=='work182') return prevMatches(item,status);
+    if(item.kind!=='equipment'||item.needs_repair) return false;
+    return status==='stock182'
+      ? item.stocks.some(stock=>stock.quantity>0&&!isRemoteLocation({type:stock.location_type}))
+      : item.holders.length>0||item.stocks.some(stock=>stock.quantity>0&&isRemoteLocation({type:stock.location_type}));
+  };
   function filterTo(category,status=''){
     window.dispatchEvent(new Event('warehouse-reset-catalog-filters'));
     const select=$('filter-category');
@@ -166,7 +173,9 @@ function installRelease182(){
   function eventRows(key){let raw=key==='site'?cachedPlatforms:cachedTH;return raw.filter(r=>r&&typeof r==='object').map(row=>{
     if(key==='site')return {name:String(row['Площадка']||'—'),date:String(row['дата']||row['Дата']||''),status:String(row['чего не хватает']||''),fields:[['Администратор',row['админ']],['Счётчик',row['счетчик']],['Запас',row['запас']]].filter(x=>x[1]!==undefined&&x[1]!==''&&x[1]!==null)};
     const report=vesselReportFields(row);
-    const askKey=report.find(([k])=>/просят|нужно|статус|не хватает/i.test(k))?.[0];const fallback=report.find(([,v])=>/хватает|недостат/i.test(String(v)))?.[0];const statusKey=askKey||fallback;
+    const askKey=report.find(([k])=>/просят|нужно|статус|не хватает/i.test(k))?.[0];
+    const fallback=report.find(([,v])=>/хватает|недостат/i.test(String(v)))?.[0];
+    const statusKey=askKey||fallback;
     const deliveryKey=k=>/привез|достав|просят|не хватает|коммент|примечан|что нужно/i.test(k);
     const entries=report.filter(([k,v])=>!['Название','Дата','дата'].includes(k)&&v!==''&&v!=null);
     const deliveryFields=entries.filter(([k])=>deliveryKey(k));
@@ -293,6 +302,18 @@ function installRelease182(){
     });
     syncJobs.set(key,job);
     return job;
+  };
+  window.warehouseVesselAttention=async()=>{
+    const key='vessel',cfg=sections[key];
+    const fresh=await syncGoogle(cfg.sheet,{silent:true});
+    const seen=new Set();
+    const requests=eventRows(key).sort((a,b)=>dateKey(b.date)-dateKey(a.date)).filter(row=>{
+      const name=row.name.trim().toLocaleLowerCase('ru');
+      if(seen.has(name))return false;
+      seen.add(name);
+      return row.state==='issue';
+    });
+    return {fresh,stamp:Number(cacheGet17('sync182_'+cfg.cache)||0),requests};
   };
   const maybeSync=key=>{const cfg=sections[key],last=Number(cacheGet17('sync182_'+cfg.cache)||0);if(Date.now()-last>300000&&!syncJobs.has(key))syncGoogle(cfg.sheet)};
   showPlatforms=()=>{updateNavActive('nav-platforms');renderEvent('site');showScreen('screen-platforms');syncGoogle(sections.site.sheet)};showTH=()=>{updateNavActive('nav-th');renderEvent('vessel');showScreen('screen-th');syncGoogle(sections.vessel.sheet)};setInterval(()=>{if(document.visibilityState==='visible'&&currentUser){if(currentScreen==='screen-platforms')maybeSync('site');if(currentScreen==='screen-th')maybeSync('vessel')}},60000);
