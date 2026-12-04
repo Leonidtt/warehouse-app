@@ -292,7 +292,6 @@ def init_db(db_path):
         c.execute("DELETE FROM employee_preview")
     c.execute("CREATE TABLE IF NOT EXISTS blocked_telegram (tg_id INTEGER PRIMARY KEY CHECK(tg_id>0), blocked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, blocked_by INTEGER NOT NULL)")
     init_telegram_onboarding(conn)
-    init_telegram_schedule(conn)
     clean_camera_names(conn)
     init_return_reminders(conn)
     conn.commit(); conn.close()
@@ -2108,6 +2107,7 @@ def repair_photo_download(repair_id:int,x_init_data:Optional[str]=Header(None)):
 with transaction() as conn:
     ensure_equipment_location(conn)
     init_delivery_schedule(conn)
+    init_telegram_schedule(conn)
     conn.execute("""CREATE TABLE IF NOT EXISTS equipment_buyout_payments (
         id INTEGER PRIMARY KEY,
         item_code TEXT NOT NULL,
