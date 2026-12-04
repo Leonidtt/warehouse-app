@@ -359,12 +359,6 @@
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
-.camera-schedule-section-title {
-  margin: 0 0 5px;
-  font-size: 13px;
-  font-weight: 800;
-  line-height: 1.25;
-}
 .camera-schedule-table-frame {
   overflow: hidden;
   border: 1px solid var(--schedule-edge);
@@ -427,7 +421,6 @@
 .camera-schedule-freshness, .camera-schedule-empty { margin: 7px 0 0; color: var(--schedule-muted); font-size: 11px; }
 .camera-schedule-review { margin-top: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; font-size: 13px; }
 .camera-schedule-review summary { cursor: pointer; }
-.camera-schedule-review h4 { margin: 9px 0 0; font-size: inherit; }
 .camera-schedule-review ul { margin: 5px 0 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
 .camera-schedule-actions {
   display: flex;
