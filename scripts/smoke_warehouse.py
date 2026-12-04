@@ -431,6 +431,54 @@ class WarehouseSmokeTest(unittest.TestCase):
                 conn.execute('UPDATE telegram_schedule_upload SET expires_at=0 WHERE user_id=1')
             self.assertEqual(self.client.get(download, headers=signed_in(1)).status_code, 404)
 
+    def test_personal_history_uses_user_id_and_checkout_participants(self):
+        with self.main['transaction']() as conn:
+            conn.executemany("INSERT INTO users(tg_id,full_name,role,is_registered) VALUES(?,?,?,1)", [
+                (1, 'Администратор', 'admin'),
+                (2, 'Петрова Анна', 'employee'),
+                (3, 'Петрова Анна', 'employee'),
+            ])
+            for user_id in (1, 2):
+                conn.execute("INSERT INTO web_sessions(digest,user_id,expires) VALUES(?,?,?)",
+                    (self.main['web_digest']('history-'+str(user_id)),user_id,int(time.time())+600))
+            conn.executemany("INSERT INTO items(code,name) VALUES(?,?)", [
+                ('CAM', 'Камера'), ('LAP', 'Ноутбук'), ('OTHER', 'Другая камера'), ('SOLD', 'Выкупленный товар')
+            ])
+            conn.execute("""INSERT INTO checkouts(item_code,user_id,giver_id,location_id,taken_at,returned_at,
+                    returned_by,taken_for) VALUES('CAM',2,1,1,'2026-12-01 10:00:00','2026-12-03 14:00:00',1,'Петрова Анна')""")
+            conn.execute("""INSERT INTO checkouts(item_code,user_id,giver_id,location_id,taken_at,taken_for)
+                VALUES('LAP',1,2,1,'2026-12-02 10:00:00','Администратор')""")
+            conn.execute("""INSERT INTO checkouts(item_code,user_id,giver_id,location_id,taken_at)
+                VALUES('OTHER',3,1,1,'2026-12-04 10:00:00')""")
+            closed = conn.execute("""INSERT INTO checkouts(item_code,user_id,giver_id,location_id,taken_at,
+                    returned_at,returned_by) VALUES('SOLD',2,2,1,'2026-12-01 08:00:00','2026-12-03 16:00:00',1)
+                    RETURNING id""").fetchone()[0]
+            conn.execute("""INSERT INTO checkout_close_reasons(checkout_id,reason,buyer_name)
+                VALUES(?,'buyout','Петрова Анна')""", (closed,))
+            conn.executemany("""INSERT INTO writeoffs(item_code,quantity,location_id,user_id,created_at)
+                VALUES('PAPER',?,1,2,'2026-11-30 10:00:00')""", [(i,) for i in range(1, 42)])
+
+        def signed_in(user_id):
+            return {'Cookie': f"{self.main['WEB_COOKIE']}=history-{user_id}"}
+
+        path = '/api/users/2/history'
+        self.assertEqual(self.client.get(path, headers=signed_in(2)).status_code, 403)
+        self.assertEqual(self.client.get('/api/users/123/history', headers=signed_in(1)).status_code, 404)
+        initial = self.client.get(path, headers=signed_in(1))
+        self.assertEqual(initial.status_code, 200, initial.text)
+        page = initial.json()
+        self.assertEqual([(row['operation'], row['item_code']) for row in page['rows'][:5]], [
+            ('Выкуплено', 'SOLD'), ('Возврат с рук', 'CAM'), ('Выдал', 'LAP'),
+            ('Получил', 'CAM'), ('Получил', 'SOLD'),
+        ])
+        self.assertEqual(page['rows'][1]['detail'], 'Принял: Администратор')
+        self.assertEqual(page['rows'][2]['detail'], 'Кому: Администратор')
+        self.assertNotIn('OTHER', [row['item_code'] for row in page['rows']])
+        self.assertEqual(page['next_offset'], 40)
+        older = self.client.get(path+'?offset=40', headers=signed_in(1)).json()
+        self.assertEqual([row['quantity'] for row in older['rows']], [6, 5, 4, 3, 2, 1])
+        self.assertIsNone(older['next_offset'])
+
     def test_registered_staff_can_read_warehouse(self):
         with closing(sqlite3.connect(self.database)) as conn, conn:
             conn.executemany("INSERT INTO users(tg_id,full_name,role,is_registered) VALUES(?,?,?,?)", [
