@@ -466,6 +466,17 @@
   font-size: 12px;
 }
 .delivery-panel .schedule-browser-upload[hidden] { display: none; }
+.delivery-bot-chat {
+  display: grid;
+  min-height: 44px;
+  place-items: center;
+  padding: 6px 12px;
+  border: 1px solid var(--primary);
+  border-radius: 12px;
+  text-align: center;
+  color: var(--primary);
+  font-weight: 650;
+}
 .schedule-filename {
   min-width: 0;
   margin: 0;

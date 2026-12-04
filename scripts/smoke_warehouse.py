@@ -1,6 +1,9 @@
 """Exercise Main's HTTP routes using a disposable SQLite database."""
 
 import ast
+import hashlib
+import hmac
+import json
 import os
 import re
 import sqlite3
@@ -15,6 +18,7 @@ from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
+import httpx
 from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import PatternFill
@@ -309,6 +313,91 @@ class WarehouseSmokeTest(unittest.TestCase):
         self.assertEqual(correction.status_code, 200, correction.text)
         self.assertEqual(correction.json()['held'], 0)
         self.assertEqual(correction.json()['laptops'], report['laptops'])
+
+    def test_telegram_schedule_workbook_requires_its_registered_admin(self):
+        from delivery_schedule import MAX_WORKBOOK_BYTES
+        from telegram_app_bot import WEBHOOK_PATH
+
+        with self.main['transaction']() as conn:
+            conn.executemany('INSERT INTO users(tg_id,full_name,role,is_registered) VALUES(?,?,?,1)', [
+                (1, 'Администратор', 'admin'),
+                (2, 'Другой администратор', 'admin'),
+                (3, 'Сотрудник', 'employee'),
+            ])
+            conn.executemany('INSERT INTO web_sessions(digest,user_id,expires) VALUES(?,?,?)', [
+                (self.main['web_digest'](str(uid)), uid, int(time.time()) + 600)
+                for uid in (1, 2, 3)
+            ])
+
+        def signed_in(uid):
+            return {'Cookie': f"{self.main['WEB_COOKIE']}={uid}", 'Origin': 'http://testserver'}
+
+        token = self.main['BOT_TOKEN']
+        webhook = {
+            'X-Telegram-Bot-Api-Secret-Token':
+                hmac.new(token.encode(), b'warehouse-main-telegram-webhook-v1', hashlib.sha256).hexdigest(),
+        }
+        telegram_requests = []
+        workbook = BytesIO()
+        Workbook().save(workbook)
+        contents = workbook.getvalue()
+
+        def telegram(request):
+            self.assertEqual(request.url.host, 'api.telegram.org')
+            method = request.url.path.rsplit('/', 1)[-1]
+            telegram_requests.append(method)
+            if method == 'getMe':
+                return httpx.Response(200, json={'ok': True, 'result': {'username': 'warehouse_test_bot'}})
+            if method == 'getFile':
+                self.assertEqual(json.loads(request.content), {'file_id': 'schedule-file'})
+                return httpx.Response(200, json={'ok': True, 'result': {'file_path': 'documents/file_1.xlsx'}})
+            if method == 'file_1.xlsx':
+                return httpx.Response(200, content=contents)
+            raise AssertionError(f'Unexpected Telegram method {method}')
+
+        def message(update_id, uid, *, chat_type='private', **body):
+            return {'update_id': update_id, 'message': {
+                'chat': {'type': chat_type, 'id': uid},
+                'from': {'id': uid}, 'date': int(time.time()), **body,
+            }}
+
+        endpoint = '/api/delivery-schedule/telegram-upload'
+        async_client = httpx.AsyncClient
+        with patch('telegram_schedule.httpx.AsyncClient',
+                   side_effect=lambda **kw: async_client(transport=httpx.MockTransport(telegram), **kw)):
+            self.assertEqual(self.client.post(endpoint, headers=signed_in(3)).status_code, 403)
+            start = self.client.post(endpoint, headers=signed_in(1))
+            self.assertEqual(start.json()['url'], 'https://t.me/warehouse_test_bot?start=warehouse_schedule')
+            prompt = self.client.post(WEBHOOK_PATH, headers=webhook,
+                                      json=message(100, 1, text='/start warehouse_schedule'))
+            self.assertIn('Прикрепите файл Excel', prompt.json()['text'])
+            document = {'file_id': 'schedule-file', 'file_name': 'График.xlsx', 'file_size': len(contents)}
+            upload = message(103, 1, document=document)
+            self.assertEqual(self.client.post(WEBHOOK_PATH, json=upload).status_code, 403)
+            for other in (message(101, 3, document=document), message(102, 1, chat_type='group', document=document)):
+                self.assertEqual(self.client.post(WEBHOOK_PATH, headers=webhook, json=other).json(), {})
+            invalid = self.client.post(WEBHOOK_PATH, headers=webhook, json=message(
+                104, 1, document={**document, 'file_size': MAX_WORKBOOK_BYTES + 1}))
+            self.assertIn('до 8 МБ', invalid.json()['text'])
+            reply = self.client.post(WEBHOOK_PATH, headers=webhook, json=upload).json()
+            button = reply['reply_markup']['inline_keyboard'][0][0]
+            self.assertEqual(button['text'], 'Открыть график')
+            self.assertTrue(button['web_app']['url'].endswith('/?schedule_document=103'))
+            self.assertEqual(self.client.post(WEBHOOK_PATH, headers=webhook, json=upload).json(), {})
+
+            download = endpoint + '?document=103'
+            self.assertEqual(self.client.get(download).status_code, 401)
+            self.assertEqual(self.client.get(download, headers=signed_in(2)).status_code, 404)
+            self.assertEqual(self.client.get(download, headers=signed_in(3)).status_code, 403)
+            result = self.client.get(download, headers=signed_in(1))
+            self.assertEqual(result.status_code, 200, result.text if result.status_code != 200 else '')
+            self.assertEqual(result.content, contents)
+            self.assertEqual(result.headers['X-Workbook-Filename'], '%D0%93%D1%80%D0%B0%D1%84%D0%B8%D0%BA.xlsx')
+            self.assertEqual(telegram_requests, ['getMe', 'getFile', 'file_1.xlsx'])
+
+            with self.main['transaction']() as conn:
+                conn.execute('UPDATE telegram_schedule_upload SET expires_at=0 WHERE user_id=1')
+            self.assertEqual(self.client.get(download, headers=signed_in(1)).status_code, 404)
 
     def test_registered_staff_can_read_warehouse(self):
         with closing(sqlite3.connect(self.database)) as conn, conn:

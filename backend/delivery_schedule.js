@@ -44,6 +44,37 @@ function installDeliverySchedule(){
     return (weeks.filter(([start])=>start<=today).at(-1)||weeks[0])[0];
   };
   const permitted=()=>currentUser?.can_view_delivery_schedule===true;
+  const documentUrl=new URL(location.href);
+  const telegramDocument=documentUrl.searchParams.get('schedule_document');
+  const telegramUploadPath='/api/delivery-schedule/telegram-upload';
+
+  async function openScheduleBot(){
+    const {o,b}=overlay17('Загрузить Excel через бот');
+    const status=el('p','delivery-source','Готовим переход в личный чат…');
+    status.setAttribute('role','status');
+    b.append(status);
+    try{
+      const {url}=await api(telegramUploadPath,{method:'POST'});
+      if(!o.isConnected||!permitted())return;
+      status.textContent='Отправьте боту файл .xlsx в личном чате. Затем нажмите «Открыть график» в ответе бота.';
+      const chat=el('a','delivery-bot-chat','Открыть чат с ботом');
+      chat.href=url;
+      chat.target='_blank';
+      chat.rel='noopener';
+      chat.onclick=event=>{
+        if(typeof tg.openTelegramLink!=='function')return;
+        try{
+          tg.openTelegramLink(chat.href);
+          event.preventDefault();
+          o.remove();
+        }catch{}
+      };
+      b.append(chat);
+    }catch(error){
+      status.textContent=error.networkError?'Нет связи со складом. Повторите попытку.':error.message;
+    }
+  }
+
   function workbookPicker(onFile){
     const control=el('button','schedule-field schedule-upload-control');
     control.type='button';
@@ -54,6 +85,11 @@ function installDeliverySchedule(){
     input.setAttribute('aria-hidden','true');
     control.onclick=()=>{
       if(!permitted())return;
+      if(tg.initData){
+        haptic('light');
+        openScheduleBot();
+        return;
+      }
       try{
         if(typeof input.showPicker==='function')input.showPicker();
         else input.click();
@@ -96,7 +132,7 @@ function installDeliverySchedule(){
     }catch{}
     return '';
   }
-  const options={el,localDate,offset,chooseDay,permitted,workbookPicker,uploadWorkbook,readWorkbook,datePreference};
+  const options={el,localDate,offset,chooseDay,permitted,workbookPicker,importWorkbook,readWorkbook,datePreference};
   const camera=installCameraSchedule(options);
   const activity=main.querySelector('#main-activity');
   if(activity)activity.after(camera.panel);else main.querySelector('#items-list')?.before(camera.panel);
@@ -113,26 +149,50 @@ function installDeliverySchedule(){
     owner=next;
     const revision=++accountRequest;
     uploading=false;
-    for(const panel of panels)panel.setUploading(false);
     useWorkbook(null,null);
+    for(const panel of panels)panel.setUploading(false);
     if(next!==null){
+      if(/^\d{1,15}$/.test(telegramDocument||'')&&documentUrl.searchParams.has('schedule_document')){
+        camera.panel.open=true;
+        importWorkbook(camera,readTelegramWorkbook).then(imported=>{
+          if(!imported||revision!==accountRequest)return;
+          documentUrl.searchParams.delete('schedule_document');
+          history.replaceState(history.state,'',documentUrl);
+        });
+        return;
+      }
       scheduleWorkbookStorage(next).then(saved=>{
         if(saved&&revision===accountRequest&&!workbookFile)useWorkbook(saved,null);
       }).catch(()=>{});
     }
   }
-  async function uploadWorkbook(file,target){
-    if(!permitted()||uploading)return;
-    if(!/\.xlsx$/i.test(file.name)||file.size>8_000_000){
-      target.notifyUpload('Выберите файл .xlsx размером до 8 МБ.');
-      return;
+  async function readTelegramWorkbook(){
+    const response=await fetch(telegramUploadPath+'?'+new URLSearchParams({document:telegramDocument}),{
+      headers:authHeaders17(),credentials:'same-origin',
+    });
+    if(!response.ok){
+      const data=await response.json().catch(()=>({}));
+      throw new Error(data.detail||'Не удалось получить Excel из Telegram.');
     }
+    const name=decodeURIComponent(response.headers.get('X-Workbook-Filename')||'график.xlsx');
+    const blob=await response.blob();
+    return new File([blob],name,{type:blob.type});
+  }
+
+  async function importWorkbook(target,getWorkbook){
+    if(!permitted()||uploading)return;
     const revision=accountRequest;
     const account=owner;
     uploading=true;
     for(const panel of panels)panel.setUploading(true);
     target.notifyUpload('Загружаем Excel…');
     try{
+      const file=await getWorkbook();
+      if(revision!==accountRequest||!permitted())return;
+      if(!/\.xlsx$/i.test(file.name)||file.size>8_000_000){
+        target.notifyUpload('Выберите файл .xlsx размером до 8 МБ.');
+        return;
+      }
       const data=await readWorkbook(file);
       if(revision!==accountRequest||!permitted())return;
       useWorkbook(file,data);
@@ -142,8 +202,11 @@ function installDeliverySchedule(){
           target.notifyUpload('Файл открыт. Браузер не смог сохранить его для следующего входа.');
         }
       });
+      return true;
     }catch(error){
-      if(revision===accountRequest)target.notifyUpload(error.networkError?'Нет связи со складом. Повторите загрузку.':error.message);
+      if(revision===accountRequest){
+        target.notifyUpload(error.networkError||error.name==='TypeError'?'Нет связи со складом. Повторите загрузку.':error.message);
+      }
     }finally{
       if(revision===accountRequest){
         uploading=false;
@@ -157,7 +220,7 @@ function installDeliverySchedule(){
   loadItems=async(...args)=>{const result=await loadBefore(...args);updateAccess();return result;};
 }
 
-function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbookPicker,uploadWorkbook,datePreference}){
+function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbookPicker,importWorkbook,datePreference}){
   const panel=el('details','delivery-panel camera-schedule-panel hidden');
   panel.id='camera-schedule-entry';
   const heading=el('summary','delivery-heading');
@@ -176,7 +239,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
   dateField.append(dateText,day);
   const updateDate=()=>{dateText.textContent=day.value.split('-').reverse().join('.')||'Выбрать дату';};
   updateDate();
-  const upload=workbookPicker(file=>uploadWorkbook(file,controller));
+  const upload=workbookPicker(file=>importWorkbook(controller,()=>file));
   const filename=el('p','delivery-source schedule-filename');
   const submit=el('button','','Сверить с выдачами');
   submit.type='submit';
@@ -509,7 +572,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,workbook
   return controller;
 }
 
-function installStaffSchedule(anchor,{el,localDate,offset,chooseDay,permitted,workbookPicker,uploadWorkbook,readWorkbook,datePreference}){
+function installStaffSchedule(anchor,{el,localDate,offset,chooseDay,permitted,workbookPicker,importWorkbook,readWorkbook,datePreference}){
   const panel=el('details','delivery-panel staff-panel hidden');
   panel.id='staff-schedule-panel';
   const heading=el('summary','delivery-heading');
@@ -528,7 +591,7 @@ function installStaffSchedule(anchor,{el,localDate,offset,chooseDay,permitted,wo
   dateInput.type='date';
   dateInput.setAttribute('aria-label','Дата недели графика');
   datePicker.append(previous,dateInput,next);
-  const upload=workbookPicker(file=>uploadWorkbook(file,controller));
+  const upload=workbookPicker(file=>importWorkbook(controller,()=>file));
   const range=el('span','staff-week-range');
   bar.append(datePicker,upload.control,range);
   const filename=el('p','delivery-source schedule-filename');

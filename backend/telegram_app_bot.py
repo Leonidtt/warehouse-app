@@ -11,6 +11,14 @@ import time
 import httpx
 from fastapi import HTTPException, Request
 
+from delivery_schedule import can_view_delivery_schedule
+from telegram_schedule import (
+    START_PARAMETER as SCHEDULE_START_PARAMETER,
+    begin_telegram_schedule,
+    receive_telegram_workbook,
+    register_telegram_schedule,
+)
+
 
 WEBHOOK_PATH = "/api/telegram/updates"
 APP_CALLBACK = "warehouse-app-login"
@@ -56,7 +64,7 @@ def queue_telegram_onboarding(conn, chat_id):
 
 
 def register_telegram_app_bot(
-    app, token, public_url, transaction, authorize, issue_code, *,
+    app, token, public_url, transaction, authorize, issue_code, *, get_user,
     auto_configure=False, group_owner_id=None, group_title="",
 ):
     secret = hmac.new(token.encode(), b"warehouse-main-telegram-webhook-v1", hashlib.sha256).hexdigest()
@@ -93,6 +101,14 @@ def register_telegram_app_bot(
         if refresh or bot_profile is None:
             bot_profile = await telegram(client, "getMe")
         return bot_profile
+
+    register_telegram_schedule(app, token, transaction, get_user, telegram, bot_identity, TELEGRAM_ERRORS)
+
+    def authorize_schedule_sender(conn, user_id):
+        authorize(conn, user_id)
+        row = conn.execute("SELECT is_registered, role FROM users WHERE tg_id=?", (user_id,)).fetchone()
+        if not can_view_delivery_schedule(dict(row)):
+            raise HTTPException(403, "Загрузка графика доступна администраторам.")
 
     def claim_update(conn, update_id):
         if type(update_id) is not int:
@@ -212,11 +228,45 @@ def register_telegram_app_bot(
             except TELEGRAM_ERRORS:
                 pass
         else:
+            document = message.get("document")
+            if isinstance(document, dict):
+                update_id = update.get("update_id")
+                message_date = message.get("date")
+                if type(update_id) is not int or update_id <= 0 or type(message_date) is not int:
+                    return {}
+                with transaction() as conn:
+                    try:
+                        authorize_schedule_sender(conn, chat_id)
+                    except HTTPException:
+                        return {}
+                    if not claim_update(conn, update_id):
+                        return {}
+                    try:
+                        if not receive_telegram_workbook(conn, chat_id, update_id, message_date, document):
+                            return {}
+                    except HTTPException as error:
+                        return reply(chat_id, error.detail)
+                return reply(
+                    chat_id, "Файл получен. Нажмите «Открыть график», чтобы сверить его с выдачами.",
+                    reply_markup={"inline_keyboard": [[{
+                        "text": "Открыть график", "web_app": {"url": public_url + f"/?schedule_document={update_id}"},
+                    }]]},
+                )
             text = message.get("text")
             words = text.split(maxsplit=1) if isinstance(text, str) else []
             if not words:
                 return {}
             command = words[0].split("@", 1)[0].casefold()
+            if command == "/start" and len(words) == 2 and words[1] == SCHEDULE_START_PARAMETER:
+                with transaction() as conn:
+                    if not claim_update(conn, update.get("update_id")):
+                        return {}
+                    try:
+                        authorize_schedule_sender(conn, chat_id)
+                    except HTTPException as error:
+                        return reply(chat_id, error.detail)
+                    begin_telegram_schedule(conn, chat_id)
+                return reply(chat_id, "Прикрепите файл Excel (.xlsx) к сообщению в этом чате.")
             if command == "/start" and len(words) == 2 and words[1] == GROUP_APP_START_PARAMETER:
                 return reply(
                     chat_id, "Откройте «Склад» внутри Telegram.",

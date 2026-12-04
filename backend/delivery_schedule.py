@@ -26,6 +26,7 @@ ROSTER_EQUIPMENT=re.compile(r'(?<!\w)(?:ФН|НФ|Ф|Н)(?!\w)',re.I)
 SHIFT_EQUIPMENT=re.compile(r'[ФН](?:[\s,/;+&-]*[ФН])*',re.I)
 ABSENCE=re.compile(r'\b(?:БОЛЕЕТ|БОЛЬНИЧ\w*|ОТПУСК\w*|ВЫХ|ВЫХОДН\w*|ОТГУЛ\w*)\b',re.I)
 VENUE_ROSTER_VERSION=5
+MAX_WORKBOOK_BYTES=8_000_000
 
 
 class VenueDeliveryNotes(BaseModel):
@@ -173,7 +174,7 @@ def classify(text,needs_camera,venue):
     return 'delivery' if needs_camera else 'no_camera'
 
 def parse_xlsx_schedule(raw, *, preview=False, camera_day=None):
-    if len(raw)>8_000_000 or not raw.startswith(b'PK'):
+    if len(raw)>MAX_WORKBOOK_BYTES or not raw.startswith(b'PK'):
         raise ValueError('Нужен файл Excel .xlsx не больше 8 МБ')
     rows,coverage=[],set()
     weeks={}
@@ -512,7 +513,7 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
     def read_upload(file, **options):
         if not file.filename or not file.filename.lower().endswith('.xlsx'):
             raise HTTPException(400,'Выберите файл .xlsx')
-        raw=file.file.read(8000001)
+        raw=file.file.read(MAX_WORKBOOK_BYTES+1)
         try:
             return parse_xlsx_schedule(raw,**options)
         except ValueError as error:
