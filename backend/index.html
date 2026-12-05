@@ -186,10 +186,10 @@
         @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .calendar-grid17{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0;text-align:center}.calendar-grid17 button{font-size:12px;padding:8px 2px;margin:0;box-shadow:none}.calendar-grid17 span{font-size:12px;color:var(--text-muted)}
 </style>
-    <link rel="stylesheet" href="/warehouse-v18.css?v=20261205-employee-publication">
+    <link rel="stylesheet" href="/warehouse-v18.css?v=20261205-control-spacing">
     <script src="/warehouse-v18.js?v=20261205-employee-publication"></script>
     <link rel="stylesheet" href="/release-v182.css?v=20261128-main-promotion">
-    <script src="/release-v182.js?v=20261205-employee-publication"></script>
+    <script src="/release-v182.js?v=20261205-control-spacing"></script>
     <link rel="stylesheet" href="/release-v183.css">
     <script src="/release-v183.js?v=18.6.3"></script>
     <link rel="stylesheet" href="/release-v184.css?v=20261128-main-promotion">
@@ -201,7 +201,7 @@
     <script src="/delivery_schedule.js?v=20261205-employee-publication"></script>
     <link rel="stylesheet" href="/catalog_refinements.css?v=20261128-main-promotion">
     <script src="/catalog_refinements.js?v=20261128-admin-markers"></script>
-<script src="/beta_reference_design.js?v=18.6.3"></script>
+<script src="/beta_reference_design.js?v=20261205-control-spacing"></script>
 <style>
 .screen .card{padding:10px;border-radius:12px;margin-bottom:6px;box-shadow:none}
 #my-items-list .my-item-card{padding:7px 9px;margin-bottom:5px;border-radius:9px;gap:8px;box-shadow:none}
@@ -317,8 +317,8 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
     <link rel="stylesheet" href="/flash_lifecycle_ui.css?v=20261128-main-promotion">
     <script src="/flash_lifecycle_ui.js?v=20261128-main-promotion"></script>
     <link rel="stylesheet" href="/beta_appearance.css?v=20261205-employee-publication">
-    <link rel="stylesheet" href="/beta_refined_ui.css?v=20261128-main-promotion">
-<link rel="stylesheet" href="/beta_reference_design.css?v=20261205-employee-publication">
+    <link rel="stylesheet" href="/beta_refined_ui.css?v=20261205-control-spacing">
+<link rel="stylesheet" href="/beta_reference_design.css?v=20261205-control-spacing">
 <script src="/frame-stock.js?v=20261128-admin-markers" defer></script>
 </head>
 <body>
@@ -651,7 +651,12 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     <div class="beta-item-heading">
                         <div id="item-title-photo"></div>
                         <div class="beta-item-heading-text">
-                            <div id="item-title-row"><h2 id="item-title">Товар</h2></div>
+                            <div id="item-title-row">
+                                <div class="beta-item-identity">
+                                    <h2 id="item-title">Товар</h2>
+                                    <span id="item-camera-code" class="hidden"></span>
+                                </div>
+                            </div>
                             <div class="warehouse-item-code"><div class="meta" id="item-code-category"></div><button class="secondary compact" type="button" id="item-qr-quick" onclick="showQr()" aria-label="Открыть QR-этикетку">QR</button></div>
                         </div>
                     </div>
@@ -865,8 +870,10 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 </div>
                 <div class="input-group" id="move-quantity-field">
                     <label for="move-qty">Количество</label>
-                    <input type="number" id="move-qty" value="1" min="1" step="1" oninput="updateMoveQuantity()">
-                    <button type="button" class="secondary compact" onclick="$('move-qty').value=$('move-qty').max;updateMoveQuantity()">Весь остаток</button>
+                    <div class="beta-move-quantity-controls">
+                        <input type="number" id="move-qty" value="1" min="1" step="1" oninput="updateMoveQuantity()">
+                        <button type="button" class="secondary compact" onclick="$('move-qty').value=$('move-qty').max;updateMoveQuantity()">Весь остаток</button>
+                    </div>
                     <div class="meta" id="move-remaining"></div>
                 </div>
                 <button class="ok" id="move-confirm-btn" onclick="executeMoveItem()">Переместить</button>
@@ -1177,7 +1184,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 if (!rows.length) {$("my-bookings-section").classList.add("hidden");return true;}
                 document.getElementById("my-bookings-section").classList.remove("hidden"); 
                 const formatBack = (str) => { if(!str) return ""; const parts = str.split('-'); if (parts.length === 3) return `${parts[2]}.${parts[1]}.${parts[0]}`; return str; };
-                document.getElementById("my-bookings-list").innerHTML = rows.map(r => `<div class="booking-item"><b>${escapeOwnerText(r.name)}</b><div style="font-size:12px; color:var(--text-muted);">${escapeOwnerText(formatBack(r.date_from))} — ${escapeOwnerText(formatBack(r.date_to))}</div><button type="button" class="secondary compact" style="margin-top:8px" onclick="cancelOwnBooking(${Number(r.id)},this)">Снять бронь</button></div>`).join(""); 
+                document.getElementById("my-bookings-list").innerHTML = rows.map(r => `<div class="booking-item"><b>${escapeOwnerText(r.name)}</b><div style="font-size:12px; color:var(--text-muted);">${escapeOwnerText(formatBack(r.date_from))} — ${escapeOwnerText(formatBack(r.date_to))}</div><button type="button" class="secondary compact" onclick="cancelOwnBooking(${Number(r.id)},this)">Снять бронь</button></div>`).join("");
                 return true;
             } catch (error) {
                 console.log(error);
@@ -1638,7 +1645,10 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     checkbox.disabled=disabled||batchTakePending;
                     checkbox.setAttribute('aria-label','Выбрать '+item.name);
                     checkbox.onchange=()=>toggleTakeSelect(item.code,checkbox);
-                    row.append(checkbox,window.warehouseCompactItemCard(item));
+                    const selection = document.createElement('label');
+                    selection.className = 'beta-selection-target';
+                    selection.append(checkbox);
+                    row.append(selection, window.warehouseCompactItemCard(item));
                     fragment.append(row);
                 }
                 list.replaceChildren(fragment);
@@ -2010,7 +2020,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     if (item.is_on_hand) badges += `<span class="badge on-hand">В работе у ${escapeOwnerText(item.holder)}</span>`;
 
                     const selection = canMove && item.kind === 'consumable'
-                        ? `<input type="checkbox" class="room-item-checkbox" data-code="${escapeOwnerText(item.code)}" aria-label="Выбрать ${escapeOwnerText(item.name)}" ${selectable.has(item.code)?"":"disabled"} ${selectedItems.includes(item.code)?"checked":""} onchange="toggleSelectItem(${jsArg17(item.code)}, this)">`
+                        ? `<label class="beta-selection-target"><input type="checkbox" class="room-item-checkbox" data-code="${escapeOwnerText(item.code)}" aria-label="Выбрать ${escapeOwnerText(item.name)}" ${selectable.has(item.code)?"":"disabled"} ${selectedItems.includes(item.code)?"checked":""} onchange="toggleSelectItem(${jsArg17(item.code)}, this)"></label>`
                         : '';
                     html += `<div class="card room-item-card ${item.kind==='equipment'?'beta-fixed-office':''}">${selection}<div class="room-item-media" data-code="${escapeOwnerText(item.code)}" onclick="openItem(${jsArg17(item.code)})"></div><div class="room-item-content" onclick="openItem(${jsArg17(item.code)})"><div class="room-item-name">${escapeOwnerText(item.name)}</div><div class="room-item-meta">${escapeOwnerText(item.code)} ${item.is_on_hand ? '(На руках)' : item.quantity_many ? '· Много' : `· ${item.quantity ?? 0} шт`}</div><div style="margin-top:auto; padding-top:8px; display:flex; flex-wrap:wrap;">${badges}</div></div><span class="room-item-tail" aria-hidden="true" onclick="openItem(${jsArg17(item.code)})">›</span></div>`;
                 });
@@ -2122,15 +2132,20 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 const item = currentItem;
                 const isEquipment = item.kind === 'equipment';
                 const employeeEquipment = isEquipment && currentUser.role === 'employee';
+                const isCamera = isEquipment && isCameraCategory182(item.category);
                 const canSeePrices = currentUser.role === 'admin';
                 $('screen-item').classList.toggle('beta-employee-item', employeeEquipment);
+                $('screen-item').classList.toggle('beta-camera-item', isCamera);
                 $('item-qr-quick').classList.toggle('hidden', employeeEquipment);
                 $('item-qr-details').classList.toggle('hidden', employeeEquipment);
                 $('item-extra-section').classList.toggle('hidden', employeeEquipment);
                 $('item-comments-section').classList.toggle('hidden', employeeEquipment);
+                const cameraCode = $('item-camera-code');
+                cameraCode.textContent = isCamera ? item.code : '';
+                cameraCode.classList.toggle('hidden', !isCamera);
                 const codeLine=$('item-code-category');
-                codeLine.textContent = employeeEquipment&&isCameraCategory182(item.category) ? item.code :
-                    [item.code, item.category || (isEquipment ? 'Оборудование' : 'Расходники')].join(' · ');
+                const category = item.category || (isEquipment ? 'Оборудование' : 'Расходники');
+                codeLine.textContent = isCamera ? (employeeEquipment ? '' : category) : `${item.code} · ${category}`;
 
                 const factRows = $('item-facts');
                 factRows.replaceChildren();
@@ -2173,7 +2188,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 kitSection.open = true;
 
                 const status = $('item-status-box');
-                if (employeeEquipment) codeLine.parentElement.after(status);
+                if (employeeEquipment || isCamera) codeLine.parentElement.after(status);
                 else codeLine.closest('.beta-item-heading').after(status);
                 const holder = item.holders[0];
                 if (item.needs_repair) {
@@ -2804,7 +2819,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             try { 
                 const rows = await api(`/api/bookings/${encodeURIComponent(code)}`); if(currentItem?.code!==code)return;
                 const formatBack = (str) => { if(!str) return ""; const parts = str.split('-'); if (parts.length === 3) return `${parts[2]}.${parts[1]}.${parts[0]}`; return str; };
-                list.innerHTML = rows.length ? rows.map(r => `<div class="booking-item"><b>${escapeOwnerText(r.full_name)}</b>: ${escapeOwnerText(formatBack(r.date_from))} — ${escapeOwnerText(formatBack(r.date_to))}${Number(r.user_id)===Number(currentUser?.tg_id)||currentUser?.role==='admin'?`<button type="button" class="secondary compact" style="margin-top:8px" onclick="cancelOwnBooking(${Number(r.id)},this)">Снять бронь</button>`:''} </div>`).join("") : "";
+                list.innerHTML = rows.length ? rows.map(r => `<div class="booking-item"><b>${escapeOwnerText(r.full_name)}</b>: ${escapeOwnerText(formatBack(r.date_from))} — ${escapeOwnerText(formatBack(r.date_to))}${Number(r.user_id)===Number(currentUser?.tg_id)||currentUser?.role==='admin'?`<button type="button" class="secondary compact" onclick="cancelOwnBooking(${Number(r.id)},this)">Снять бронь</button>`:''} </div>`).join("") : "";
                 $('booking-section').classList.toggle('hidden', !currentItem.can_book && !rows.length);
             } catch (e) { list.innerHTML = ""; } 
         }

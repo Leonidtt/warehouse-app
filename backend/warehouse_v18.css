@@ -207,12 +207,13 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
 .beta-history-shortcut .v18-icon { width: 18px; height: 18px; flex: none; }
 #screen-main button.beta-return-all {
   width: auto;
-  min-height: 40px;
+  min-height: var(--beta-tap-size);
   margin: 0 0 0 auto;
   display: block;
   padding: 5px 10px;
   font-size: 12px;
 }
+#screen-main .r191-my-items-drawer #my-items-section { padding-bottom: var(--beta-control-gap); }
 
 .beta-item-card {
   display: grid;
@@ -283,11 +284,36 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
 .beta-item-kit-inline { display: block; }
 .beta-item-kit-inline .beta-item-detail-label { margin-inline-end: 6px; }
 .beta-item-kit-inline .beta-item-detail-value { font-size: 13px; font-variant-numeric: normal; }
-.beta-employee-item .beta-item-heading { align-items: flex-start; flex: 1; }
-.beta-employee-item .beta-item-heading-text { flex: 1; }
-.beta-employee-item #item-title-row { display: flex; align-items: flex-start; gap: 8px; }
-.beta-employee-item #item-title { flex: 1; min-width: 0; }
-.beta-employee-item .beta-item-hero .status-badge { display: inline-block; max-width: 100%; margin-top: 5px; }
+:is(.beta-employee-item, .beta-camera-item) .beta-item-heading { align-items: flex-start; flex: 1; }
+:is(.beta-employee-item, .beta-camera-item) .beta-item-heading-text { flex: 1; }
+.beta-employee-item #item-title-row { display: flex; align-items: flex-start; gap: var(--beta-control-gap); }
+.beta-item-identity { flex: 1; min-width: 0; }
+.beta-camera-item .beta-item-identity {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) fit-content(45%);
+  align-items: baseline;
+  gap: var(--beta-control-gap);
+}
+.beta-camera-item .beta-item-identity h2 { font-size: clamp(17px, 5.25vw, 21px); }
+#item-camera-code {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.warehouse-item-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--beta-control-gap);
+}
+.warehouse-item-code .meta:empty { display: none; }
+#screen-item #item-qr-quick { min-height: var(--beta-tap-size); margin: 0; }
+:is(.beta-employee-item, .beta-camera-item) .beta-item-hero .status-badge {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 5px;
+}
 #screen-item .beta-item-title-favorite {
   display: grid;
   place-items: center;
@@ -623,7 +649,7 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
 
 .warehouse-recipient-options {
   display:grid;
-  gap:4px;
+  gap:var(--beta-control-gap);
   max-height:clamp(72px,22dvh,190px);
   overflow:auto;
   color:var(--text-muted);
@@ -631,7 +657,7 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
 }
 .warehouse-recipient-options button {
   width:100%;
-  min-height:36px;
+  min-height:var(--beta-tap-size);
   margin:0;
   padding:6px 10px;
   text-align:left;
@@ -644,16 +670,14 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
   box-shadow:none;
 }
 .warehouse-my-item-name { flex:1; min-width:0; cursor:pointer; overflow-wrap:anywhere; }
-.warehouse-my-item-actions { flex:0 0 auto; display:grid; gap:4px; max-width:48%; }
+.warehouse-my-item-actions { flex:0 0 auto; display:grid; gap:var(--beta-control-gap); max-width:48%; }
 #my-items-list .warehouse-my-item-actions button {
   width:auto;
-  min-height:28px;
+  min-height:var(--beta-tap-size);
   margin:0;
   padding:4px 7px;
   font-size:11px;
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
+  overflow-wrap:anywhere;
 }
 .warehouse-install-steps { padding-inline-start:20px; font-size:13px; }
 .warehouse-install-steps li + li { margin-top:6px; }
@@ -698,6 +722,20 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
 }
 
 
+#book-new:not(.hidden) {
+  display:grid;
+  min-width:0;
+  gap:var(--beta-section-gap);
+}
+#book-new > button, :is(#booking-section, #my-bookings-list) .booking-item > button {
+  min-height:var(--beta-tap-size);
+  margin:0;
+  border-radius:var(--beta-control-radius);
+}
+:is(#booking-section, #my-bookings-list) .booking-item > button {
+  display:block;
+  margin-top:var(--beta-control-gap);
+}
 #booking-section .date-row { gap:var(--beta-control-gap)!important; }
 #booking-section .date-row label {
   display:block;
@@ -721,6 +759,20 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
   outline:2px solid var(--primary);
   outline-offset:-2px;
 }
+
+.beta-move-quantity-controls {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) max-content;
+  gap:var(--beta-control-gap);
+}
+.beta-move-quantity-controls > :is(input, button) {
+  min-width:0;
+  min-height:var(--beta-tap-size);
+  margin:0;
+  border-radius:var(--beta-control-radius);
+}
+#move-quantity-field .meta { margin-top:var(--beta-control-gap); }
+.calendar-grid17 { gap:var(--beta-control-gap) 6px; }
 
 .warehouse-buyout-fields {
   display:grid;
