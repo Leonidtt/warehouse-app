@@ -49,6 +49,35 @@ def check_home_gear(page, screenshots):
     group.locator('summary').click()
 
 
+def check_employee_gear(page, *, illustration_only=False, screenshots=None):
+    group = page.locator('#dashboard-v17 .r188-disclosure')
+    summary = group.locator(':scope > summary')
+    cards = group.locator('[data-gear]')
+    expect(summary).to_have_text('Техника')
+    expect(group).not_to_have_attribute('open', '')
+    expect(page.locator('#dashboard-v17 > .r188-top')).to_have_count(0)
+    assert cards.count() == 4 and all(not card.is_visible() for card in cards.all())
+    summary.tap()
+    for label in ('Фотоаппараты','Вспышки','Ноутбуки','Принтеры'):
+        expect(group.get_by_role('heading', name=label, exact=True)).to_be_visible()
+    assert cards.locator('.r182-total').evaluate_all(
+        "els => els.length === 4 && els.every(el => getComputedStyle(el, '::before').backgroundImage !== 'none')"
+    )
+    assert group.evaluate('(panel) => panel.scrollWidth <= panel.clientWidth + 1')
+    if illustration_only:
+        expect(group.get_by_role('button')).to_have_count(0)
+    else:
+        expect(group.get_by_role('button', name='Показать все товары:', exact=False)).to_have_count(4)
+        page.evaluate('loadDashboard17({force:true})')
+        expect(group).to_have_attribute('open', '')
+        if screenshots:
+            group.screenshot(path=screenshots/'employee-equipment.png', animations='disabled')
+    summary.tap()
+    expect(group).not_to_have_attribute('open', '')
+    for card in cards.all():
+        expect(card).to_be_hidden()
+
+
 def check_shared_layout(page, screenshots):
     catalog = page.locator('.beta-catalog-controls')
     sort = catalog.locator('.r186-sort-select')
@@ -205,6 +234,8 @@ def check_beta(browser, origin, module, screenshots):
         expect(restricted.locator('#shift-attention')).to_be_hidden()
         expect(restricted.locator('#camera-schedule-entry')).to_be_hidden()
         expect(restricted.locator('#staff-schedule-panel')).to_be_hidden()
+        restricted.set_viewport_size({'width':320,'height':844})
+        check_employee_gear(restricted, screenshots=screenshots)
 
 
 def check_camera_publication(browser, origin, module, screenshots):
@@ -235,6 +266,7 @@ def check_camera_publication(browser, origin, module, screenshots):
         expect(viewer.get_by_text('Опубликованной сводки пока нет.')).to_be_visible()
         expect(card).to_have_count(0)
         expect(viewer.locator('#camera-schedule-entry')).to_be_hidden()
+        check_employee_gear(viewer, illustration_only=True)
 
         publish.tap()
         expect(camera.get_by_text('Сводка на 5 декабря 2026 г. опубликована.')).to_be_visible()
@@ -242,8 +274,15 @@ def check_camera_publication(browser, origin, module, screenshots):
         expect(card.get_by_role('heading', name='Сводка по камерам на 5 декабря 2026 г.')).to_be_visible()
         for meaning, count in [('delivery', '3'), ('held', '1'), ('shortage', '1')]:
             expect(card.locator(f'.camera-schedule-stat.camera-schedule-{meaning} strong')).to_have_text(count)
-        card.get_by_role('button', name='Открыть сводку').tap()
         table = card.get_by_role('table', name='Распределение по площадкам')
+        expect(table).to_be_visible()
+        expect(card.get_by_role('button', name='Открыть сводку')).to_have_count(0)
+        owner_card = editor.locator('.camera-publication-card')
+        expect(owner_card.get_by_role('button', name='Открыть сводку')).to_be_visible()
+        expect(owner_card.get_by_role('table')).to_be_hidden()
+        gear = viewer.locator('#dashboard-v17 .r188-disclosure > summary')
+        expect(gear).to_be_visible()
+        assert card.bounding_box()['y'] < gear.bounding_box()['y']
         expect(table.get_by_role('rowheader', name=FIRST_SITE)).to_be_visible()
         expect(table.get_by_text('Орлова', exact=True)).to_be_visible()
         expect(table.get_by_text('НоутбукТест', exact=True)).to_have_count(0)

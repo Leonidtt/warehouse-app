@@ -195,15 +195,15 @@
     <link rel="stylesheet" href="/warehouse-v18.css?v=20261128-niimbot-labels">
     <script src="/warehouse-v18.js?v=20261130-beta-shift"></script>
     <link rel="stylesheet" href="/release-v182.css?v=1875">
-    <script src="/release-v182.js?v=20261204-destinations"></script>
+    <script src="/release-v182.js?v=20261205-employee-home"></script>
     <link rel="stylesheet" href="/release-v183.css">
     <script src="/release-v183.js?v=20261204-destinations"></script>
     <link rel="stylesheet" href="/release-v184.css?v=20261126-apple">
     <script src="/release-v184.js?v=20261204-destinations"></script>
     <link rel="stylesheet" href="/release-v185.css?v=1873">
     <script src="/release-v185.js?v=20261128-room-controls"></script>
-    <link rel="stylesheet" href="/delivery_schedule.css?v=20261205-beta-camera-publication">
-    <script src="/delivery_schedule.js?v=20261205-beta-camera-publication"></script>
+    <link rel="stylesheet" href="/delivery_schedule.css?v=20261205-employee-home">
+    <script src="/delivery_schedule.js?v=20261205-employee-home"></script>
     <link rel="stylesheet" href="/catalog_refinements.css?v=20261128-sort-menu">
     <script src="/catalog_refinements.js?v=20261128-sort-menu"></script>
 <script src="/beta_reference_design.js?v=20261204-destinations"></script>
@@ -336,9 +336,9 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
   #screen-main .v18-quick>button:active:not(:disabled){transform:scale(.975);transition-duration:var(--beta-press)}
 }
 </style>
-    <link rel="stylesheet" href="/beta_appearance.css?v=20261204-gear-haze">
+    <link rel="stylesheet" href="/beta_appearance.css?v=20261205-employee-home">
     <link rel="stylesheet" href="/beta_refined_ui.css?v=20261128-rx1hs">
-<link rel="stylesheet" href="/beta_reference_design.css?v=20261204-gear-haze">
+<link rel="stylesheet" href="/beta_reference_design.css?v=20261205-employee-home">
 <script src="/frame-stock.js?v=5" defer></script>
 </head>
 <body>
@@ -1063,6 +1063,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 if(currentUser.published_cameras_only){
                     if(autoRefreshInterval)clearInterval(autoRefreshInterval);
                     document.querySelector(".bottom-nav").classList.add("hidden");
+                    await loadDashboard17();
                     showScreen("screen-main");
                     return;
                 }

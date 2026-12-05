@@ -284,7 +284,7 @@ class ShiftWorkflowTest(unittest.TestCase):
             self.assertEqual(page.status_code, 200)
             self.assertIn(f'name="warehouse-app-version" content="{version}"', page.text)
             self.assertIn('id="app-update-notice"', page.text)
-            self.assertIn('delivery_schedule.js?v=20261205-beta-camera-publication', page.text)
+            self.assertIn('delivery_schedule.js?v=20261205-employee-home', page.text)
 
     def test_existing_database_is_backed_up_before_new_table(self):
         with closing(self.module.get_conn()) as conn, conn:
