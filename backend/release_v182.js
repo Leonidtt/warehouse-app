@@ -56,6 +56,7 @@ function installRelease182(){
   const historyType=el('select');historyType.id='history-type182';[['','Все действия'],['checkout','Выдача'],['return','Возврат'],['repair','Ремонт'],['writeoff','Списание'],['move','Перемещение'],['buyout','Выкуп']].forEach(([v,t])=>historyType.add(new Option(t,v)));$('history-date').after(historyType);historyType.onchange=()=>renderHistory17();
   async function openDailyHistory(date,key){$('history-query').value='';$('history-date').value=date;historyType.value={taken:'checkout',returned:'return',written_off:'writeoff'}[key]||'';await showHistory()}
   const dashboard=$('dashboard-v17'),daily=$('daily-report-box'),low=$('low-stock-banner');
+  let equipmentDisclosure;
   const countNum=v=>new Intl.NumberFormat('ru-RU').format(Number(v)||0);
   function categoryWidget(category,label,counts={}){
     const widget=el('section','r182-summary-main');
@@ -94,7 +95,7 @@ function installRelease182(){
     }
     // Preserve the open/closed state when overview data refreshes.
     const employee=currentUser?.role==='employee';
-    const previous=dashboard.querySelector('details.r188-disclosure');
+    const previous=equipmentDisclosure;
     const expanded=Boolean(previous?.open&&previous.classList.contains('r188-employee-gear')===employee);
     const primary=el('div','r182-summary r182-featured r188-top');
     primary.append(
@@ -114,8 +115,19 @@ function installRelease182(){
     detail.append(title);
     if(employee)detail.append(primary);
     detail.append(secondary);
-    dashboard.className='r182-overview card';
-    dashboard.replaceChildren(...(employee?[detail]:[primary,detail]));
+    const issues=$('home-issues-list');
+    issues?.classList.toggle('r182-overview',employee);
+    if(employee&&issues){
+      dashboard.replaceChildren();
+      dashboard.className='hidden';
+      if(previous?.parentElement===issues)previous.replaceWith(detail);
+      else issues.prepend(detail);
+    }else{
+      previous?.remove();
+      dashboard.className='r182-overview card';
+      dashboard.replaceChildren(...(employee?[detail]:[primary,detail]));
+    }
+    equipmentDisclosure=detail;
 
     daily.replaceChildren();
     daily.className=d?'r182-daily':'hidden';

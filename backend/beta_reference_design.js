@@ -61,6 +61,7 @@ function installBetaReferenceDesign(){
       return list;
     };
     const issues=makeHomeList(activity,'Выдачи');
+    issues.id='home-issues-list';
     const planning=make('section'),accounting=make('section');
     const schedules=makeHomeList(planning,'Планирование');
     const accounts=makeHomeList(accounting,'Учёт');
@@ -82,7 +83,8 @@ function installBetaReferenceDesign(){
       const compact=()=>{
         if(home.classList.contains('hidden'))return;
         const threshold=home.classList.contains('beta-home-compact')?72:48;
-        home.classList.toggle('beta-home-compact',overview.getBoundingClientRect().bottom<threshold);
+        const anchor=overview.classList.contains('hidden')&&quick?quick:overview;
+        home.classList.toggle('beta-home-compact',anchor.getBoundingClientRect().bottom<threshold);
       };
       let scrollFrame=0;
       const scheduleCompact=()=>{
