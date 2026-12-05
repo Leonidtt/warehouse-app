@@ -2134,20 +2134,25 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 const isEquipment = item.kind === 'equipment';
                 const employeeEquipment = isEquipment && currentUser.role === 'employee';
                 const isCamera = isEquipment && isCameraCategory182(item.category);
-                const canSeePrices = currentUser.role === 'admin';
+                const isAdmin = currentUser.role === 'admin';
+                const catalogGroup = window.warehouseCatalogView?.groupFor(item);
+                const photoEquipment = isEquipment && (['camera', 'flash'].includes(catalogGroup)
+                    || /объектив|оптик|линз|фотоаксессуар/i.test(item.category || ''));
+                const compactEquipment = employeeEquipment || (isAdmin && photoEquipment);
+                const showPrices = isAdmin && !compactEquipment;
                 $('item-qr-quick').classList.toggle('hidden', employeeEquipment);
-                $('item-extra-section').classList.toggle('hidden', employeeEquipment);
-                $('item-comments-section').classList.toggle('hidden', employeeEquipment);
+                $('item-extra-section').classList.toggle('hidden', compactEquipment);
+                $('item-comments-section').classList.toggle('hidden', compactEquipment);
                 const codeLabel = $('item-card-code');
                 codeLabel.textContent = item.code;
                 const category = item.category || (isEquipment ? 'Оборудование' : 'Расходники');
-                $('item-card-category').textContent = employeeEquipment && isCamera ? '' : category;
+                $('item-card-category').textContent = compactEquipment && isCamera ? '' : category;
 
                 const factRows = $('item-facts');
                 factRows.replaceChildren();
                 const facts = [
                     ['Тип', isEquipment ? 'Оборудование' : 'Расходник'],
-                    ['Бюджет', !employeeEquipment && item.budget_tag],
+                    ['Бюджет', !compactEquipment && item.budget_tag],
                     ['Совместимость', isStandaloneFlash1853(item) && (flashSuffixBrand1853(item.kit_flash) || flashSuffixBrand1853(item.name))],
                     ['Серийный номер', isEquipment && item.serial_number],
                     ['На выкупе у', isEquipment && item.buyout_status],
@@ -2164,12 +2169,12 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 if (isEquipment) {
                     for (const [key, label] of [['body','Тушка'],['lens','Объектив'],['flash','Вспышка'],['acc','Аксессуары'],['add','Допы']]) {
                         const model = item['kit_' + key];
-                        if (employeeEquipment) {
+                        if (compactEquipment) {
                             if (model?.trim()) componentNames.push(model.trim());
                             continue;
                         }
                         const name = key==='flash' ? flashModelLabel1853(model) : model;
-                        const price = canSeePrices ? Number(item['price_' + key]) || 0 : 0;
+                        const price = showPrices ? Number(item['price_' + key]) || 0 : 0;
                         if (!name && !price) continue;
                         const row = name
                             ? itemDetailRow(label, name)
@@ -2200,19 +2205,19 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 }
                 const repairButton = $('repair-btn'), lostButton = $('lost-btn');
                 repairButton.classList.toggle('hidden', !isEquipment);
-                repairButton.classList.remove('r184-admin-dot');
+                repairButton.classList.toggle('r184-admin-dot', compactEquipment && isAdmin && Boolean(item.needs_repair));
                 repairButton.disabled = employeeEquipment && Boolean(item.needs_repair);
-                repairButton.textContent = employeeEquipment ? 'Требует\nремонта' :
-                    item.needs_repair ? 'Вернуть в строй' : 'Отметить как «Требует ремонта»';
-                lostButton.textContent = employeeEquipment ? 'Не нашёл\nна месте' : 'Не нашёл на месте';
+                repairButton.textContent = isAdmin && item.needs_repair ? 'Вернуть в строй' :
+                    compactEquipment ? 'Требует\nремонта' : 'Отметить как «Требует ремонта»';
+                lostButton.textContent = compactEquipment ? 'Не нашёл\nна месте' : 'Не нашёл на месте';
                 const alerts = $('employee-item-alerts');
-                alerts.classList.toggle('hidden', !employeeEquipment);
-                if (employeeEquipment) alerts.append(lostButton,repairButton);
+                alerts.classList.toggle('hidden', !compactEquipment);
+                if (compactEquipment) alerts.append(lostButton,repairButton);
                 else $('repairs-v17').after(repairButton,lostButton);
                 const stocks = $('item-stock-rows');
                 const unit = isEquipment ? 'шт.' : item.unit;
                 stocks.replaceChildren();
-                if (employeeEquipment) {
+                if (compactEquipment) {
                     if (componentNames.length) {
                         const row = itemDetailRow('Комплектация', componentNames.join(' · '));
                         row.classList.add('beta-item-kit-inline');
@@ -2226,8 +2231,8 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     stocks.append(itemDetailRow(holder.handed_at ? 'Передано' : 'Получатель', holder.taken_for));
                 }
                 if (holder?.return_plan) stocks.append(itemDetailRow('Ответ о возврате', holder.return_plan));
-                if (canSeePrices && item.price) stocks.append(itemDetailRow('Цена · админы', money17(item.price), true));
-                if (canSeePrices && item.buyout) {
+                if (showPrices && item.price) stocks.append(itemDetailRow('Цена · админы', money17(item.price), true));
+                if (showPrices && item.buyout) {
                     for (const [label, value] of [
                         ['Сумма выкупа', item.buyout.total],
                         ['Выплачено', item.buyout.paid],
@@ -2237,7 +2242,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
 
                 const bookingSection = $('booking-section');
                 bookingSection.classList.toggle('hidden', !isEquipment);
-                bookingSection.querySelector('.beta-item-label').textContent = employeeEquipment ? 'Забронировать' : 'Бронирование';
+                bookingSection.querySelector('.beta-item-label').textContent = compactEquipment ? 'Забронировать' : 'Бронирование';
                 if (isEquipment) {
                     $('book-new').classList.toggle('hidden', !item.can_book);
                     $('book-from').min = $('book-to').min = localDay17();
@@ -2245,8 +2250,8 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     loadBookings(item.code);
                 }
 
-                renderActions();
-                if (!employeeEquipment) {
+                renderActions(compactEquipment);
+                if (!compactEquipment) {
                     loadRepairs17(item.code);
                     loadComments(item.code);
                 }
@@ -2482,7 +2487,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             }
         }
 
-        function renderActions() { 
+        function renderActions(compactEquipment) {
             const box = document.getElementById("actions"); 
             if (currentItem.quantity_many) {
                 box.replaceChildren();
@@ -2534,10 +2539,8 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                             <button type="button" onclick="doCheckout()">Взять технику</button>
                             <button type="button" onclick="doCheckoutFor()">Взять для…</button>
                         </div>`;
-                    } else {
-                        if (currentUser.role !== 'employee') {
-                            html += `<div class="status-badge status-broken" style="margin-top:20px;">На складе: 0 шт.</div>`;
-                        }
+                    } else if (!compactEquipment) {
+                        html += `<div class="status-badge status-broken" style="margin-top:20px;">На складе: 0 шт.</div>`;
                         if (currentUser.role === 'admin') {
                             html += `<button class="ok r184-admin-dot" onclick="replenishItem(${jsArg17(currentItem.code)})">📦 Добавить 1 шт на склад</button>`;
                         }
