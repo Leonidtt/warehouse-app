@@ -644,6 +644,9 @@
 .camera-rules-list:empty,.camera-rules-status:empty{display:none}
 .camera-rules-row{padding-top:4px;border-top:1px solid var(--beta-edge,var(--border));font-size:14px;overflow-wrap:anywhere}
 .camera-rules-status{margin:0}
+.camera-addition-form{display:grid;gap:8px}
+.camera-addition-form :is(.input-group,button,.camera-schedule-status){margin:0}
+.camera-addition-form input{min-height:44px;font-size:16px}
 .camera-excluded-name{margin:0;padding:8px;border-radius:10px;background:var(--beta-panel-raised,var(--card-bg));color:var(--text);font-size:13px;overflow-wrap:anywhere}
 .camera-schedule-card{border:1px solid var(--beta-edge,var(--border));border-radius:20px}
 .camera-schedule-stat{border-radius:14px}
