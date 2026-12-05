@@ -437,12 +437,10 @@
   padding-inline: 8px;
   font-size: 13px;
 }
-.camera-schedule-image {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 10px;
-  -webkit-touch-callout: default;
+.camera-schedule-share-link {
+  color: var(--primary);
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 #staff-schedule-panel .delivery-bar { flex-wrap: wrap; }
