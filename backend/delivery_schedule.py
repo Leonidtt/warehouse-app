@@ -2,7 +2,9 @@
 import asyncio
 from collections import defaultdict
 from colorsys import hls_to_rgb, rgb_to_hls
+import hmac
 import io
+import json
 import os
 import posixpath
 import re
@@ -39,6 +41,7 @@ ABSENCE=re.compile(r'\b(?:БОЛЕЕТ|БОЛЬНИЧ\w*|ОТПУСК\w*|ВЫХ|
 VENUE_ROSTER_VERSION=5
 CAMERA_SHARE_TTL = 7 * 24 * 60 * 60
 CAMERA_SHARE_MAX_BYTES = 6 * 1024 * 1024
+CAMERA_PUBLICATION_TTL = 48 * 60 * 60
 
 
 class VenueDeliveryNotes(BaseModel):
@@ -49,6 +52,10 @@ class VenueDeliveryNotes(BaseModel):
 
 class CameraAlwaysHeld(BaseModel):
     name: str = Field(min_length=1, max_length=160)
+
+
+class CameraPublication(BaseModel):
+    review: str = Field(min_length=66)
 
 
 def plain(value):
@@ -315,6 +322,9 @@ def save_schedule(conn,data,source):
 def init_delivery_schedule(conn):
     init_camera_overrides(conn)
     init_camera_packing(conn)
+    conn.execute("""CREATE TABLE IF NOT EXISTS camera_publications (
+        id INTEGER PRIMARY KEY, work_date TEXT NOT NULL UNIQUE,
+        report_json TEXT NOT NULL, published_at INTEGER NOT NULL)""")
     conn.execute("""CREATE TABLE IF NOT EXISTS camera_report_shares(
         token TEXT PRIMARY KEY, work_date TEXT NOT NULL, expires_at INTEGER NOT NULL,
         jpeg BLOB NOT NULL)""")
@@ -496,12 +506,61 @@ def can_view_delivery_schedule(user):
     return bool(user.get('is_registered') and user.get('role') == 'admin' and not user.get('preview_role'))
 
 
-def register_delivery_schedule(app,get_user,transaction,audit,session):
+def can_review_cameras(user, owner_id):
+    return bool(user.get('tg_id') == owner_id and user.get('is_owner') and can_view_delivery_schedule(user))
+
+
+def register_delivery_schedule(app,get_user,transaction,audit,session,*,owner_id,signing_key):
+    review_key = hmac.digest(signing_key.encode(), b'warehouse-main-camera-review-v1', 'sha256')
+
     def require_admin(init_data):
         user=get_user(init_data)
         if not can_view_delivery_schedule(user):
             raise HTTPException(403,'Недоступно для этой роли')
         return user
+
+    def require_camera_owner(init_data):
+        user = get_user(init_data)
+        if not can_review_cameras(user, owner_id):
+            raise HTTPException(403, 'Сверка и публикация доступны владельцу склада')
+        return user
+
+    def reviewed_report(conn, day, rows):
+        report = camera_preview_data(conn, day, rows)
+        snapshot = {key: report[key] for key in ('date','deliver','held','stock')}
+        snapshot['shortage'] = max(0, report['deliver'] - report['stock'])
+        snapshot['venues'] = [{
+            'name': venue['name'],
+            **{status: [{'name': person['name']} for person in venue[status]] for status in ('deliver','held')},
+        } for venue in report['venues']]
+        payload = json.dumps(snapshot, ensure_ascii=False, separators=(',', ':'))
+        signature = hmac.digest(review_key, payload.encode(), 'sha256').hex()
+        return dict(report, review=payload + '.' + signature)
+
+    @app.get('/api/delivery-schedule/camera-publication')
+    def published_camera_report(x_init_data:str=Header(None)):
+        user = get_user(x_init_data)
+        if not user.get('is_registered') or user.get('role') not in ('admin','boss','employee'):
+            raise HTTPException(403, 'Сводка доступна зарегистрированным сотрудникам')
+        with session() as conn:
+            row = conn.execute('''SELECT report_json FROM camera_publications
+                WHERE published_at>? ORDER BY id DESC LIMIT 1''',
+                               (int(time.time()) - CAMERA_PUBLICATION_TTL,)).fetchone()
+        return {'report': json.loads(row['report_json']) if row else None}
+
+    @app.post('/api/delivery-schedule/camera-publication')
+    def publish_camera_report(data:CameraPublication,x_init_data:str=Header(None)):
+        user = require_camera_owner(x_init_data)
+        payload, _, signature = data.review.rpartition('.')
+        expected = hmac.digest(review_key, payload.encode(), 'sha256').hex()
+        if not signature.isascii() or not hmac.compare_digest(signature, expected):
+            raise HTTPException(400, 'Повторите сверку перед публикацией')
+        snapshot = json.loads(payload)
+        with transaction() as conn:
+            conn.execute('''INSERT OR REPLACE INTO camera_publications(work_date,report_json,published_at)
+                VALUES (?,?,?)''', (snapshot['date'], payload, int(time.time())))
+            audit(conn, user, 'Опубликовали сводку по камерам', snapshot['date'])
+        return {'report': snapshot}
 
     @app.get('/api/delivery-schedule')
     def delivery_on_date(work_date:str=Query(alias='date'),x_init_data:str=Header(None)):
@@ -580,7 +639,7 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
                        name:str=Form(...,max_length=160), code:str=Form(...,max_length=160),
                        remove:bool=Form(False), file:UploadFile|None=File(None), source:str=Form(''),
                        x_init_data:str=Header(None)):
-        user = require_admin(x_init_data)
+        user = require_camera_owner(x_init_data)
         work_date = day.isoformat()
         upload = read_upload(file, source=source, preview=True, camera_day=work_date)
         with transaction() as conn:
@@ -589,21 +648,21 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
             if update_preparation(conn, report, venue, name, code, remove=remove):
                 action = 'Сняли камеру со сборки' if remove else 'Собрали камеру по графику'
                 audit(conn, user, action, f'{work_date} · {venue} · {name} · {code}')
-            return camera_preview_data(conn, work_date, upload['rows'])
+            return reviewed_report(conn, work_date, upload['rows'])
 
     @app.post('/api/delivery-schedule/camera-preview')
     def camera_preview(day:date=Form(...),file:UploadFile|None=File(None),source:str=Form(''),
                        x_init_data:str=Header(None)):
-        require_admin(x_init_data)
+        require_camera_owner(x_init_data)
         work_date=day.isoformat()
         upload=read_upload(file,source=source,preview=True,camera_day=work_date)
         with session() as conn:
             conn.execute('BEGIN')
-            return camera_preview_data(conn,work_date,upload['rows'])
+            return reviewed_report(conn,work_date,upload['rows'])
 
     @app.post('/api/delivery-schedule/camera-share')
     def create_camera_share(day:date=Form(...),file:UploadFile=File(...),x_init_data:str=Header(None)):
-        user = require_admin(x_init_data)
+        user = require_camera_owner(x_init_data)
         jpeg = file.file.read(CAMERA_SHARE_MAX_BYTES + 1)
         if len(jpeg) > CAMERA_SHARE_MAX_BYTES:
             raise HTTPException(413, 'Сводка слишком большая для ссылки. Сохраните JPEG.')
@@ -644,7 +703,7 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
     def camera_correction(day:date=Form(...),name:str=Form(...,max_length=160),
                           action:str=Form(...,max_length=16),venue:str=Form('',max_length=160),
                           file:UploadFile|None=File(None),source:str=Form(''),x_init_data:str=Header(None)):
-        user=require_admin(x_init_data)
+        user=require_camera_owner(x_init_data)
         work_date=day.isoformat()
         upload=read_upload(file,source=source,preview=True,camera_day=work_date)
         rows=upload['rows']
@@ -661,16 +720,16 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
             except ValueError as exc:
                 raise HTTPException(400,str(exc)) from None
             audit(conn,user,'Ручная корректировка сводки камер',work_date+' · '+name+' · '+action+(' · '+venue if action=='venue' else ''))
-            return camera_preview_data(conn,work_date,rows)
+            return reviewed_report(conn,work_date,rows)
 
     @app.get('/api/delivery-schedule/camera-always-held')
     def camera_always_held(x_init_data:str=Header(None)):
-        require_admin(x_init_data)
+        require_camera_owner(x_init_data)
         with session() as conn:
             return {'names': list_camera_always_held(conn)}
 
     def change_camera_always_held(data, x_init_data, *, remove):
-        user = require_admin(x_init_data)
+        user = require_camera_owner(x_init_data)
         name = plain(data.name)
         if not name:
             raise HTTPException(400, 'Введите фамилию')

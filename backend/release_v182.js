@@ -93,24 +93,29 @@ function installRelease182(){
       for(const key of Object.keys(cameras))cameras[key]+=Number(category[key])||0;
     }
     // Preserve the open/closed state when overview data refreshes.
-    const expanded=dashboard.querySelector('details.r188-disclosure')?.open??false;
+    const employee=currentUser?.role==='employee';
+    const previous=dashboard.querySelector('details.r188-disclosure');
+    const expanded=Boolean(previous?.open&&previous.classList.contains('r188-employee-gear')===employee);
     const primary=el('div','r182-summary r182-featured r188-top');
     primary.append(
       categoryWidget(cameraCategory182,'Фотоаппараты',cameras),
       categoryWidget('Вспышки','Вспышки',byName.get('Вспышки')),
     );
     const detail=el('details','r182-disclosure r188-disclosure');
+    detail.classList.toggle('r188-employee-gear',employee);
     detail.open=expanded;
     const title=el('summary');
-    title.append(el('span','','Ноутбуки и принтеры'),icon('right'));
+    title.append(el('span','',employee?'Техника':'Ноутбуки и принтеры'),icon('right'));
     const secondary=el('div','r182-summary r182-featured r188-bottom');
     secondary.append(
       categoryWidget('Ноутбуки','Ноутбуки',byName.get('Ноутбуки')),
       categoryWidget('Принтеры','Принтеры',byName.get('Принтеры')),
     );
-    detail.append(title,secondary);
+    detail.append(title);
+    if(employee)detail.append(primary);
+    detail.append(secondary);
     dashboard.className='r182-overview card';
-    dashboard.replaceChildren(primary,detail);
+    dashboard.replaceChildren(...(employee?[detail]:[primary,detail]));
 
     daily.replaceChildren();
     daily.className=d?'r182-daily':'hidden';

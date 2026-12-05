@@ -186,19 +186,19 @@
         @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .calendar-grid17{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0;text-align:center}.calendar-grid17 button{font-size:12px;padding:8px 2px;margin:0;box-shadow:none}.calendar-grid17 span{font-size:12px;color:var(--text-muted)}
 </style>
-    <link rel="stylesheet" href="/warehouse-v18.css?v=20261128-admin-markers">
-    <script src="/warehouse-v18.js?v=20261128-admin-markers"></script>
+    <link rel="stylesheet" href="/warehouse-v18.css?v=20261205-employee-publication">
+    <script src="/warehouse-v18.js?v=20261205-employee-publication"></script>
     <link rel="stylesheet" href="/release-v182.css?v=20261128-main-promotion">
-    <script src="/release-v182.js?v=18.6.3"></script>
+    <script src="/release-v182.js?v=20261205-employee-publication"></script>
     <link rel="stylesheet" href="/release-v183.css">
     <script src="/release-v183.js?v=18.6.3"></script>
     <link rel="stylesheet" href="/release-v184.css?v=20261128-main-promotion">
     <script src="/release-v184.js?v=18.6.3"></script>
     <link rel="stylesheet" href="/release-v185.css?v=20261128-main-promotion">
     <script src="/release-v185.js?v=20261128-staff-warehouse"></script>
-    <link rel="stylesheet" href="/delivery_schedule.css?v=20261205-share-jpeg">
+    <link rel="stylesheet" href="/delivery_schedule.css?v=20261205-employee-publication">
     <script src="/delivery_schedule_image.js?v=20261204-jpeg"></script>
-    <script src="/delivery_schedule.js?v=20261205-share-jpeg"></script>
+    <script src="/delivery_schedule.js?v=20261205-employee-publication"></script>
     <link rel="stylesheet" href="/catalog_refinements.css?v=20261128-main-promotion">
     <script src="/catalog_refinements.js?v=20261128-admin-markers"></script>
 <script src="/beta_reference_design.js?v=18.6.3"></script>
@@ -316,9 +316,9 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
 </style>
     <link rel="stylesheet" href="/flash_lifecycle_ui.css?v=20261128-main-promotion">
     <script src="/flash_lifecycle_ui.js?v=20261128-main-promotion"></script>
-    <link rel="stylesheet" href="/beta_appearance.css?v=18.6.3">
+    <link rel="stylesheet" href="/beta_appearance.css?v=20261205-employee-publication">
     <link rel="stylesheet" href="/beta_refined_ui.css?v=20261128-main-promotion">
-<link rel="stylesheet" href="/beta_reference_design.css?v=20261204-user-history">
+<link rel="stylesheet" href="/beta_reference_design.css?v=20261205-employee-publication">
 <script src="/frame-stock.js?v=20261128-admin-markers" defer></script>
 </head>
 <body>
@@ -651,7 +651,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     <div class="beta-item-heading">
                         <div id="item-title-photo"></div>
                         <div class="beta-item-heading-text">
-                            <h2 id="item-title">Товар</h2>
+                            <div id="item-title-row"><h2 id="item-title">Товар</h2></div>
                             <div class="warehouse-item-code"><div class="meta" id="item-code-category"></div><button class="secondary compact" type="button" id="item-qr-quick" onclick="showQr()" aria-label="Открыть QR-этикетку">QR</button></div>
                         </div>
                     </div>
@@ -703,6 +703,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     <button type="button" class="secondary" onclick="doComment()">Отправить</button>
                 </div>
             </details>
+            <div class="beta-item-alerts hidden" id="employee-item-alerts"></div>
         </article>
     </div>
 
@@ -2101,25 +2102,36 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             try {
                 const data=await api(`/api/items/${encodeURIComponent(code)}`);
                 if(requestId!==itemRequest184||epoch!==screenEpoch184)return;
+                if(currentItem?.code!==data.code){
+                    $('comments-list').replaceChildren();
+                    $('comment-text').value='';
+                }
                 currentItem=data;
                 document.getElementById("item-title").textContent = currentItem.name; 
                 if (typeof window.betaMyPhoto === 'function') {
                     $('item-title-photo').replaceChildren(window.betaMyPhoto(currentItem));
                 }
                 
-                document.getElementById("repair-btn").style.display = currentItem.kind === 'consumable' ? 'none' : 'block'; 
                 $('edit-btn').classList.toggle('hidden', currentUser.role !== 'admin');
                 
                 const item = currentItem;
                 const isEquipment = item.kind === 'equipment';
+                const employeeEquipment = isEquipment && currentUser.role === 'employee';
                 const canSeePrices = currentUser.role === 'admin';
-                $('item-code-category').textContent = [item.code, item.category || (isEquipment ? 'Оборудование' : 'Расходники')].join(' · ');
+                $('screen-item').classList.toggle('beta-employee-item', employeeEquipment);
+                $('item-qr-quick').classList.toggle('hidden', employeeEquipment);
+                $('item-qr-details').classList.toggle('hidden', employeeEquipment);
+                $('item-extra-section').classList.toggle('hidden', employeeEquipment);
+                $('item-comments-section').classList.toggle('hidden', employeeEquipment);
+                const codeLine=$('item-code-category');
+                codeLine.textContent = employeeEquipment&&isCameraCategory182(item.category) ? item.code :
+                    [item.code, item.category || (isEquipment ? 'Оборудование' : 'Расходники')].join(' · ');
 
                 const factRows = $('item-facts');
                 factRows.replaceChildren();
                 const facts = [
                     ['Тип', isEquipment ? 'Оборудование' : 'Расходник'],
-                    ['Бюджет', item.budget_tag],
+                    ['Бюджет', !employeeEquipment && item.budget_tag],
                     ['Совместимость', isStandaloneFlash1853(item) && (flashSuffixBrand1853(item.kit_flash) || flashSuffixBrand1853(item.name))],
                     ['Серийный номер', isEquipment && item.serial_number],
                     ['На выкупе у', isEquipment && item.buyout_status],
@@ -2132,9 +2144,15 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 const kitSection = $('item-kit-section');
                 kit.replaceChildren();
                 let componentTotal = 0;
+                const componentNames = [];
                 if (isEquipment) {
                     for (const [key, label] of [['body','Тушка'],['lens','Объектив'],['flash','Вспышка'],['acc','Аксессуары'],['add','Допы']]) {
-                        const name = key==='flash' ? flashModelLabel1853(item.kit_flash) : item['kit_' + key];
+                        const model = item['kit_' + key];
+                        if (employeeEquipment) {
+                            if (model?.trim()) componentNames.push(model.trim());
+                            continue;
+                        }
+                        const name = key==='flash' ? flashModelLabel1853(model) : model;
                         const price = canSeePrices ? Number(item['price_' + key]) || 0 : 0;
                         if (!name && !price) continue;
                         const row = name
@@ -2150,6 +2168,8 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 kitSection.open = true;
 
                 const status = $('item-status-box');
+                if (employeeEquipment) codeLine.parentElement.after(status);
+                else codeLine.closest('.beta-item-heading').after(status);
                 const holder = item.holders[0];
                 if (item.needs_repair) {
                     status.textContent = 'В ремонте';
@@ -2164,11 +2184,29 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     status.textContent = placed ? 'Закреплено' : printer ? 'На складе' : item.stocks.length ? (isEquipment ? 'Свободно' : 'В наличии') : 'Нет в наличии';
                     status.className = 'status-badge ' + (item.stocks.length ? 'status-free' : 'status-broken');
                 }
-                $('repair-btn').textContent = item.needs_repair ? 'Вернуть в строй' : 'Отметить как «Требует ремонта»';
-                $('repair-btn').classList.remove('r184-admin-dot');
+                const repairButton = $('repair-btn'), lostButton = $('lost-btn');
+                repairButton.classList.toggle('hidden', !isEquipment);
+                repairButton.classList.remove('r184-admin-dot');
+                repairButton.disabled = employeeEquipment && Boolean(item.needs_repair);
+                repairButton.textContent = employeeEquipment ? 'Требует\nремонта' :
+                    item.needs_repair ? 'Вернуть в строй' : 'Отметить как «Требует ремонта»';
+                lostButton.textContent = employeeEquipment ? 'Не нашёл\nна месте' : 'Не нашёл на месте';
+                const alerts = $('employee-item-alerts');
+                alerts.classList.toggle('hidden', !employeeEquipment);
+                if (employeeEquipment) alerts.append(lostButton,repairButton);
+                else $('repairs-v17').after(repairButton,lostButton);
                 const stocks = $('item-stock-rows');
                 const unit = isEquipment ? 'шт.' : item.unit;
-                stocks.replaceChildren(...item.stocks.map(stock => itemDetailRow(stock.location_name, stock.quantity + ' ' + unit)));
+                stocks.replaceChildren();
+                if (employeeEquipment) {
+                    if (componentNames.length) {
+                        const row = itemDetailRow('Комплектация', componentNames.join(' · '));
+                        row.classList.add('beta-item-kit-inline');
+                        stocks.append(row);
+                    }
+                } else {
+                    stocks.append(...item.stocks.map(stock => itemDetailRow(stock.location_name, stock.quantity + ' ' + unit)));
+                }
                 if (!isEquipment) stocks.append(itemDetailRow('Минимальный остаток', item.min_stock + ' ' + unit));
                 if (holder?.taken_for) {
                     stocks.append(itemDetailRow(holder.handed_at ? 'Передано' : 'Получатель', holder.taken_for));
@@ -2185,6 +2223,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
 
                 const bookingSection = $('booking-section');
                 bookingSection.classList.toggle('hidden', !isEquipment);
+                bookingSection.querySelector('.beta-item-label').textContent = employeeEquipment ? 'Забронировать' : 'Бронирование';
                 if (isEquipment) {
                     $('book-new').classList.toggle('hidden', !item.can_book);
                     $('book-from').min = $('book-to').min = localDay17();
@@ -2192,8 +2231,11 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     loadBookings(item.code);
                 }
 
-                renderActions(); loadRepairs17(currentItem.code);
-                loadComments(currentItem.code); 
+                renderActions();
+                if (!employeeEquipment) {
+                    loadRepairs17(item.code);
+                    loadComments(item.code);
+                }
                 showScreen("screen-item"); 
             } catch (e) {
                 if(requestId===itemRequest184&&epoch===screenEpoch184)notify(e.message);
@@ -2478,7 +2520,9 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                             <button type="button" onclick="doCheckoutFor()">Взять для…</button>
                         </div>`;
                     } else {
-                        html += `<div class="status-badge status-broken" style="margin-top:20px;">На складе: 0 шт.</div>`;
+                        if (currentUser.role !== 'employee') {
+                            html += `<div class="status-badge status-broken" style="margin-top:20px;">На складе: 0 шт.</div>`;
+                        }
                         if (currentUser.role === 'admin') {
                             html += `<button class="ok r184-admin-dot" onclick="replenishItem(${jsArg17(currentItem.code)})">📦 Добавить 1 шт на склад</button>`;
                         }
@@ -2525,7 +2569,18 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         }
         
         
-        async function markLost() { if (!confirm("Сообщить всем, что вещи нет?")) return; try { const res = await api(`/api/items/${encodeURIComponent(currentItem.code)}/lost`, { method: "POST" }); showToast(res.message); } catch (e) { notify(e.message); } }
+        async function markLost() {
+            const button=$('lost-btn');
+            if(button.disabled||!currentItem)return;
+            const {code,kind}=currentItem;
+            if(!confirm(kind==='equipment'?'Сообщить кладовщику, что техника не найдена?':'Отметить, что расходник не найден?'))return;
+            button.disabled=true;
+            try{
+                const res=await api(`/api/items/${encodeURIComponent(code)}/lost`,{method:'POST'});
+                showToast(res.message,res.notification_sent===false?'error':'success');
+            }catch(error){notify(error.message);}
+            finally{button.disabled=false;}
+        }
         let checkoutPending = false;
         async function doCheckout(takenFor = "", recipientId = null) {
             if (checkoutPending || batchTakePending) return;
@@ -2771,15 +2826,48 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             try { await api("/api/bookings", { method: "POST", body: JSON.stringify({ code: currentItem.code, date_from: formatDate(fromRaw), date_to: formatDate(toRaw) }) }); showToast("Забронировано"); loadBookings(currentItem.code); loadMyBookings(); loadDashboard17(); } catch (e) { notify(e.message); } 
         }
         
-        async function loadComments(code) { 
-            const list = document.getElementById("comments-list"); 
-            try { const rows = await api(`/api/comments/${encodeURIComponent(code)}`); if(currentItem?.code!==code)return; list.innerHTML = rows.map(r => `<div class="comment-box"><b>${escapeOwnerText(r.full_name)}</b>: ${escapeOwnerText(r.text)}</div>`).join(""); } catch (e) { list.innerHTML = ""; } 
+        let itemCommentsRequest = 0;
+        async function loadComments(code) {
+            const list = $('comments-list');
+            const request = ++itemCommentsRequest;
+            const path = '/api/comments/' + encodeURIComponent(code);
+            try {
+                const rows = await api(path);
+                if (request !== itemCommentsRequest || currentItem?.code !== code) return;
+                list.replaceChildren(...rows.map(row => {
+                    const box = document.createElement('div');
+                    box.className = 'comment-box';
+                    const author = document.createElement('b');
+                    author.textContent = row.full_name || 'Сотрудник';
+                    box.append(author, ': ' + row.text);
+                    if (currentUser.role === 'admin') {
+                        const remove = btn17(box, 'Удалить', async () => {
+                            if (!confirm('Удалить комментарий?')) return;
+                            await api(path + '/' + row.id, {method:'DELETE'});
+                            if (currentItem?.code === code) await loadComments(code);
+                            showToast('Комментарий удалён');
+                        }, 'secondary compact beta-comment-delete');
+                        remove.setAttribute('aria-label','Удалить комментарий');
+                    }
+                    return box;
+                }));
+            } catch (e) {
+                if (request === itemCommentsRequest && currentItem?.code === code) list.replaceChildren();
+            }
         }
         
-        async function doComment() { 
-            const text = document.getElementById("comment-text").value.trim(); 
-            if (!text) return; 
-            try { await api("/api/comments", { method: "POST", body: JSON.stringify({ code: currentItem.code, text }) }); document.getElementById("comment-text").value = ""; loadComments(currentItem.code); } catch (e) { notify(e.message); } 
+        async function doComment() {
+            const input = $('comment-text');
+            const text = input.value.trim();
+            const code = currentItem?.code;
+            if (!text || !code) return;
+            try {
+                await api('/api/comments', {method:'POST', body:JSON.stringify({code, text})});
+                if (currentItem?.code === code) {
+                    if (input.value.trim() === text) input.value = '';
+                    loadComments(code);
+                }
+            } catch (e) { notify(e.message); }
         }
         
         

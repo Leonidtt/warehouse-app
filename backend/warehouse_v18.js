@@ -127,7 +127,19 @@ function installV18(openRoleMenu){
   async function loadProfile(){try{profile=await api('/api/v18/profile');cacheSet17('v18_profile',JSON.stringify(profile));profileReady=true}catch(e){try{profile=JSON.parse(cacheGet17('v18_profile')||'null')||profile}catch(_){}profileReady=false;showToast('Настройки профиля недоступны','error')}}
   function saveProfile(){const snapshot=JSON.stringify(profile);cacheSet17('v18_profile',snapshot);if(!profileReady)return;profileQueue=profileQueue.catch(()=>{}).then(()=>api('/api/v18/profile',{method:'PUT',body:snapshot})).catch(e=>notify('Не сохранено на сервере: '+e.message))}
   function toggleFavorite(code){const n=profile.favorites.indexOf(code);if(n>=0)profile.favorites.splice(n,1);else profile.favorites.unshift(code);profile.favorites=profile.favorites.slice(0,300);saveProfile();renderFavorite();if(currentScreen==='screen-main')filterItems()}
-  function renderFavorite(){const f=$('v18-favorite');if(!f||!currentItem)return;const on=profile.favorites.includes(currentItem.code);f.querySelector('.beta-item-label').textContent=on?'В избранном':'В избранное';f.classList.toggle('v18-star',on);f.setAttribute('aria-pressed',String(on))}
+  function renderFavorite(){
+    const f=$('v18-favorite');
+    if(!f||!currentItem)return;
+    const on=profile.favorites.includes(currentItem.code);
+    const compact=currentUser?.role==='employee'&&currentItem.kind==='equipment';
+    const target=compact?$('item-title-row'):$('beta-item-tools');
+    if(f.parentElement!==target)target[compact?'append':'prepend'](f);
+    f.classList.toggle('beta-item-title-favorite',compact);
+    f.querySelector('.beta-item-label').textContent=on?'В избранном':'В избранное';
+    f.classList.toggle('v18-star',on);
+    f.setAttribute('aria-pressed',String(on));
+    f.setAttribute('aria-label',on?'Убрать из избранного':'Добавить в избранное');
+  }
   const favorite=btn('В избранное',()=>{if(currentItem)toggleFavorite(currentItem.code)});
   favorite.id='v18-favorite';
   favorite.dataset.itemIcon='star';
