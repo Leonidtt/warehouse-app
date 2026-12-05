@@ -282,6 +282,10 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
+.beta-item-kit-inline {display:block}
+.beta-item-kit-inline .beta-item-detail-label {margin-inline-end:6px}
+.beta-item-kit-inline .beta-item-detail-value {font-size:13px;font-variant-numeric:normal}
+#screen-item .beta-employee-repair {min-height:44px;margin:0}
 .beta-item-detail-row > .beta-admin-price:nth-child(3) {
   grid-column: 2;
   justify-self: end;
@@ -461,6 +465,7 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
 .beta-item-section-body :is(.comment-box, .booking-item) + :is(.comment-box, .booking-item) {
   border-top: 1px solid var(--beta-edge);
 }
+#screen-item .beta-comment-delete {display:block;width:auto;min-height:44px;margin:6px 0 0 auto}
 @media (prefers-reduced-motion: no-preference) {
   .beta-item-disclosure > summary::after { transition: transform 160ms ease; }
 }

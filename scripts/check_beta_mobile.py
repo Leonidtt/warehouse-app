@@ -8,6 +8,7 @@ import socket
 import sys
 from threading import Thread
 from time import monotonic, sleep
+from unittest.mock import AsyncMock, patch
 
 from fastapi.responses import JSONResponse
 from playwright.sync_api import expect, sync_playwright
@@ -306,6 +307,61 @@ def check_camera_publication(browser, origin, module, screenshots):
         expect(card.locator('.camera-schedule-stat.camera-schedule-delivery strong')).to_have_text('2')
 
 
+def check_equipment_card(browser, origin, module, screenshots):
+    with module.transaction() as conn:
+        conn.execute("UPDATE items SET budget_tag='КЦ' WHERE code='TEST-CAM-02'")
+    mobile = {'viewport': {'width':320,'height':820}, 'is_mobile':True, 'has_touch':True}
+    with closing(browser.new_context(**mobile)) as owner, closing(browser.new_context(**mobile)) as employee:
+        for context, session in ((owner, ADMIN_SESSION), (employee, EMPLOYEE_SESSION)):
+            context.add_cookies([{'name':module.WEB_COOKIE,'value':session,'url':origin}])
+            context.route('https://**/*', lambda route: route.abort())
+        admin, worker = owner.new_page(), employee.new_page()
+        for page in (admin, worker):
+            page.goto(origin+'/pwa/', wait_until='domcontentloaded')
+            page.locator('#items-list article').filter(has_text='Тест · Sony A7 III').tap()
+            expect(page.locator('#screen-item')).to_be_visible()
+        item = worker.locator('#screen-item')
+        expect(item.locator('#item-qr-details')).to_be_hidden()
+        expect(item.locator('#item-kit-section')).to_be_hidden()
+        expect(item.get_by_text('Бюджет',exact=True)).to_have_count(0)
+        stock = item.locator('#item-stock-rows')
+        expect(stock).not_to_contain_text('шт.')
+        expect(stock.locator('.beta-item-kit-inline .beta-item-detail-value')).to_have_text(
+            'Sony A7 III · FE 28-70mm · Godox V860III-S')
+        repair = item.get_by_role('button', name='Требует ремонта', exact=True)
+        expect(repair).to_be_enabled()
+        expect(item.locator('.beta-item-card > :last-child')).to_have_attribute('id','repair-btn')
+        assert item.evaluate('(screen) => screen.scrollWidth <= screen.clientWidth + 1')
+        if screenshots:
+            item.locator('.beta-item-card').screenshot(path=screenshots/'employee-item.png', animations='disabled')
+        admin_item = admin.locator('#screen-item')
+        expect(admin_item.locator('#item-qr-details')).to_be_visible()
+        expect(admin_item.locator('#item-kit-section')).to_be_visible()
+        expect(admin_item.locator('#item-stock-rows')).to_contain_text('1 шт.')
+
+        text = 'Проверили крепление камеры'
+        comments = item.locator('#item-comments-section')
+        comments.locator('summary').tap()
+        comments.get_by_role('textbox',name='Комментарий').fill(text)
+        comments.get_by_role('button',name='Отправить').tap()
+        expect(comments.get_by_text(text,exact=False)).to_be_visible()
+        expect(comments.get_by_role('button',name='Удалить комментарий')).to_have_count(0)
+
+        admin.reload(wait_until='domcontentloaded')
+        admin.locator('#items-list article').filter(has_text='Тест · Sony A7 III').tap()
+        admin_comments = admin_item.locator('#item-comments-section')
+        admin_comments.locator('summary').tap()
+        admin.once('dialog',lambda dialog:dialog.accept())
+        admin_comments.get_by_role('button',name='Удалить комментарий').tap()
+        expect(admin_comments.get_by_text(text,exact=False)).to_have_count(0)
+
+        with patch.object(module, 'notify_admin_action', AsyncMock()):
+            worker.once('dialog',lambda dialog:dialog.accept('Тест ремонта'))
+            repair.tap()
+            expect(item.locator('#item-status-box')).to_have_text('В ремонте')
+            expect(repair).to_be_disabled()
+
+
 def check_placements_and_inventory(page, screenshots):
     page.locator('#nav-rooms').click()
     stock = page.locator('#r191-stock-catalog')
@@ -412,11 +468,12 @@ def main():
             browser = getattr(pw, args.browser).launch(executable_path=args.executable)
             with closing(browser):
                 check_beta(browser, origin, module, args.screenshots)
+                check_equipment_card(browser, origin, module, args.screenshots)
                 check_camera_publication(browser, origin, module, args.screenshots)
         finally:
             server.should_exit = True
             worker.join(timeout=8)
-    print(f'{args.browser}: catalog, shift, QR preparation, roles, PWA update and camera publication passed')
+    print(f'{args.browser}: catalog, shift, QR preparation, roles, PWA update, item cards and camera publication passed')
 
 
 if __name__ == '__main__':
