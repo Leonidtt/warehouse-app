@@ -59,7 +59,13 @@ function installRelease184(){
   [from,to].forEach(x=>x.oninput=()=>filterItems());fav.onchange=()=>filterItems();sortSelect.onchange=()=>{sort=sortSelect.value;filterItems();sortPanel.classList.add('hidden')};
   // Keep access to prior profile features without five shortcut buttons.
   const quickActions=main.querySelector('.v18-shortcuts');if(quickActions){const original=[...quickActions.children];const more=button('Ещё',()=>{const {o,b}=overlay17('Товары');for(const a of original){const label=a.textContent.trim();if(!['Недавние','Комплекты','Избранное'].includes(label))continue;btn17(b,label,()=>{o.remove();a.click()})}},'secondary r184-more');inventory.querySelector('.v18-title-row')?.append(more);quickActions.classList.add('hidden')}
-  const priority=i=>i.needs_repair?5:i.kind==='equipment'&&String(i.buyout_status||'').trim()?4:!i.holders?.length?1:i.holders.some(h=>h.taken_for?.trim())?3:2;
+  function priority(item){
+    if(matchesStatus17(item,'free'))return 0;
+    if(item.needs_repair)return 5;
+    if(item.kind==='equipment'&&String(item.buyout_status||'').trim())return 4;
+    if(!item.holders?.length)return 1;
+    return item.holders.some(holder=>holder.taken_for?.trim())?3:2;
+  }
   const price=i=>{const p=['price_body','price_lens','price_flash','price_acc','price_add'].reduce((a,k)=>a+Number(i[k]||0),0);return p||Number(i.price||0)};
   function compare(a,b){if(sort==='default')return priority(a)-priority(b)||a.name.localeCompare(b.name,'ru');if(a.kind==='equipment'&&!!a.needs_repair!==!!b.needs_repair)return Number(!!a.needs_repair)-Number(!!b.needs_repair);const [key,dir]=sort.split('-'),k=dir==='desc'?-1:1;if(key==='name')return k*a.name.localeCompare(b.name,'ru');if(key==='price')return k*(price(a)-price(b));if(key==='qty')return k*(a.total-b.total);if(key==='date')return k*String(a.created_at||'').localeCompare(String(b.created_at||''));return priority(a)-priority(b)}
   const thumbCache=new Map();let observer,lastMainSignature=null;document.addEventListener('warehouse-photo-changed',()=>{for(const value of thumbCache.values())value.then(URL.revokeObjectURL).catch(()=>{});thumbCache.clear();lastMainSignature=null});const oldRender=renderItemsGrid;
