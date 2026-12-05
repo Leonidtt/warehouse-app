@@ -165,6 +165,9 @@
 #r191-stock-catalog .r191-stock-item .r1857-state.repair{
  color:var(--r191-red);background:color-mix(in srgb,var(--r191-red) 14%,transparent);
 }
+#r191-stock-catalog .r191-stock-item .r1857-state.buyout{
+ color:var(--r185-orange,#a96a00);
+}
 #r191-stock-catalog .r191-stock-item .r1857-state-label{
  min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
@@ -797,6 +800,13 @@ body #r191-stock-catalog .r191-stock-item .r1857-state{min-width:0;max-width:65%
 @media(max-width:355px){
  body :is(#items-list,#room-items,#take-items-list,#my-items-list,#cat-stats-items,#cat-detailed-list,#r191-stock-catalog) .r1857-compact .r1857-top{flex-wrap:wrap}
  body :is(#items-list,#room-items,#take-items-list,#my-items-list,#cat-stats-items,#cat-detailed-list,#r191-stock-catalog) .r1857-compact .r1857-state{max-width:100%;margin-left:auto}
+}
+.r1857-states{
+ display:flex;flex:0 1 auto;flex-wrap:wrap;justify-content:flex-end;gap:2px 8px;
+ min-width:0;max-width:65%;margin-inline-start:auto;
+}
+body :is(#items-list,#room-items,#take-items-list,#my-items-list,#cat-stats-items,#cat-detailed-list,#r191-stock-catalog) .r1857-states>.r1857-state{
+ max-width:100%;margin-left:0;
 }
 /* Statistics stays mounted independently of the inventory tiles and their handlers. */
 #r191-stock-catalog .r193-stock-statistics .r182-consumable-metric{
