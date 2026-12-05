@@ -359,6 +359,13 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
 .beta-item-overview #actions:empty { display: none; }
 .beta-item-overview #actions :is(button, .status-badge) { margin: 0; }
 .beta-item-overview #actions > * + * { margin-top: var(--beta-control-gap); }
+.beta-item-return-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.beta-item-overview #actions .beta-item-return-actions > button {
+  width: 100%;
+  min-height: 44px;
+  border-radius: var(--beta-control-radius);
+  overflow-wrap: anywhere;
+}
 .beta-item-overview #actions .beta-checkout-actions,
 .beta-item-overview #actions .beta-consumable-actions { margin: 0; gap: var(--beta-control-gap); }
 .beta-item-overview #actions .beta-consumable-actions {

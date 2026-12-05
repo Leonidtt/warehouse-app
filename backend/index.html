@@ -1781,6 +1781,11 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             return Object.entries(row).filter(([name]) => !/^возврат[\s_-]+долга(?=$|[^\p{L}\p{N}])/iu.test(name.trim()));
         }
 
+        function isExcludedVessel(name) {
+            const key = String(name ?? '').toLocaleLowerCase('ru').replace(/[^\p{L}\p{N}]+/gu, '');
+            return key === 'возвратдолга' || key === 'теплоходвозвратдолга';
+        }
+
         function renderTHList() {
             const list = document.getElementById("th-list");
             const query = document.getElementById("th-search").value.toLowerCase();
@@ -1788,7 +1793,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
 
             let filtered = cachedTH.map(row => Object.fromEntries(vesselReportFields(row))).filter(row => {
                 const name = row["Название"] || Object.values(row)[0] || "";
-                return String(name).toLowerCase().includes(query);
+                return !isExcludedVessel(name) && String(name).toLowerCase().includes(query);
             });
 
             filtered.sort((a, b) => {
@@ -2507,12 +2512,13 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 if (myCheckout) {
                     html += `<button class="ok" onclick="doReturn()">✅ Вернуть</button>`; 
                 } else if (otherCheckout) {
+                    html += '<div class="beta-item-return-actions">';
                     if (otherCheckout.giver_id === myId && otherCheckout.taken_for && !otherCheckout.handed_at) {
                         const id = Number(otherCheckout.id);
                         const surname = escapeOwnerText(recipientSurname(otherCheckout.taken_for));
                         html += `<button type="button" class="warehouse-handoff" onclick="confirmHandoff(${id},this)">Отдал · ${surname}</button>`;
                     }
-                    html += `<button type="button" class="ok" onclick="doReturn()">Вернуть за сотрудника</button>`;
+                    html += `<button type="button" class="ok" onclick="doReturn()">Вернуть за сотрудника</button></div>`;
                 } else { 
                     if (canTakeItem(currentItem)) {
                         html += `<div class="beta-checkout-actions">

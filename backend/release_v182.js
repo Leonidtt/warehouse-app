@@ -186,7 +186,8 @@ function installRelease182(){
     const deliveryFields=entries.filter(([k])=>deliveryKey(k));
     const fields=entries.filter(([k])=>k!==statusKey&&!deliveryKey(k));
     return {name:String(row['Название']||report[0]?.[1]||'—'),date:String(row['Дата']||row['дата']||''),status:String(statusKey?row[statusKey]||'':''),statusKey,deliveryFields,fields};
-  }).map(r=>({...r,state:classify(r.status)})).sort((a,b)=>({issue:0,unknown:1,ok:2}[a.state]-{issue:0,unknown:1,ok:2}[b.state])||dateKey(b.date)-dateKey(a.date));}
+  }).filter(r=>key!=='vessel'||!isExcludedVessel(r.name)).map(r=>({...r,state:classify(r.status)}))
+    .sort((a,b)=>({issue:0,unknown:1,ok:2}[a.state]-{issue:0,unknown:1,ok:2}[b.state])||dateKey(b.date)-dateKey(a.date));}
   function eventValue(key,label,value){
     const node=el('b','r182-event-value',value);
     if(key!=='vessel')return node;

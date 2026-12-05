@@ -735,6 +735,7 @@ class WarehouseSmokeTest(unittest.TestCase):
                 conn.execute("INSERT INTO web_sessions VALUES(?,?,?)",
                              (self.main['web_digest'](name), uid, int(time.time()) + 600))
             equipment = conn.execute("SELECT id FROM locations WHERE name='Техника'").fetchone()[0]
+            excluded = conn.execute("INSERT INTO locations(name,type) VALUES('Теплоход · Возврат долга','vessel')").lastrowid
             conn.executemany("INSERT INTO items(code,name,kind,category) VALUES(?,?,?,?)", [
                 ('MOVE-CAM', 'Камера', 'equipment', 'Фотоаппараты'),
                 ('MOVE-LAP', 'Ноутбук', 'equipment', 'Ноутбуки'),
@@ -754,6 +755,7 @@ class WarehouseSmokeTest(unittest.TestCase):
         sheet.title = 'тх мск'
         sheet.get_all_values.return_value = [
             ['Теплоход', 'Дата', 'Возврат долга, руб.', 'Что просят'],
+            ['ВОЗВРАТ  ДОЛГА', '2026-12-03', 'Не хватает 3000', 'Нужны пакеты'],
             ['Тестовый рейс', '2026-12-03', 'Не хватает 3000', 'Нужны пакеты'],
         ]
         sheets = Mock()
@@ -762,14 +764,16 @@ class WarehouseSmokeTest(unittest.TestCase):
                 patch('google.oauth2.service_account.Credentials.from_service_account_info'), patch('gspread.authorize', return_value=sheets):
             sync = '/api/sync_google'
             params = {'sheet_name': 'тх мск'}
-            shown = self.client.get(sync, params=params, headers=employee).json()['data'][0]
-            self.assertEqual(shown, {'Название': 'Тестовый рейс', 'Дата': '2026-12-03', 'Что просят': 'Нужны пакеты'})
+            shown = self.client.get(sync, params=params, headers=employee).json()['data']
+            self.assertEqual(shown, [{'Название': 'Тестовый рейс', 'Дата': '2026-12-03', 'Что просят': 'Нужны пакеты'}])
             self.assertFalse(any(room['type'] == 'vessel' for room in self.client.get('/api/locations_view', headers=employee).json()))
             self.assertEqual(self.client.get(sync, params=params, headers=admin).json()['status'], 'ok')
             self.assertEqual(self.client.get(sync, params=params, headers=admin).json()['status'], 'ok')
 
         rooms = self.client.get('/api/locations_view', headers=employee).json()
         [vessel] = [room['id'] for room in rooms if room['type'] == 'vessel']
+        self.assertNotIn(excluded, [room['id'] for room in self.client.get('/api/locations', headers=admin).json()])
+        self.assertEqual(self.client.get(f'/api/room_detail/{excluded}', headers=admin).status_code, 404)
 
         def move(headers, code, source, destination, amount=1):
             return self.client.post('/api/move', headers=headers, json={

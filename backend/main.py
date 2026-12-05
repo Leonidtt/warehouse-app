@@ -53,7 +53,7 @@ from delivery_schedule import can_review_cameras, can_view_delivery_schedule, in
 from camera_overrides import seed_camera_always_held
 from google_schedule import schedule_spreadsheet_id
 from frame_stock import register_frames, register_materials
-from stock_room_views import (DESTINATION_LABELS, ensure_equipment_location, equipment_family,
+from stock_room_views import (DESTINATION_LABELS, ensure_equipment_location, equipment_family, is_excluded_vessel,
                               list_stock_rooms, movement_scope, normalize_location,
                               remember_destinations, stock_room_detail)
 from user_history import user_history_page
@@ -587,6 +587,7 @@ def sync_google(sheet_name: Optional[str] = None, x_init_data: Optional[str] = H
             if not row or len(row) == 0: continue
             first_cell = row[0].strip() if row[0] else ""
             if not first_cell: continue
+            if is_th_sheet and is_excluded_vessel(first_cell): continue
             if len(row) > 1 and row[1] is not None and "1899" in str(row[1]): continue
             
             record = {}
@@ -832,7 +833,9 @@ def delete_user(tg_id: int, x_init_data: Optional[str] = Header(None)):
 @app.get("/api/locations")
 def list_locations(x_init_data: Optional[str] = Header(None)):
     get_user(x_init_data)
-    conn = get_conn(x_init_data); rows = conn.execute("SELECT id, name, type FROM locations ORDER BY id").fetchall(); conn.close(); return [dict(r) for r in rows]
+    with contextmanager_session() as conn:
+        rows = conn.execute("SELECT id, name, type FROM locations ORDER BY id")
+        return [dict(row) for row in rows if row['type'] != 'vessel' or not is_excluded_vessel(row['name'])]
 
 @app.get("/api/locations_view")
 def locations_view(x_init_data: Optional[str] = Header(None)):
