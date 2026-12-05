@@ -49,11 +49,11 @@ from telegram_app_bot import init_telegram_onboarding, queue_telegram_onboarding
 from telegram_schedule import init_telegram_schedule
 from return_reminders import PLANS, init_return_reminders, queue_return_reminder, register_return_reminders
 from pwa_assets import render_icon_png
-from delivery_schedule import can_view_delivery_schedule, init_delivery_schedule, register_delivery_schedule
+from delivery_schedule import can_review_cameras, can_view_delivery_schedule, init_delivery_schedule, register_delivery_schedule
 from camera_overrides import seed_camera_always_held
 from google_schedule import schedule_spreadsheet_id
 from frame_stock import register_frames, register_materials
-from stock_room_views import (DESTINATION_LABELS, ensure_equipment_location, equipment_family,
+from stock_room_views import (DESTINATION_LABELS, ensure_equipment_location, equipment_family, is_excluded_vessel,
                               list_stock_rooms, movement_scope, normalize_location,
                               remember_destinations, stock_room_detail)
 from user_history import user_history_page
@@ -75,7 +75,7 @@ except ValueError:
 
 SPREADSHEET_ID = os.environ.get("SPREADSHEET_ID", "").strip()
 
-APP_VERSION = "18.6.5"
+APP_VERSION = "18.6.6"
 app = FastAPI(title="Склад", version=APP_VERSION)
 
 async def notify_admin_about_error(error_text: str, user_info: str = "Неизвестно"):
@@ -535,6 +535,7 @@ def get_me(x_init_data: Optional[str] = Header(None)):
     return {
         **user,
         "can_view_delivery_schedule": can_view_delivery_schedule(user),
+        "can_review_cameras": can_review_cameras(user, MAIN_ADMIN_ID),
         "has_google_schedule": bool(schedule_spreadsheet_id() and can_view_delivery_schedule(user)),
         "can_view_warehouse": can_view_warehouse(user),
     }
@@ -586,6 +587,7 @@ def sync_google(sheet_name: Optional[str] = None, x_init_data: Optional[str] = H
             if not row or len(row) == 0: continue
             first_cell = row[0].strip() if row[0] else ""
             if not first_cell: continue
+            if is_th_sheet and is_excluded_vessel(first_cell): continue
             if len(row) > 1 and row[1] is not None and "1899" in str(row[1]): continue
             
             record = {}
@@ -831,7 +833,9 @@ def delete_user(tg_id: int, x_init_data: Optional[str] = Header(None)):
 @app.get("/api/locations")
 def list_locations(x_init_data: Optional[str] = Header(None)):
     get_user(x_init_data)
-    conn = get_conn(x_init_data); rows = conn.execute("SELECT id, name, type FROM locations ORDER BY id").fetchall(); conn.close(); return [dict(r) for r in rows]
+    with contextmanager_session() as conn:
+        rows = conn.execute("SELECT id, name, type FROM locations ORDER BY id")
+        return [dict(row) for row in rows if row['type'] != 'vessel' or not is_excluded_vessel(row['name'])]
 
 @app.get("/api/locations_view")
 def locations_view(x_init_data: Optional[str] = Header(None)):
@@ -1244,12 +1248,25 @@ async def toggle_repair(code: str, x_init_data: Optional[str] = Header(None)):
     return {"status": "ok", "message": f"Товар {item['name']} {'отправлен в ремонт' if new_status else 'возвращен в строй'}"}
 
 @app.post("/api/items/{code}/lost")
-def mark_lost(code: str, x_init_data: Optional[str] = Header(None)):
-    user = get_user(x_init_data); conn = get_conn(x_init_data)
-    item = conn.execute("SELECT name FROM items WHERE code = ?", (code,)).fetchone()
-    if not item: conn.close(); raise HTTPException(404, "Товар не найден")
-    conn.execute("INSERT INTO lost_items (item_code, user_id) VALUES (?, ?)", (code, user["tg_id"]))
-    conn.commit(); conn.close(); return {"status": "ok", "message": f"Отмечено: {item['name']} не найден"}
+async def mark_lost(code: str, x_init_data: Optional[str] = Header(None)):
+    user = check_warehouse_view(x_init_data)
+    with transaction() as conn:
+        item = active_item(conn, code)
+        conn.execute("INSERT INTO lost_items (item_code, user_id) VALUES (?, ?)", (code, user["tg_id"]))
+    if item['kind'] != 'equipment':
+        return {"status": "ok", "message": f"Отмечено: {item['name']} не найден"}
+    employee = user.get('full_name') or f"Сотрудник {user['tg_id']}"
+    message = f"Не нашёл на месте\n{item['name']} · {code}\nСотрудник: {employee}"
+    try:
+        async with httpx.AsyncClient(timeout=6) as client:
+            response = await client.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
+                                         json={"chat_id": MAIN_ADMIN_ID, "text": message})
+        result = response.json() if response.is_success else None
+        sent = isinstance(result, dict) and result.get("ok") is True
+    except (httpx.HTTPError, ValueError):
+        sent = False
+    return {"status": "ok", "notification_sent": sent,
+            "message": "Кладовщик уведомлён" if sent else "Отметка сохранена. Бот не смог отправить сообщение."}
 
 @app.delete("/api/items/{code}")
 def archive_item(code: str, x_init_data: Optional[str] = Header(None)):
@@ -1623,6 +1640,16 @@ def create_comment(req: CommentRequest, x_init_data: Optional[str] = Header(None
     active_item(conn,req.code)
     conn.execute("INSERT INTO comments (item_code, user_id, text) VALUES (?,?,?)", (req.code, user["tg_id"], req.text))
     conn.commit(); conn.close(); return {"status": "ok"}
+
+@app.delete("/api/comments/{code}/{comment_id}")
+def delete_comment(code: str, comment_id: int, x_init_data: Optional[str] = Header(None)):
+    actor = check_admin(x_init_data)
+    with transaction() as conn:
+        deleted = conn.execute("DELETE FROM comments WHERE id=? AND item_code=?", (comment_id, code))
+        if not deleted.rowcount:
+            raise HTTPException(404, "Комментарий не найден")
+        audit(conn, actor, "Удалили комментарий", f"{code} · {comment_id}")
+    return {"status": "ok"}
 
 @app.post("/api/clear_database")
 def clear_database(x_init_data: Optional[str] = Header(None)):
@@ -2297,7 +2324,8 @@ with transaction() as conn:
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )""")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_buyout_payments_item ON equipment_buyout_payments(item_code)")
-register_delivery_schedule(app, get_user, transaction, audit, contextmanager_session)
+register_delivery_schedule(app, get_user, transaction, audit, contextmanager_session,
+                           owner_id=MAIN_ADMIN_ID, signing_key=BOT_TOKEN)
 register_frames(app, check_admin, check_warehouse_view, transaction, audit)
 register_materials(app, check_admin, check_warehouse_view, transaction, audit)
 register_v18(app, get_user, check_admin, transaction, active_item, audit, web_digest, WEB_COOKIE, _checkout_one, get_history)

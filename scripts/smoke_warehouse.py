@@ -280,10 +280,11 @@ class WarehouseSmokeTest(unittest.TestCase):
                 (2, 'Соколова Анна', 'employee'),
                 (3, 'Петрова Мария', 'employee'),
                 (4, 'Котова Ирина', 'employee'),
+                (5, 'Другой администратор', 'admin'),
             ])
             conn.executemany('INSERT INTO web_sessions(digest,user_id,expires) VALUES(?,?,?)', [
                 (self.main['web_digest'](key), uid, int(time.time()) + 600)
-                for key, uid in [('schedule-admin', 1), ('schedule-employee', 2)]
+                for key, uid in [('schedule-admin', 1), ('schedule-employee', 2), ('schedule-other-admin', 5)]
             ])
             conn.executemany('INSERT INTO items(code,name,category,buyout_status) VALUES(?,?,?,?)', [
                 ('CAM', 'Canon', 'Фотоаппараты', ''),
@@ -316,6 +317,21 @@ class WarehouseSmokeTest(unittest.TestCase):
         response = self.client.post(path, headers=admin, data=data, files=upload)
         self.assertEqual(response.status_code, 200, response.text)
         report = response.json()
+        publication = '/api/delivery-schedule/camera-publication'
+        other_admin = {**admin, 'Cookie': f"{self.main['WEB_COOKIE']}=schedule-other-admin"}
+        self.assertEqual(self.client.post(path, headers=other_admin, data=data, files=upload).status_code, 403)
+        self.assertEqual(self.client.get(publication).status_code, 401)
+        self.assertIsNone(self.client.get(publication, headers=employee).json()['report'])
+        self.assertEqual(self.client.post(publication, headers=other_admin, json={'review':report['review']}).status_code, 403)
+        forged = report['review'].replace(data['day'], '2026-12-05')
+        self.assertEqual(self.client.post(publication, headers=admin, json={'review':forged}).status_code, 400)
+        published = self.client.post(publication, headers=admin, json={'review':report['review']})
+        self.assertEqual(published.status_code, 200, published.text)
+        original = published.json()['report']
+        self.assertEqual((original['date'],original['deliver'],original['held'],original['shortage']),
+                         (day.isoformat(),2,1,1))
+        self.assertEqual(self.client.get(publication, headers=employee).json(), {'report':original})
+        self.assertEqual(original['venues'][0]['held'], [{'name':'Соколова'}])
         cameras = report['venues'][0]
         self.assertEqual([person['name'] for person in cameras['held']], ['Соколова'])
         self.assertEqual(cameras['held'][0]['camera_codes'], ['CAM'])
@@ -404,6 +420,62 @@ class WarehouseSmokeTest(unittest.TestCase):
         self.assertEqual(correction.json()['held'], 0)
         self.assertEqual(correction.json()['stock'], report['stock'])
         self.assertNotIn('laptops', correction.json())
+        self.assertEqual(self.client.get(publication, headers=employee).json(), {'report':original})
+
+        with self.main['transaction']() as conn:
+            conn.execute('UPDATE camera_publications SET published_at=?', (int(time.time()) - 47 * 3600,))
+        self.assertEqual(self.client.get(publication, headers=employee).json(), {'report':original})
+        with self.main['transaction']() as conn:
+            conn.execute('UPDATE camera_publications SET published_at=?', (int(time.time()) - 48 * 3600,))
+        self.assertIsNone(self.client.get(publication, headers=employee).json()['report'])
+        self.client.post(publication, headers=admin, json={'review':correction.json()['review']}).raise_for_status()
+        refreshed = self.client.get(publication, headers=employee).json()['report']
+        self.assertEqual((refreshed['date'],refreshed['held']), (day.isoformat(),0))
+        with self.main['contextmanager_session']() as conn:
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM camera_publications').fetchone()[0], 1)
+
+    def test_missing_equipment_notifies_only_owner_and_admin_can_delete_comment(self):
+        with self.main['transaction']() as conn:
+            conn.executemany('INSERT INTO users(tg_id,full_name,role,is_registered) VALUES(?,?,?,1)', [
+                (1, 'Владелец', 'admin'), (2, 'Проверочный сотрудник', 'employee'),
+                (3, 'Другой администратор', 'admin'),
+            ])
+            conn.executemany('INSERT INTO web_sessions(digest,user_id,expires) VALUES(?,?,?)', [
+                (self.main['web_digest'](str(uid)), uid, int(time.time()) + 600)
+                for uid in (2, 3)
+            ])
+            conn.execute("INSERT INTO items(code,name,category) VALUES('CAM','Камера для проверки','Фотоаппараты')")
+
+        def signed_in(uid):
+            return {'Cookie': f"{self.main['WEB_COOKIE']}={uid}", 'Origin': 'http://testserver'}
+
+        delivered = []
+        def telegram(request):
+            self.assertEqual(request.url.host, 'api.telegram.org')
+            self.assertTrue(request.url.path.endswith('/sendMessage'))
+            delivered.append(json.loads(request.content))
+            return httpx.Response(200, json={'ok': True})
+
+        client = httpx.AsyncClient
+        with patch.object(httpx, 'AsyncClient',
+                          side_effect=lambda **kwargs: client(transport=httpx.MockTransport(telegram), **kwargs)):
+            flagged = self.client.post('/api/items/CAM/lost', headers=signed_in(2))
+        self.assertTrue(flagged.json()['notification_sent'])
+        self.assertEqual(delivered, [{
+            'chat_id':1, 'text':'Не нашёл на месте\nКамера для проверки · CAM\nСотрудник: Проверочный сотрудник',
+        }])
+        with self.main['contextmanager_session']() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM lost_items WHERE item_code='CAM'").fetchone()[0], 1)
+
+        self.client.post('/api/comments', headers=signed_in(2),
+                         json={'code':'CAM', 'text':'Проверочный комментарий'}).raise_for_status()
+        path = '/api/comments/CAM'
+        rows = self.client.get(path, headers=signed_in(2)).json()
+        url = f"{path}/{rows[0]['id']}"
+        self.assertEqual(self.client.delete(url, headers=signed_in(2)).status_code, 403)
+        self.assertEqual(self.client.get(path, headers=signed_in(2)).json(), rows)
+        self.client.delete(url, headers=signed_in(3)).raise_for_status()
+        self.assertEqual(self.client.get(path, headers=signed_in(2)).json(), [])
 
     def test_removed_initial_camera_exception_stays_removed_on_restart(self):
         from camera_overrides import list_camera_always_held, remove_camera_always_held
@@ -663,6 +735,7 @@ class WarehouseSmokeTest(unittest.TestCase):
                 conn.execute("INSERT INTO web_sessions VALUES(?,?,?)",
                              (self.main['web_digest'](name), uid, int(time.time()) + 600))
             equipment = conn.execute("SELECT id FROM locations WHERE name='Техника'").fetchone()[0]
+            excluded = conn.execute("INSERT INTO locations(name,type) VALUES('Теплоход · Возврат долга','vessel')").lastrowid
             conn.executemany("INSERT INTO items(code,name,kind,category) VALUES(?,?,?,?)", [
                 ('MOVE-CAM', 'Камера', 'equipment', 'Фотоаппараты'),
                 ('MOVE-LAP', 'Ноутбук', 'equipment', 'Ноутбуки'),
@@ -682,6 +755,7 @@ class WarehouseSmokeTest(unittest.TestCase):
         sheet.title = 'тх мск'
         sheet.get_all_values.return_value = [
             ['Теплоход', 'Дата', 'Возврат долга, руб.', 'Что просят'],
+            ['ВОЗВРАТ  ДОЛГА', '2026-12-03', 'Не хватает 3000', 'Нужны пакеты'],
             ['Тестовый рейс', '2026-12-03', 'Не хватает 3000', 'Нужны пакеты'],
         ]
         sheets = Mock()
@@ -690,14 +764,16 @@ class WarehouseSmokeTest(unittest.TestCase):
                 patch('google.oauth2.service_account.Credentials.from_service_account_info'), patch('gspread.authorize', return_value=sheets):
             sync = '/api/sync_google'
             params = {'sheet_name': 'тх мск'}
-            shown = self.client.get(sync, params=params, headers=employee).json()['data'][0]
-            self.assertEqual(shown, {'Название': 'Тестовый рейс', 'Дата': '2026-12-03', 'Что просят': 'Нужны пакеты'})
+            shown = self.client.get(sync, params=params, headers=employee).json()['data']
+            self.assertEqual(shown, [{'Название': 'Тестовый рейс', 'Дата': '2026-12-03', 'Что просят': 'Нужны пакеты'}])
             self.assertFalse(any(room['type'] == 'vessel' for room in self.client.get('/api/locations_view', headers=employee).json()))
             self.assertEqual(self.client.get(sync, params=params, headers=admin).json()['status'], 'ok')
             self.assertEqual(self.client.get(sync, params=params, headers=admin).json()['status'], 'ok')
 
         rooms = self.client.get('/api/locations_view', headers=employee).json()
         [vessel] = [room['id'] for room in rooms if room['type'] == 'vessel']
+        self.assertNotIn(excluded, [room['id'] for room in self.client.get('/api/locations', headers=admin).json()])
+        self.assertEqual(self.client.get(f'/api/room_detail/{excluded}', headers=admin).status_code, 404)
 
         def move(headers, code, source, destination, amount=1):
             return self.client.post('/api/move', headers=headers, json={

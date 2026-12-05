@@ -280,6 +280,77 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
+.beta-item-kit-inline { display: block; }
+.beta-item-kit-inline .beta-item-detail-label { margin-inline-end: 6px; }
+.beta-item-kit-inline .beta-item-detail-value { font-size: 13px; font-variant-numeric: normal; }
+.beta-employee-item .beta-item-heading { align-items: flex-start; flex: 1; }
+.beta-employee-item .beta-item-heading-text { flex: 1; }
+.beta-employee-item #item-title-row { display: flex; align-items: flex-start; gap: 8px; }
+.beta-employee-item #item-title { flex: 1; min-width: 0; }
+.beta-employee-item .beta-item-hero .status-badge { display: inline-block; max-width: 100%; margin-top: 5px; }
+#screen-item .beta-item-title-favorite {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  flex: 0 0 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--beta-edge);
+  border-radius: 12px;
+  background: var(--beta-panel);
+  box-shadow: none;
+}
+.beta-item-title-favorite .beta-item-label { display: none; }
+#screen-item .beta-item-title-favorite .beta-item-icon {
+  color: var(--r185-orange);
+  background: transparent;
+  box-shadow: none;
+}
+#screen-item .beta-item-title-favorite .beta-item-icon svg { width: 22px; height: 22px; }
+.beta-item-alerts:not(.hidden) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--beta-control-gap);
+}
+#screen-item .beta-item-alerts > button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 76px;
+  margin: 0;
+  padding: 7px;
+  border: 1px solid var(--beta-edge);
+  border-radius: var(--beta-group-radius);
+  background: var(--beta-panel);
+  color: var(--text);
+  box-shadow: none;
+  text-shadow: none;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.3;
+  white-space: pre-line;
+}
+.beta-item-alerts > button::before {
+  content: '';
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  background: var(--item-alert-color);
+  -webkit-mask: var(--item-alert-icon) center / contain no-repeat;
+  mask: var(--item-alert-icon) center / contain no-repeat;
+}
+.beta-item-alerts > #lost-btn {
+  --item-alert-color: var(--r185-orange);
+  --item-alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 4a2 2 0 0 1 3.4 0l7.8 13.5A2 2 0 0 1 19.8 21H4.2a2 2 0 0 1-1.7-3.5Z M12 9v4m0 4h.01'/%3E%3C/svg%3E");
+}
+.beta-item-alerts > #repair-btn {
+  --item-alert-color: var(--r185-red);
+  --item-alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 8v4m0 4h.01'/%3E%3C/svg%3E");
+}
 .beta-item-detail-row > .beta-admin-price:nth-child(3) {
   grid-column: 2;
   justify-self: end;
@@ -288,6 +359,13 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
 .beta-item-overview #actions:empty { display: none; }
 .beta-item-overview #actions :is(button, .status-badge) { margin: 0; }
 .beta-item-overview #actions > * + * { margin-top: var(--beta-control-gap); }
+.beta-item-return-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.beta-item-overview #actions .beta-item-return-actions > button {
+  width: 100%;
+  min-height: 44px;
+  border-radius: var(--beta-control-radius);
+  overflow-wrap: anywhere;
+}
 .beta-item-overview #actions .beta-checkout-actions,
 .beta-item-overview #actions .beta-consumable-actions { margin: 0; gap: var(--beta-control-gap); }
 .beta-item-overview #actions .beta-consumable-actions {
@@ -459,6 +537,7 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
 .beta-item-section-body :is(.comment-box, .booking-item) + :is(.comment-box, .booking-item) {
   border-top: 1px solid var(--beta-edge);
 }
+#screen-item .beta-comment-delete { display: block; width: auto; min-height: 44px; margin: 6px 0 0 auto; }
 @media (prefers-reduced-motion: no-preference) {
   .beta-item-disclosure > summary::after { transition: transform 160ms ease; }
 }

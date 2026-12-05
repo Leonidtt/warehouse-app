@@ -1423,3 +1423,16 @@ body .modal-overlay .beta-app-sheet > .beta-app-sheet-header:first-child .beta-s
  .beta-supply-sheet :is(.beta-supply-action,.beta-supply-disclosure > summary){transition:background-color 150ms ease-out}
  .beta-supply-sheet .beta-supply-disclosure > summary::after{transition:transform 180ms ease-out}
 }
+
+#screen-main.r191-reference-home .r188-employee-gear > .r188-top {padding:0 8px 10px}
+#screen-main.r191-reference-home .r188-employee-gear:not([open]) > :is(.r188-top,.r188-bottom) {
+ display:none!important;
+}
+@media(max-width:355px){
+ #screen-main.r191-reference-home .r188-employee-gear .r182-numbers:has(.r182-color-repair) {
+  grid-auto-flow:row;
+ }
+ #screen-main.r191-reference-home .r188-employee-gear .r182-stat:has(.r182-color-repair) {
+  grid-column:1/-1;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;
+ }
+}
