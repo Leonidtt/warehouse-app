@@ -729,6 +729,28 @@
  #screen-main.r191-reference-home .r182-overview .r188-bottom .r182-stat span{font-size:10px}
 }
 
+#screen-main.r191-reference-home .r188-employee-gear > .r188-top {padding:0 8px 10px}
+#screen-main.r191-reference-home .r188-employee-gear:not([open]) > :is(.r188-top,.r188-bottom) {
+ display:none!important;
+}
+@media(max-width:355px){
+ #screen-main.r191-reference-home .r188-employee-gear .r182-numbers:has(.r182-color-repair) {
+  grid-auto-flow:row;
+ }
+ #screen-main.r191-reference-home .r188-employee-gear .r182-stat:has(.r182-color-repair) {
+  grid-column:1/-1;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;
+ }
+}
+.beta-published-cameras-only #dashboard-v17 .r188-top .r182-total::before {
+ right:auto;left:50%;width:min(100%,90px);transform:translate(-50%,-50%);
+}
+.beta-published-cameras-only #screen-main.r191-reference-home .r182-overview .r188-bottom .r182-total {
+ grid-template-columns:minmax(0,1fr);
+}
+.beta-published-cameras-only #screen-main.r191-reference-home .r182-overview .r188-bottom .r182-total::before {
+ grid-column:1;
+}
+
 /* Stable compact equipment rows: use a full-width text column in every list.
    Scope to list cards only: the four dashboard illustrations are untouched. */
 body :is(#items-list,#room-items,#take-items-list,#my-items-list,#cat-stats-items,#cat-detailed-list,#r191-stock-catalog) .r1857-compact{

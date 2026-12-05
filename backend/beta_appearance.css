@@ -84,13 +84,13 @@ body {
   box-shadow: inset 0 1px 0 var(--beta-rim);
 }
 
-#screen-main .r182-overview > .r182-featured .r182-total {
+#screen-main .r182-overview .r188-top .r182-total {
   position: relative;
   isolation: isolate;
   overflow: hidden;
 }
 
-#screen-main .r182-overview > .r182-featured .r182-total::before {
+#screen-main .r182-overview .r188-top .r182-total::before {
   content: "";
   position: absolute;
   z-index: -1;
@@ -106,7 +106,7 @@ body {
   pointer-events: none;
 }
 
-#screen-main .r182-overview > .r182-featured > :nth-child(2) .r182-total::before {
+#screen-main .r182-overview .r188-top > :nth-child(2) .r182-total::before {
   background-position: 66.667% 66.667%;
 }
 

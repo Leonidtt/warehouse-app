@@ -679,7 +679,7 @@
   font-size: 13px;
   font-weight: 600;
 }
-.beta-published-cameras-only #screen-main > :not(#published-camera-summary) { display: none !important; }
+.beta-published-cameras-only #screen-main > :not(#published-camera-summary, #dashboard-v17) { display: none !important; }
 .beta-published-cameras-only #screen-main { padding-top: 12px; }
 .camera-publication-card { margin: 0 0 12px; }
 .camera-publication-card .camera-schedule-body { padding-top: 12px; }

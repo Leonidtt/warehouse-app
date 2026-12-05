@@ -172,14 +172,19 @@ function cameraScheduleStats(el,report){
 function installCameraPublication({el,main,activity}){
   const host=el('section','');
   host.id='published-camera-summary';
-  (activity||main.querySelector('#items-list')).before(host);
+  const defaultAnchor=activity||main.querySelector('#items-list');
+  const equipment=main.querySelector('#dashboard-v17');
+  defaultAnchor.before(host);
   let revision=0, rendered;
 
   function render(report){
     const limited=Boolean(currentUser?.published_cameras_only);
-    const key=JSON.stringify([report,limited]);
+    const employee=currentUser?.role==='employee';
+    const key=JSON.stringify([report,limited,employee]);
     if(rendered===key)return;
     rendered=key;
+    const anchor=employee&&equipment?equipment:defaultAnchor;
+    if(host.nextElementSibling!==anchor)anchor.before(host);
     if(!report){
       host.replaceChildren();
       if(limited)host.append(el('p','delivery-muted','Опубликованной сводки пока нет.'));
@@ -190,21 +195,25 @@ function installCameraPublication({el,main,activity}){
     const card=el('article','camera-schedule-card camera-publication-card');
     const body=el('div','camera-schedule-body');
     const title=el('h2','','Сводка по камерам на '+cameraScheduleDate(report.date));
-    const button=el('button','secondary camera-publication-open');
-    button.type='button';
-    button.dataset.date=report.date;
-    button.setAttribute('aria-controls','published-camera-venues');
     const details=el('div','camera-publication-details');
     details.id='published-camera-venues';
-    const setOpen=value=>{
-      details.classList.toggle('hidden',!value);
-      button.textContent=value?'Свернуть сводку':'Открыть сводку';
-      button.setAttribute('aria-expanded',String(value));
-    };
-    button.onclick=()=>setOpen(button.getAttribute('aria-expanded')!=='true');
     appendCameraVenues(el,details,report);
-    setOpen(open);
-    body.append(title,cameraScheduleStats(el,report),button,details);
+    body.append(title,cameraScheduleStats(el,report));
+    if(!employee){
+      const button=el('button','secondary camera-publication-open');
+      button.type='button';
+      button.dataset.date=report.date;
+      button.setAttribute('aria-controls',details.id);
+      const setOpen=value=>{
+        details.classList.toggle('hidden',!value);
+        button.textContent=value?'Свернуть сводку':'Открыть сводку';
+        button.setAttribute('aria-expanded',String(value));
+      };
+      button.onclick=()=>setOpen(button.getAttribute('aria-expanded')!=='true');
+      setOpen(open);
+      body.append(button);
+    }
+    body.append(details);
     card.append(body);
     host.replaceChildren(card);
   }

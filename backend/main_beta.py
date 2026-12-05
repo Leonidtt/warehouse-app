@@ -1487,6 +1487,16 @@ def create_comment(req: CommentRequest, x_init_data: Optional[str] = Header(None
     conn.execute("INSERT INTO comments (item_code, user_id, text) VALUES (?,?,?)", (req.code, user["tg_id"], req.text))
     conn.commit(); conn.close(); return {"status": "ok"}
 
+@app.delete("/api/comments/{code}/{comment_id}")
+def delete_comment(code: str, comment_id: int, x_init_data: Optional[str] = Header(None)):
+    actor = check_admin(x_init_data)
+    with transaction() as conn:
+        deleted = conn.execute("DELETE FROM comments WHERE id=? AND item_code=?", (comment_id, code))
+        if not deleted.rowcount:
+            raise HTTPException(404, "Комментарий не найден")
+        audit(conn, actor, "Удалили комментарий", f"{code} · {comment_id}")
+    return {"status": "ok"}
+
 @app.post("/api/clear_database")
 def clear_database(x_init_data: Optional[str] = Header(None)):
     check_owner(x_init_data)

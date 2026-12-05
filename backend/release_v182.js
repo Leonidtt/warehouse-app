@@ -64,6 +64,11 @@ function installRelease182(){
     const content=el('div','r182-featured-card');
     widget.append(el('h2','r182-featured-title',label),content);
 
+    if(counts===null){
+      content.append(el('div','r182-total'));
+      return widget;
+    }
+
     const total=button('',()=>filterTo(category),'r182-total');
     total.setAttribute('aria-label','Показать все товары: '+label);
     const totalCopy=el('span','r182-total-copy');
@@ -84,33 +89,42 @@ function installRelease182(){
     return widget;
   }
 
-  function renderOverview(data){
-    const {categories,booked,daily:d,low:short,consumables=0}=data;
-    booked17=new Set(booked);
+  function renderEquipment(categories){
+    const employee=currentUser?.role==='employee';
+    const limited=currentUser?.published_cameras_only;
     const byName=new Map(categories.map(category=>[category.name,category]));
     const cameras={total:0,stock:0,working:0,repair:0};
     for(const category of categories.filter(row=>isCameraCategory182(row.name))){
       for(const key of Object.keys(cameras))cameras[key]+=Number(category[key])||0;
     }
-    // Preserve the open/closed state when overview data refreshes.
-    const expanded=dashboard.querySelector('details.r188-disclosure')?.open??false;
+    const previous=dashboard.querySelector('details.r188-disclosure');
+    const expanded=Boolean(previous?.open&&previous.classList.contains('r188-employee-gear')===employee);
     const primary=el('div','r182-summary r182-featured r188-top');
     primary.append(
-      categoryWidget(cameraCategory182,'Фотоаппараты',cameras),
-      categoryWidget('Вспышки','Вспышки',byName.get('Вспышки')),
+      categoryWidget(cameraCategory182,'Фотоаппараты',limited?null:cameras),
+      categoryWidget('Вспышки','Вспышки',limited?null:byName.get('Вспышки')),
     );
     const detail=el('details','r182-disclosure r188-disclosure');
+    detail.classList.toggle('r188-employee-gear',employee);
     detail.open=expanded;
     const title=el('summary');
-    title.append(el('span','','Ноутбуки и принтеры'),icon('right'));
+    title.append(el('span','',employee?'Техника':'Ноутбуки и принтеры'),icon('right'));
     const secondary=el('div','r182-summary r182-featured r188-bottom');
     secondary.append(
-      categoryWidget('Ноутбуки','Ноутбуки',byName.get('Ноутбуки')),
-      categoryWidget('Принтеры','Принтеры',byName.get('Принтеры')),
+      categoryWidget('Ноутбуки','Ноутбуки',limited?null:byName.get('Ноутбуки')),
+      categoryWidget('Принтеры','Принтеры',limited?null:byName.get('Принтеры')),
     );
-    detail.append(title,secondary);
+    detail.append(title);
+    if(employee)detail.append(primary);
+    detail.append(secondary);
     dashboard.className='r182-overview card';
-    dashboard.replaceChildren(primary,detail);
+    dashboard.replaceChildren(...(employee?[detail]:[primary,detail]));
+  }
+
+  function renderOverview(data){
+    const {categories,booked,daily:d,low:short,consumables=0}=data;
+    booked17=new Set(booked);
+    renderEquipment(categories);
 
     daily.replaceChildren();
     daily.className=d?'r182-daily':'hidden';
@@ -145,6 +159,10 @@ function installRelease182(){
   }
   let pendingOverview=null,lastOverview=0;
   const loadOverview=({force=false}={})=>{
+    if(currentUser?.published_cameras_only){
+      renderEquipment([]);
+      return Promise.resolve(true);
+    }
     if(pendingOverview)return pendingOverview;
     if(!force&&Date.now()-lastOverview<700)return Promise.resolve(true);
     pendingOverview=api('/api/v18/overview').then(data=>{

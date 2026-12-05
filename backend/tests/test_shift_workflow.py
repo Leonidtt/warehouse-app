@@ -128,6 +128,26 @@ class ShiftWorkflowTest(unittest.TestCase):
     def pack(self, site=FIRST_SITE, name='Орлова', code='CAM-FREE', **params):
         return self.request('camera-packing', venue=site, name=name, code=code, **params)
 
+    def test_only_admin_can_delete_an_item_comment(self):
+        path = '/api/comments/CAM-FREE'
+        with self.module.transaction() as conn:
+            conn.execute("UPDATE users SET role='admin' WHERE tg_id=4")
+            conn.execute("INSERT INTO web_sessions VALUES (?,4,?)",
+                         (self.module.web_digest('comment-admin'), int(time.time()) + 600))
+        admin = {**self.headers, 'Cookie': f'{self.module.WEB_COOKIE}=comment-admin'}
+        self.client.post('/api/comments', headers=self.employee,
+                         json={'code':'CAM-FREE', 'text':'Сотрудник оставил комментарий'}).raise_for_status()
+        comment = self.client.get(path, headers=self.employee).json()[0]
+        comment_id = comment['id']
+        self.assertEqual(self.client.delete(f'{path}/{comment_id}', headers=self.employee).status_code, 403)
+        self.assertEqual(self.client.delete(f'/api/comments/CAM-HELD/{comment_id}', headers=admin).status_code, 404)
+        self.assertEqual(self.client.get(path, headers=self.employee).json(), [comment])
+        self.client.delete(f'{path}/{comment_id}', headers=admin).raise_for_status()
+        self.assertEqual(self.client.get(path, headers=self.employee).json(), [])
+        with self.module.contextmanager_session() as conn:
+            log = conn.execute("SELECT user_id,subject FROM audit_log WHERE action='Удалили комментарий'").fetchone()
+            self.assertEqual(tuple(log), (4, f'CAM-FREE · {comment_id}'))
+
     def test_reconciliation_and_admin_policy(self):
         response = self.request('camera-preview')
         self.assertEqual(response.status_code, 200, response.text)
@@ -284,7 +304,7 @@ class ShiftWorkflowTest(unittest.TestCase):
             self.assertEqual(page.status_code, 200)
             self.assertIn(f'name="warehouse-app-version" content="{version}"', page.text)
             self.assertIn('id="app-update-notice"', page.text)
-            self.assertIn('delivery_schedule.js?v=20261205-beta-camera-publication', page.text)
+            self.assertIn('delivery_schedule.js?v=20261205-employee-home', page.text)
 
     def test_existing_database_is_backed_up_before_new_table(self):
         with closing(self.module.get_conn()) as conn, conn:

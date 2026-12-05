@@ -8,6 +8,7 @@ import socket
 import sys
 from threading import Thread
 from time import monotonic, sleep
+from unittest.mock import AsyncMock, patch
 
 from fastapi.responses import JSONResponse
 from playwright.sync_api import expect, sync_playwright
@@ -47,6 +48,35 @@ def check_home_gear(page, screenshots):
     page.evaluate("document.documentElement.dataset.theme = ''")
     page.emulate_media(color_scheme=None)
     group.locator('summary').click()
+
+
+def check_employee_gear(page, *, illustration_only=False, screenshots=None):
+    group = page.locator('#dashboard-v17 .r188-disclosure')
+    summary = group.locator(':scope > summary')
+    cards = group.locator('[data-gear]')
+    expect(summary).to_have_text('Техника')
+    expect(group).not_to_have_attribute('open', '')
+    expect(page.locator('#dashboard-v17 > .r188-top')).to_have_count(0)
+    assert cards.count() == 4 and all(not card.is_visible() for card in cards.all())
+    summary.tap()
+    for label in ('Фотоаппараты','Вспышки','Ноутбуки','Принтеры'):
+        expect(group.get_by_role('heading', name=label, exact=True)).to_be_visible()
+    assert cards.locator('.r182-total').evaluate_all(
+        "els => els.length === 4 && els.every(el => getComputedStyle(el, '::before').backgroundImage !== 'none')"
+    )
+    assert group.evaluate('(panel) => panel.scrollWidth <= panel.clientWidth + 1')
+    if illustration_only:
+        expect(group.get_by_role('button')).to_have_count(0)
+    else:
+        expect(group.get_by_role('button', name='Показать все товары:', exact=False)).to_have_count(4)
+        page.evaluate('loadDashboard17({force:true})')
+        expect(group).to_have_attribute('open', '')
+        if screenshots:
+            group.screenshot(path=screenshots/'employee-equipment.png', animations='disabled')
+    summary.tap()
+    expect(group).not_to_have_attribute('open', '')
+    for card in cards.all():
+        expect(card).to_be_hidden()
 
 
 def check_shared_layout(page, screenshots):
@@ -205,6 +235,8 @@ def check_beta(browser, origin, module, screenshots):
         expect(restricted.locator('#shift-attention')).to_be_hidden()
         expect(restricted.locator('#camera-schedule-entry')).to_be_hidden()
         expect(restricted.locator('#staff-schedule-panel')).to_be_hidden()
+        restricted.set_viewport_size({'width':320,'height':844})
+        check_employee_gear(restricted, screenshots=screenshots)
 
 
 def check_camera_publication(browser, origin, module, screenshots):
@@ -235,6 +267,7 @@ def check_camera_publication(browser, origin, module, screenshots):
         expect(viewer.get_by_text('Опубликованной сводки пока нет.')).to_be_visible()
         expect(card).to_have_count(0)
         expect(viewer.locator('#camera-schedule-entry')).to_be_hidden()
+        check_employee_gear(viewer, illustration_only=True)
 
         publish.tap()
         expect(camera.get_by_text('Сводка на 5 декабря 2026 г. опубликована.')).to_be_visible()
@@ -242,8 +275,15 @@ def check_camera_publication(browser, origin, module, screenshots):
         expect(card.get_by_role('heading', name='Сводка по камерам на 5 декабря 2026 г.')).to_be_visible()
         for meaning, count in [('delivery', '3'), ('held', '1'), ('shortage', '1')]:
             expect(card.locator(f'.camera-schedule-stat.camera-schedule-{meaning} strong')).to_have_text(count)
-        card.get_by_role('button', name='Открыть сводку').tap()
         table = card.get_by_role('table', name='Распределение по площадкам')
+        expect(table).to_be_visible()
+        expect(card.get_by_role('button', name='Открыть сводку')).to_have_count(0)
+        owner_card = editor.locator('.camera-publication-card')
+        expect(owner_card.get_by_role('button', name='Открыть сводку')).to_be_visible()
+        expect(owner_card.get_by_role('table')).to_be_hidden()
+        gear = viewer.locator('#dashboard-v17 .r188-disclosure > summary')
+        expect(gear).to_be_visible()
+        assert card.bounding_box()['y'] < gear.bounding_box()['y']
         expect(table.get_by_role('rowheader', name=FIRST_SITE)).to_be_visible()
         expect(table.get_by_text('Орлова', exact=True)).to_be_visible()
         expect(table.get_by_text('НоутбукТест', exact=True)).to_have_count(0)
@@ -265,6 +305,61 @@ def check_camera_publication(browser, origin, module, screenshots):
         expect(camera.get_by_text('Сводка на 5 декабря 2026 г. опубликована.')).to_be_visible()
         viewer.reload(wait_until='domcontentloaded')
         expect(card.locator('.camera-schedule-stat.camera-schedule-delivery strong')).to_have_text('2')
+
+
+def check_equipment_card(browser, origin, module, screenshots):
+    with module.transaction() as conn:
+        conn.execute("UPDATE items SET budget_tag='КЦ' WHERE code='TEST-CAM-02'")
+    mobile = {'viewport': {'width':320,'height':820}, 'is_mobile':True, 'has_touch':True}
+    with closing(browser.new_context(**mobile)) as owner, closing(browser.new_context(**mobile)) as employee:
+        for context, session in ((owner, ADMIN_SESSION), (employee, EMPLOYEE_SESSION)):
+            context.add_cookies([{'name':module.WEB_COOKIE,'value':session,'url':origin}])
+            context.route('https://**/*', lambda route: route.abort())
+        admin, worker = owner.new_page(), employee.new_page()
+        for page in (admin, worker):
+            page.goto(origin+'/pwa/', wait_until='domcontentloaded')
+            page.locator('#items-list article').filter(has_text='Тест · Sony A7 III').tap()
+            expect(page.locator('#screen-item')).to_be_visible()
+        item = worker.locator('#screen-item')
+        expect(item.locator('#item-qr-details')).to_be_hidden()
+        expect(item.locator('#item-kit-section')).to_be_hidden()
+        expect(item.get_by_text('Бюджет',exact=True)).to_have_count(0)
+        stock = item.locator('#item-stock-rows')
+        expect(stock).not_to_contain_text('шт.')
+        expect(stock.locator('.beta-item-kit-inline .beta-item-detail-value')).to_have_text(
+            'Sony A7 III · FE 28-70mm · Godox V860III-S')
+        repair = item.get_by_role('button', name='Требует ремонта', exact=True)
+        expect(repair).to_be_enabled()
+        expect(item.locator('.beta-item-card > :last-child')).to_have_attribute('id','repair-btn')
+        assert item.evaluate('(screen) => screen.scrollWidth <= screen.clientWidth + 1')
+        if screenshots:
+            item.locator('.beta-item-card').screenshot(path=screenshots/'employee-item.png', animations='disabled')
+        admin_item = admin.locator('#screen-item')
+        expect(admin_item.locator('#item-qr-details')).to_be_visible()
+        expect(admin_item.locator('#item-kit-section')).to_be_visible()
+        expect(admin_item.locator('#item-stock-rows')).to_contain_text('1 шт.')
+
+        text = 'Проверили крепление камеры'
+        comments = item.locator('#item-comments-section')
+        comments.locator('summary').tap()
+        comments.get_by_role('textbox',name='Комментарий').fill(text)
+        comments.get_by_role('button',name='Отправить').tap()
+        expect(comments.get_by_text(text,exact=False)).to_be_visible()
+        expect(comments.get_by_role('button',name='Удалить комментарий')).to_have_count(0)
+
+        admin.reload(wait_until='domcontentloaded')
+        admin.locator('#items-list article').filter(has_text='Тест · Sony A7 III').tap()
+        admin_comments = admin_item.locator('#item-comments-section')
+        admin_comments.locator('summary').tap()
+        admin.once('dialog',lambda dialog:dialog.accept())
+        admin_comments.get_by_role('button',name='Удалить комментарий').tap()
+        expect(admin_comments.get_by_text(text,exact=False)).to_have_count(0)
+
+        with patch.object(module, 'notify_admin_action', AsyncMock()):
+            worker.once('dialog',lambda dialog:dialog.accept('Тест ремонта'))
+            repair.tap()
+            expect(item.locator('#item-status-box')).to_have_text('В ремонте')
+            expect(repair).to_be_disabled()
 
 
 def check_placements_and_inventory(page, screenshots):
@@ -373,11 +468,12 @@ def main():
             browser = getattr(pw, args.browser).launch(executable_path=args.executable)
             with closing(browser):
                 check_beta(browser, origin, module, args.screenshots)
+                check_equipment_card(browser, origin, module, args.screenshots)
                 check_camera_publication(browser, origin, module, args.screenshots)
         finally:
             server.should_exit = True
             worker.join(timeout=8)
-    print(f'{args.browser}: catalog, shift, QR preparation, roles, PWA update and camera publication passed')
+    print(f'{args.browser}: catalog, shift, QR preparation, roles, PWA update, item cards and camera publication passed')
 
 
 if __name__ == '__main__':
