@@ -417,6 +417,40 @@ class WarehouseSmokeTest(unittest.TestCase):
             with restarted['contextmanager_session']() as conn:
                 self.assertEqual(list_camera_always_held(conn), ['Павлов'])
 
+    def test_share_camera_report_as_jpeg(self):
+        create = '/api/delivery-schedule/camera-share'
+        with self.main['transaction']() as conn:
+            conn.executemany('INSERT INTO users(tg_id,full_name,role,is_registered) VALUES(?,?,?,1)', [
+                (1, 'Администратор', 'admin'),
+                (2, 'Сотрудник', 'employee'),
+            ])
+            conn.executemany('INSERT INTO web_sessions(digest,user_id,expires) VALUES(?,?,?)', [
+                (self.main['web_digest'](key), uid, int(time.time()) + 600)
+                for key, uid in [('share-admin', 1), ('share-employee', 2)]
+            ])
+        admin = {'Cookie': f"{self.main['WEB_COOKIE']}=share-admin", 'Origin': 'http://testserver'}
+        employee = {**admin, 'Cookie': f"{self.main['WEB_COOKIE']}=share-employee"}
+        image = BytesIO()
+        Image.new('RGB', (32, 32), 'blue').save(image, 'JPEG')
+        data = {'day': '2026-12-05'}
+        upload = {'file': ('schedule.jpg', image.getvalue(), 'image/jpeg')}
+        denied = self.client.post(create, headers=employee, data=data, files=upload)
+        self.assertEqual(denied.status_code, 403)
+        invalid = self.client.post(create, headers=admin, data=data,
+                                   files={'file': ('schedule.jpg', b'<html>', 'image/jpeg')})
+        self.assertEqual(invalid.status_code, 400)
+        saved = self.client.post(create, headers=admin, data=data, files=upload)
+        self.assertEqual(saved.status_code, 200, saved.text)
+        path = saved.json()['path']
+        published = self.client.get(path)
+        self.assertEqual(published.status_code, 200, published.text[:40])
+        self.assertEqual(published.headers['content-type'], 'image/jpeg')
+        self.assertIn('no-store', published.headers['cache-control'])
+        self.assertEqual(published.content, image.getvalue())
+        with self.main['transaction']() as conn:
+            conn.execute('UPDATE camera_report_shares SET expires_at=0')
+        self.assertEqual(self.client.get(path).status_code, 404)
+
     def test_telegram_schedule_workbook_requires_its_registered_admin(self):
         from delivery_schedule import MAX_WORKBOOK_BYTES
         from telegram_app_bot import WEBHOOK_PATH

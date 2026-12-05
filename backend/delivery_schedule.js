@@ -389,7 +389,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogl
   form.append(dayLabel,dateField,upload.control,submit);
   body.append(form,upload.input,filename,uploadStatus,upload.browser,rules,status,result);
   panel.append(heading,body);
-  let workbook=null,uploading=false,comparing=false,revision=0,imageOverlay=null;
+  let workbook=null,uploading=false,comparing=false,revision=0,shareOverlay=null;
   let rulesBusy=false;
   const openVenues=new Set();
   const updateControls=()=>{
@@ -453,52 +453,99 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogl
     return item ? name+' · '+item.code+' ('+item.model+') на складе' : name;
   }
 
-  async function showScheduleImage(options,day){
-    imageOverlay?.remove();
-    const {o,b}=overlay17('Картинка сводки');
-    imageOverlay=o;
-    let url;
+  async function shareSchedule(options,day){
+    shareOverlay?.remove();
+    const {o,b}=overlay17('Поделиться сводкой');
+    shareOverlay=o;
     const remove=o.remove.bind(o);
     o.remove=()=>{
-      if(url)URL.revokeObjectURL(url);
-      imageOverlay=null;
+      shareOverlay=null;
       remove();
     };
-    const notice=el('p','delivery-source','Готовим изображение…');
+    const notice=el('p','delivery-source','Готовим JPEG…');
     notice.setAttribute('role','status');
     b.append(notice);
     try{
       const blob=await createScheduleImage({...options,formatPerson:equipmentSchedulePerson});
       if(!o.isConnected)return;
-      url=URL.createObjectURL(blob);
-      const filename='Склад — техника по графику — '+day+'.jpg';
+      if(blob.type!=='image/jpeg')throw new Error('JPEG encoding unavailable');
+      const filename='Склад — фотоаппараты по графику — '+day+'.jpg';
       const file=new File([blob],filename,{type:'image/jpeg'});
       const shareData={files:[file]};
+      const canShare=typeof navigator.share==='function'&&Boolean(navigator.canShare?.(shareData));
       const actions=el('div','camera-schedule-actions');
+      const contents=el('p','delivery-muted','JPEG за '+options.date+'. Ссылка действует 7 дней и открывается без входа.');
+      const sharedImage=el('a','camera-schedule-share-link','Открыть JPEG по ссылке');
+      sharedImage.target='_blank';
+      sharedImage.rel='noopener noreferrer';
+      sharedImage.hidden=true;
+      let shareUrl='';
+      btn17(actions,'Скопировать ссылку',async()=>{
+        if(!permitted())return;
+        if(shareUrl){
+          await copyText(shareUrl);
+          return;
+        }
+        notice.textContent='Создаём ссылку…';
+        const data=new FormData();
+        data.set('day',day);
+        data.set('file',file);
+        const request=api('/api/delivery-schedule/camera-share',{method:'POST',body:data})
+          .then(result=>new URL(result.path,location.origin).href);
+        let copied=false;
+        if(navigator.clipboard?.write&&typeof ClipboardItem==='function'){
+          const text=request.then(url=>new Blob([url],{type:'text/plain'}));
+          // Keep the clipboard call in the tap handler on WebKit.
+          text.catch(()=>{});
+          try{
+            await navigator.clipboard.write([new ClipboardItem({'text/plain':text})]);
+            copied=true;
+          }catch{}
+        }
+        try{
+          shareUrl=await request;
+          if(!o.isConnected)return;
+          sharedImage.href=shareUrl;
+          sharedImage.hidden=false;
+          notice.textContent=copied?'Ссылка скопирована.':'Ссылка готова.';
+          if(!copied)await copyText(shareUrl);
+        }catch(error){
+          notice.textContent=error.message;
+        }
+      },'');
+      btn17(actions,'Скопировать JPEG',async()=>{
+        try{
+          await navigator.clipboard.write([new ClipboardItem({'image/jpeg':file})]);
+          notice.textContent='JPEG скопирован.';
+        }catch{
+          notice.textContent=canShare?'Не удалось скопировать JPEG. Можно отправить файл через «Отправить JPEG».':
+            'Не удалось скопировать JPEG. Можно скопировать ссылку или сохранить файл.';
+        }
+      });
+      if(canShare){
+        btn17(actions,'Отправить JPEG',async()=>{
+          try{await navigator.share(shareData);}
+          catch(error){
+            if(error.name!=='AbortError')notice.textContent='Не удалось отправить JPEG. Можно сохранить файл.';
+          }
+        });
+      }
       btn17(actions,'Сохранить JPEG',()=>{
         const link=el('a');
+        const url=URL.createObjectURL(file);
         link.href=url;
         link.download=filename;
         b.append(link);
         link.click();
         link.remove();
-      },'');
-      if(typeof navigator.share==='function'&&navigator.canShare?.(shareData)){
-        btn17(actions,'Поделиться',async()=>{
-          try{await navigator.share(shareData);}
-          catch(error){
-            if(error.name!=='AbortError')notice.textContent='Не удалось поделиться. Сохраните JPEG и отправьте его из нужного приложения.';
-          }
-        });
-      }
-      const preview=el('img','camera-schedule-image');
-      preview.src=url;
-      preview.alt='Сводка по графику · Москва · '+options.date;
+        setTimeout(()=>URL.revokeObjectURL(url),30_000);
+      });
       notice.textContent='';
+      b.insertBefore(contents,notice);
       b.insertBefore(actions,notice);
-      b.append(preview);
+      b.append(sharedImage);
     }catch(error){
-      if(o.isConnected)notice.textContent='Не удалось создать изображение. Закройте окно и повторите.';
+      if(o.isConnected)notice.textContent='Не удалось создать JPEG. Закройте окно и повторите.';
     }
   }
 
@@ -671,7 +718,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogl
   }
 
   function renderCameraSchedule(result, report){
-    imageOverlay?.remove();
+    shareOverlay?.remove();
     const date=cameraScheduleDate(report.date);
     const exclusions=report.excluded||[];
     const manualCorrections=report.corrections||[];
@@ -695,12 +742,12 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogl
     if(manualCorrections.length)footer.append(el('p','camera-schedule-freshness','* Ручная корректировка отчёта, без изменения выдачи'));
     card.append(footer);
     const actions=el('div','camera-schedule-actions');
-    const image=el('button','','Картинка сводки');
-    image.type='button';
-    image.onclick=()=>{
-      if(permitted())showScheduleImage({title,date,sections:[[report,title]],exclusions,corrections:manualCorrections},report.date);
+    const share=el('button','','Поделиться ссылкой');
+    share.type='button';
+    share.onclick=()=>{
+      if(permitted())shareSchedule({title,date,sections:[[report,title]],exclusions,corrections:manualCorrections},report.date);
     };
-    actions.append(image);
+    actions.append(share);
     result.replaceChildren(actions,card);
     renderPacking(report);
     if(reviews.length){
@@ -770,7 +817,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogl
   function resetReport(){
     ++revision;
     comparing=false;
-    imageOverlay?.remove();
+    shareOverlay?.remove();
     result.replaceChildren();
     result.removeAttribute('aria-busy');
     openVenues.clear();

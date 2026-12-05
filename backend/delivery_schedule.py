@@ -6,13 +6,17 @@ import io
 import os
 import posixpath
 import re
+import secrets
+import time
 import zipfile
 import zlib
 from datetime import date, datetime, timedelta
 from xml.etree import ElementTree as ET
 from zoneinfo import ZoneInfo
 from fastapi import File, Form, Header, HTTPException, Query, UploadFile
+from fastapi.responses import Response
 from openpyxl.styles.colors import COLOR_INDEX
+from PIL import Image
 from pydantic import BaseModel, Field
 from release_v184 import active_checkout_rows, held_camera_count
 from google_schedule import MAX_WORKBOOK_BYTES, read_google_workbook, schedule_spreadsheet_id
@@ -33,6 +37,8 @@ ROSTER_EQUIPMENT=re.compile(r'(?<!\w)(?:ФН|НФ|Ф|Н)(?!\w)',re.I)
 SHIFT_EQUIPMENT=re.compile(r'[ФН](?:[\s,/;+&-]*[ФН])*',re.I)
 ABSENCE=re.compile(r'\b(?:БОЛЕЕТ|БОЛЬНИЧ\w*|ОТПУСК\w*|ВЫХ|ВЫХОДН\w*|ОТГУЛ\w*)\b',re.I)
 VENUE_ROSTER_VERSION=5
+CAMERA_SHARE_TTL = 7 * 24 * 60 * 60
+CAMERA_SHARE_MAX_BYTES = 6 * 1024 * 1024
 
 
 class VenueDeliveryNotes(BaseModel):
@@ -309,6 +315,10 @@ def save_schedule(conn,data,source):
 def init_delivery_schedule(conn):
     init_camera_overrides(conn)
     init_camera_packing(conn)
+    conn.execute("""CREATE TABLE IF NOT EXISTS camera_report_shares(
+        token TEXT PRIMARY KEY, work_date TEXT NOT NULL, expires_at INTEGER NOT NULL,
+        jpeg BLOB NOT NULL)""")
+    conn.execute("DELETE FROM camera_report_shares WHERE expires_at<=?", (int(time.time()),))
     conn.execute("""CREATE TABLE IF NOT EXISTS delivery_schedule(
         id INTEGER PRIMARY KEY AUTOINCREMENT,work_date TEXT NOT NULL,
         person TEXT NOT NULL,department TEXT NOT NULL,assignment TEXT NOT NULL,
@@ -590,6 +600,45 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
         with session() as conn:
             conn.execute('BEGIN')
             return camera_preview_data(conn,work_date,upload['rows'])
+
+    @app.post('/api/delivery-schedule/camera-share')
+    def create_camera_share(day:date=Form(...),file:UploadFile=File(...),x_init_data:str=Header(None)):
+        user = require_admin(x_init_data)
+        jpeg = file.file.read(CAMERA_SHARE_MAX_BYTES + 1)
+        if len(jpeg) > CAMERA_SHARE_MAX_BYTES:
+            raise HTTPException(413, 'Сводка слишком большая для ссылки. Сохраните JPEG.')
+        try:
+            with Image.open(io.BytesIO(jpeg), formats=['JPEG']) as image:
+                if image.width * image.height > 15_000_000:
+                    raise ValueError('JPEG exceeds the report size')
+                image.load()
+        except (OSError, ValueError, Image.DecompressionBombError):
+            raise HTTPException(400, 'Не удалось прочитать JPEG сводки') from None
+        token = secrets.token_urlsafe(24)
+        now = int(time.time())
+        work_date = day.isoformat()
+        with transaction() as conn:
+            conn.execute('DELETE FROM camera_report_shares WHERE expires_at<=?', (now,))
+            conn.execute('INSERT INTO camera_report_shares(token,work_date,expires_at,jpeg) VALUES (?,?,?,?)',
+                         (token, work_date, now + CAMERA_SHARE_TTL, jpeg))
+            audit(conn, user, 'Создали ссылку на сводку фотоаппаратов', work_date)
+        return {'path': f'/schedule-share/{token}.jpg'}
+
+    @app.get('/schedule-share/{token}.jpg', include_in_schema=False)
+    def get_camera_share(token:str):
+        with session() as conn:
+            snapshot = conn.execute('''SELECT work_date,jpeg FROM camera_report_shares
+                WHERE token=? AND expires_at>?''', (token, int(time.time()))).fetchone()
+        if snapshot is None:
+            raise HTTPException(404, 'Ссылка на сводку недействительна или истекла',
+                                headers={'Cache-Control': 'no-store'})
+        filename = f"schedule-{snapshot['work_date']}.jpg"
+        return Response(snapshot['jpeg'], media_type='image/jpeg', headers={
+            'Cache-Control': 'private, no-store',
+            'Content-Disposition': f'inline; filename="{filename}"',
+            'X-Content-Type-Options': 'nosniff',
+            'X-Robots-Tag': 'noindex, noarchive',
+        })
 
     @app.post('/api/delivery-schedule/camera-correction')
     def camera_correction(day:date=Form(...),name:str=Form(...,max_length=160),
