@@ -150,23 +150,18 @@ function installDeliverySchedule(){
   const options={el,localDate,offset,chooseDay,permitted,hasGoogle,workbookPicker,importWorkbook,readWorkbook,datePreference};
   const activity=main.querySelector('#main-activity');
   const publication=installCameraPublication({el,main,activity});
-  const camera=installCameraSchedule({...options,permitted:canReview,published:publication.show,
-    onScheduleChanged:()=>attention.refresh()});
+  const camera=installCameraSchedule({...options,permitted:canReview,published:publication.show});
   if(activity)activity.after(camera.panel);else main.querySelector('#items-list')?.before(camera.panel);
   const staff=installStaffSchedule(camera.panel,options);
   const panels=[camera,staff];
-  const attention=installShiftAttention(camera.panel,{el,localDate,permitted,canReview,hasGoogle,
-    getWorkbook:()=>workbookFile,openCamera:day=>camera.openForDate(day)});
   function useWorkbook(file,data){
     workbookFile=file;
     for(const panel of panels)panel.setWorkbook(file,data);
-    attention.refresh();
   }
   function updateAccess(){
     const next=permitted()?String(currentUser.tg_id):null;
     camera.setAccess(canReview());
     staff.setAccess(next!==null);
-    attention.setAccess(next!==null);
     if(next===owner)return;
     owner=next;
     const revision=++accountRequest;
@@ -368,107 +363,7 @@ function appendCameraVenues(el,body,report,label){
   }
 }
 
-function installShiftAttention(anchor,{el,localDate,permitted,canReview,hasGoogle,getWorkbook,openCamera}){
-  const panel=el('details','delivery-panel shift-attention-panel hidden');
-  panel.id='shift-attention';
-  const heading=el('summary','delivery-heading');
-  heading.append(el('strong','r184-admin-dot r184-admin-inline','Сводка на смену'));
-  const body=el('div','delivery-body');
-  const content=el('div','shift-attention-content');
-  const refresh=el('button','secondary delivery-control','Обновить сводку');
-  refresh.type='button';
-  const status=el('p','delivery-source');
-  status.setAttribute('role','status');
-  body.append(refresh,status,content);
-  panel.append(heading,body);
-  anchor.before(panel);
-  let revision=0;
-
-  function section(title,rows,note){
-    const part=el('section','shift-attention-group');
-    part.append(el('h4','',title));
-    if(note)part.append(el('p','delivery-muted',note));
-    function taskList(entries){
-      const list=el('ul');
-      for(const [name,detail] of entries){
-        const row=el('li');
-        row.append(el('strong','',name));
-        if(detail)row.append(el('span','',detail));
-        list.append(row);
-      }
-      return list;
-    }
-    if(rows.length)part.append(taskList(rows.slice(0,5)));
-    if(rows.length>5){
-      const more=el('details','shift-attention-more');
-      more.append(el('summary','','Ещё '+(rows.length-5)),taskList(rows.slice(5)));
-      part.append(more);
-    }
-    return part;
-  }
-
-  async function render(){
-    if(!panel.open||!permitted())return;
-    const request=++revision,day=localDate(),file=getWorkbook();
-    const hasSchedule=canReview()&&Boolean(file||hasGoogle());
-    refresh.disabled=true;
-    content.replaceChildren();
-    status.textContent='Обновляем данные на смену…';
-    const [warehouse,cameras,vessels]=await Promise.allSettled([
-      api('/api/delivery-schedule/shift-attention?day='+day),
-      hasSchedule?api('/api/delivery-schedule/camera-preview',{method:'POST',body:scheduleForm(file,{day})}):null,
-      window.warehouseVesselAttention?.(),
-    ]);
-    if(request!==revision||!permitted())return;
-    refresh.disabled=false;
-    status.textContent=new Intl.DateTimeFormat('ru-RU',{dateStyle:'long',timeZone:'UTC'})
-      .format(new Date(day+'T12:00:00Z'))+' · Москва';
-    const report=cameras.status==='fulfilled'?cameras.value:null;
-    const pending=report?.venues.flatMap(venue=>venue.deliver
-      .filter(person=>!person.packed_camera||person.packed_camera.issue)
-      .map(person=>[person.name,venue.name+(person.packed_camera?.issue?' · '+person.packed_camera.issue:'')]))||[];
-    const reviews=report?.unmatched.map(person=>[person.name,'Уточнить: '+person.reason])||[];
-    const cameraNote=report?(pending.length||reviews.length?'':'Все подтверждённые камеры подготовлены или уже на руках.'):
-      hasSchedule?(cameras.reason?.message||'Сверка камер недоступна.'):'Загрузите Excel с графиком на сегодня.';
-    if(canReview()){
-      const cameraSection=section('Камеры к смене',[...pending,...reviews],cameraNote);
-      const cameraButton=el('button','secondary delivery-control','Открыть сверку камер');
-      cameraButton.type='button';cameraButton.onclick=()=>openCamera(day);
-      cameraSection.append(cameraButton);
-      content.append(cameraSection);
-    }
-    const stock=warehouse.status==='fulfilled'?warehouse.value:null;
-    const returns=stock?.expected_returns.map(row=>[row.code+' · '+row.model,
-      [row.name,row.date===day?'К этой смене':'Ожидали '+row.date.split('-').reverse().join('.')].filter(Boolean).join(' · ')])||[];
-    content.append(section('Ожидаем возврат камер',returns,
-      stock?(returns.length?'':'Нет отмеченных возвратов.'):'Не удалось получить данные о возвратах.'));
-    const boats=vessels.status==='fulfilled'?vessels.value:null;
-    const needs=boats?.requests.map(row=>{
-      const values=[row.status,...row.deliveryFields.map(([,value])=>String(value))].filter(Boolean);
-      return [row.name,[...new Set(values)].join(' · ')+(row.date?' · '+row.date:'')];
-    })||[];
-    const vesselNote=boats?.fresh?(needs.length?'':'Нет заявок на доставку.'):
-      boats?.stamp?'Обновление недоступно. Показаны последние данные от '+new Date(boats.stamp).toLocaleString('ru-RU')+'.':
-      'Свежие данные о заявках недоступны.';
-    content.append(section('Теплоходы · нужно привезти',needs,vesselNote));
-    const supplies=stock?.supplies.map(row=>[row.name,row.quantity===null?'Не посчитано':
-      row.quantity+' '+(row.unit||'шт.')+' · минимум '+row.minimum])||[];
-    content.append(section('Расходники',supplies,
-      stock?(supplies.length?'':'Нет позиций, требующих проверки.'):'Не удалось получить остатки.'));
-  }
-
-  refresh.onclick=render;
-  panel.addEventListener('toggle',()=>{if(panel.open)render();});
-  return {
-    refresh:render,
-    setAccess(show){
-      panel.classList.toggle('hidden',!show);
-      if(!show){++revision;panel.open=false;content.replaceChildren();status.textContent='';}
-    },
-  };
-}
-
-function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogle,workbookPicker,importWorkbook,datePreference,onScheduleChanged,published}){
+function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogle,workbookPicker,importWorkbook,datePreference,published}){
   const panel=el('details','delivery-panel camera-schedule-panel hidden');
   panel.id='camera-schedule-entry';
   const heading=el('summary','delivery-heading');
@@ -558,7 +453,6 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogl
       if(method!=='GET'){
         resetReport();
         compare();
-        onScheduleChanged();
       }
     }catch(error){
       if(permitted()&&owner===currentUser.tg_id)rulesStatus.textContent=error.message;
@@ -718,7 +612,6 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogl
         if(o.isConnected)o.remove();
         renderCameraSchedule(result,fresh);
         status.textContent=remove?'Фамилия убрана из сводки.':'Фамилия добавлена на выбранную дату.';
-        onScheduleChanged();
       }catch(error){
         if(request===revision&&o.isConnected)message.textContent=error.message;
       }finally{
@@ -1045,12 +938,6 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogl
   });
   const controller={
     panel,
-    openForDate(value){
-      if(day.value!==value){day.value=value;day.onchange();}
-      panel.open=true;
-      panel.scrollIntoView({block:'start'});
-      compare();
-    },
     setAccess(show){
       if(!show&&!panel.classList.contains('hidden'))resetReport();
       panel.classList.toggle('hidden',!show);

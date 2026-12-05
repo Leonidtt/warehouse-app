@@ -120,7 +120,6 @@ function installBetaReferenceDesign(){
     }
     for(const [id,icon,list] of [
       ['held-list1857','hand',issues],
-      ['shift-attention','issued',schedules],
       ['staff-schedule-panel','calendar',schedules],
       ['camera-schedule-entry','camera',schedules],
       ['buyout-list1856','checkout',accounts],
