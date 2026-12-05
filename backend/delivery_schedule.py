@@ -18,7 +18,8 @@ from fastapi import File, Form, Header, HTTPException, Query, UploadFile
 from openpyxl.styles.colors import COLOR_INDEX
 from pydantic import BaseModel, Field
 from release_v184 import active_checkout_rows, held_camera_count
-from camera_overrides import person_key, init_camera_overrides, save_camera_override, apply_camera_overrides
+from google_schedule import read_google_workbook
+from camera_overrides import list_camera_exclusions, set_camera_exclusion, person_key, init_camera_overrides, save_camera_override, apply_camera_overrides
 from camera_packing import add_packing_to_report, expected_camera_returns, supply_attention, update_preparation
 
 N='{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
@@ -41,6 +42,10 @@ class VenueDeliveryNotes(BaseModel):
 
 class CameraPublication(BaseModel):
     review: str = Field(min_length=66)
+
+
+class CameraExclusion(BaseModel):
+    name: str = Field(min_length=1, max_length=160)
 
 
 def plain(value):
@@ -182,7 +187,7 @@ def classify(text,needs_camera,venue):
         return 'review'
     return 'delivery' if needs_camera else 'no_camera'
 
-def parse_xlsx_schedule(raw, *, preview=False, camera_day=None):
+def parse_xlsx_schedule(raw, *, preview=False, camera_day=None, week_day=None):
     if len(raw)>8_000_000 or not raw.startswith(b'PK'):
         raise ValueError('Нужен файл Excel .xlsx не больше 8 МБ')
     rows,coverage=[],set()
@@ -205,7 +210,7 @@ def parse_xlsx_schedule(raw, *, preview=False, camera_day=None):
         dates=[date.fromisoformat(days[col]) for col in sorted(days)]
         if any(dates[i]-dates[i-1]!=timedelta(days=1) for i in range(1,7)):
             continue
-        if camera_day and camera_day not in days.values():
+        if (camera_day or week_day) and (camera_day or week_day) not in days.values():
             continue
         # The first two tabs have surnames and venue names in B, later tabs in A.
         name_col='B' if plain(cells.get('B4','')).upper()=='МОСКВА' else 'A'
@@ -264,7 +269,7 @@ def parse_xlsx_schedule(raw, *, preview=False, camera_day=None):
                         'venue_color':fill if colored_venue else '',
                         'status':classify(assignment,needs_camera,venue),'sheet':sheet
                     })
-    if camera_day and camera_day not in coverage:
+    if (camera_day or week_day) and (camera_day or week_day) not in coverage:
         raise ValueError('Дата не найдена в графике. Проверьте файл и выбранную дату.')
     if count<1 or len(coverage)<7 or len(rows)>12000:
         raise ValueError('Не удалось прочитать недельный график')
@@ -668,10 +673,13 @@ def register_delivery_schedule(app,get_user,transaction,audit,session,*,owner_id
             audit(conn,user,'Уточнение плана площадки',day+' · '+venue)
         return {'status':'ok'}
 
-    def read_upload(file, **options):
-        if not file.filename or not file.filename.lower().endswith('.xlsx'):
-            raise HTTPException(400,'Выберите файл .xlsx')
-        raw=file.file.read(8000001)
+    def read_upload(file, *, source='', **options):
+        if source == 'google':
+            raw = read_google_workbook()
+        else:
+            if not file or not file.filename or not file.filename.lower().endswith('.xlsx'):
+                raise HTTPException(400, 'Выберите файл .xlsx')
+            raw = file.file.read(8000001)
         try:
             return parse_xlsx_schedule(raw,**options)
         except ValueError as error:
@@ -727,10 +735,10 @@ def register_delivery_schedule(app,get_user,transaction,audit,session,*,owner_id
     @app.post('/api/delivery-schedule/camera-packing')
     def camera_packing(day:date=Form(...), venue:str=Form(...,max_length=160),
                        name:str=Form(...,max_length=160), code:str=Form(...,max_length=160),
-                       remove:bool=Form(False), file:UploadFile=File(...), x_init_data:str=Header(None)):
+                       remove:bool=Form(False), file:UploadFile | None=File(None), source:str=Form(''), x_init_data:str=Header(None)):
         user = require_camera_owner(x_init_data)
         work_date = day.isoformat()
-        upload = read_upload(file, preview=True, camera_day=work_date)
+        upload = read_upload(file, source=source, preview=True, camera_day=work_date)
         with transaction() as conn:
             report = apply_camera_overrides(conn, camera_preview_data(conn, work_date, upload['rows']))
             venue, name, code = plain(venue), plain(name), code.strip()
@@ -740,10 +748,10 @@ def register_delivery_schedule(app,get_user,transaction,audit,session,*,owner_id
             return camera_report(conn, work_date, upload['rows'])
 
     @app.post('/api/delivery-schedule/camera-preview')
-    def camera_preview(day:date=Form(...),file:UploadFile=File(...),x_init_data:str=Header(None)):
+    def camera_preview(day:date=Form(...),file:UploadFile | None=File(None), source:str=Form(''),x_init_data:str=Header(None)):
         require_camera_owner(x_init_data)
         work_date=day.isoformat()
-        upload=read_upload(file,preview=True,camera_day=work_date)
+        upload=read_upload(file, source=source, preview=True,camera_day=work_date)
         with session() as conn:
             conn.execute('BEGIN')
             return camera_report(conn,work_date,upload['rows'])
@@ -751,10 +759,10 @@ def register_delivery_schedule(app,get_user,transaction,audit,session,*,owner_id
     @app.post('/api/delivery-schedule/camera-correction')
     def camera_correction(day:date=Form(...),name:str=Form(...,max_length=160),
                           action:str=Form(...,max_length=16),venue:str=Form('',max_length=160),
-                          file:UploadFile=File(...),x_init_data:str=Header(None)):
+                          file:UploadFile | None=File(None), source:str=Form(''),x_init_data:str=Header(None)):
         user=require_camera_owner(x_init_data)
         work_date=day.isoformat()
-        upload=read_upload(file,preview=True,camera_day=work_date)
+        upload=read_upload(file, source=source, preview=True,camera_day=work_date)
         rows=upload['rows']
         name=plain(name)
         if not name or not any(person_key(r['person'])==person_key(name) for r in rows):
@@ -770,10 +778,36 @@ def register_delivery_schedule(app,get_user,transaction,audit,session,*,owner_id
             audit(conn,user,'Ручная корректировка сводки камер',work_date+' · '+name+' · '+action+(' · '+venue if action=='venue' else ''))
             return camera_report(conn,work_date,rows)
 
+    @app.get('/api/delivery-schedule/camera-exclusions')
+    def camera_exclusions(x_init_data:str=Header(None)):
+        require_camera_owner(x_init_data)
+        with session() as conn:
+            return {'names':list_camera_exclusions(conn)}
+
+    def change_exclusion(data, x_init_data, *, remove):
+        user = require_camera_owner(x_init_data)
+        name = plain(data.name)
+        if not name:
+            raise HTTPException(400, 'Введите фамилию')
+        with transaction() as conn:
+            if set_camera_exclusion(conn, name, remove=remove):
+                action = 'Убрали постоянное исключение камер' if remove else 'Добавили постоянное исключение камер'
+                audit(conn, user, action, name)
+            return {'names':list_camera_exclusions(conn)}
+
+    @app.post('/api/delivery-schedule/camera-exclusions')
+    def add_exclusion(data:CameraExclusion,x_init_data:str=Header(None)):
+        return change_exclusion(data,x_init_data,remove=False)
+
+    @app.delete('/api/delivery-schedule/camera-exclusions')
+    def remove_exclusion(data:CameraExclusion,x_init_data:str=Header(None)):
+        return change_exclusion(data,x_init_data,remove=True)
+
     @app.post('/api/delivery-schedule/week-preview')
-    def staff_preview(file:UploadFile=File(...),x_init_data:str=Header(None)):
+    def staff_preview(file:UploadFile | None=File(None), source:str=Form(''), day:date | None=Form(None),
+                      x_init_data:str=Header(None)):
         require_admin(x_init_data)
-        return read_upload(file,preview=True)
+        return read_upload(file,source=source,preview=True,week_day=day.isoformat() if day else None)
 
     @app.post('/api/delivery-schedule/upload')
     def upload_delivery(file:UploadFile=File(...),x_init_data:str=Header(None)):

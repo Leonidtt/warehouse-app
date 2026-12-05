@@ -41,12 +41,14 @@ from release_v184 import active_checkout_rows, effective_user, held_camera_count
 from release_v185 import register_185, deny_blocked
 from release_v183 import register_183
 from fixed_office7 import normalize_office
-from stock_room_views import DESTINATION_LABELS, equipment_family, list_stock_rooms, movement_scope, remember_destinations, stock_room_detail
+from stock_room_views import DESTINATION_LABELS, equipment_family, is_excluded_vessel, list_stock_rooms, movement_scope, remember_destinations, stock_room_detail
 from owner_backup import register_owner_backup
 from telegram_beta import register_telegram_app_bot
 from snapshot_import import fetch_snapshot, import_snapshot, save_snapshot
 from return_reminders import PLANS, init_return_reminders, queue_return_reminder, register_return_reminders
 from pwa_assets import render_icon_png
+from google_schedule import schedule_spreadsheet_id
+from user_history import user_history_page
 from delivery_schedule import can_review_cameras, can_view_delivery_schedule, init_delivery_schedule, register_delivery_schedule
 from camera_packing import init_camera_packing
 
@@ -238,6 +240,11 @@ def init_db(db_path):
     c.execute("CREATE INDEX IF NOT EXISTS idx_buyout_payments_item ON equipment_buyout_payments(item_code,id)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_checkouts_code_return ON checkouts(item_code,returned_at)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_bookings_dates ON bookings(item_code,date_from,date_to)")
+    c.execute("""CREATE TABLE IF NOT EXISTS booking_checkout_attempts (
+        actor_id INTEGER NOT NULL, item_code TEXT NOT NULL, scope TEXT NOT NULL,
+        attempts INTEGER NOT NULL CHECK(attempts BETWEEN 1 AND 2), expires INTEGER NOT NULL,
+        PRIMARY KEY(actor_id,item_code,scope)
+    )""")
     c.execute("CREATE INDEX IF NOT EXISTS idx_stock_location ON stock(location_id)")
     c.execute("CREATE TABLE IF NOT EXISTS consumable_returns (id INTEGER PRIMARY KEY, item_code TEXT NOT NULL, location_id INTEGER NOT NULL, quantity INTEGER NOT NULL CHECK(quantity>0), user_id INTEGER NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
     c.execute("CREATE TABLE IF NOT EXISTS receipts (id INTEGER PRIMARY KEY, item_code TEXT NOT NULL, location_id INTEGER NOT NULL, quantity INTEGER NOT NULL, unit_price REAL NOT NULL, user_id INTEGER NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
@@ -601,6 +608,7 @@ class LogErrorRequest(BaseModel):
 def get_me(x_init_data: Optional[str] = Header(None)):
     user=effective_user(get_camera_publication_viewer(x_init_data),x_init_data,web_digest,contextmanager_session)
     return {**user,'can_view_delivery_schedule':can_view_delivery_schedule(user),
+            'has_google_schedule':bool(schedule_spreadsheet_id()) and can_view_delivery_schedule(user),
             'can_review_cameras':can_review_cameras(user,MAIN_ADMIN_ID)}
 
 @app.post("/api/log_error")
@@ -649,7 +657,7 @@ def sync_google(sheet_name: Optional[str] = None, x_init_data: Optional[str] = H
         for row in data_rows:
             if not row or len(row) == 0: continue
             first_cell = row[0].strip() if row[0] else ""
-            if not first_cell: continue
+            if not first_cell or (is_th_sheet and is_excluded_vessel(first_cell)): continue
             if len(row) > 1 and row[1] is not None and "1899" in str(row[1]): continue
             
             record = {}
@@ -816,6 +824,20 @@ def list_users(x_init_data: Optional[str] = Header(None)):
         result.append({"tg_id": u["tg_id"], "full_name": u["full_name"], "role": ("" if u["tg_id"] == MAIN_ADMIN_ID and not actor["is_owner"] else u["role"]), "is_owner": actor["is_owner"] and u["tg_id"] == MAIN_ADMIN_ID, "held_items": [h["item_code"] for h in held], "username": (u["username"] or "") if u["tg_id"] != MAIN_ADMIN_ID or actor["is_owner"] else "", "blocked": bool(u["blocked"])})
     conn.close(); return result
 
+@app.get("/api/users/{tg_id}/history")
+def get_user_history(tg_id: int, offset: int = Query(0, ge=0, le=2**31-1),
+                     x_init_data: Optional[str] = Header(None)):
+    actor = check_admin(x_init_data)
+    if tg_id == MAIN_ADMIN_ID and not actor["is_owner"]:
+        raise HTTPException(403, "История главного администратора недоступна")
+    if not -(2**52) < tg_id < 2**52:
+        raise HTTPException(404, "Пользователь не найден")
+    with contextmanager_session() as conn:
+        if not conn.execute("SELECT 1 FROM users WHERE tg_id=?", (tg_id,)).fetchone():
+            raise HTTPException(404, "Пользователь не найден")
+        return user_history_page(conn, tg_id, offset)
+
+
 @app.post("/api/users/{tg_id}/update")
 def update_user(tg_id: int, req: UserUpdate, x_init_data: Optional[str] = Header(None)):
     actor=check_admin(x_init_data)
@@ -847,7 +869,9 @@ def delete_user(tg_id: int, x_init_data: Optional[str] = Header(None)):
 @app.get("/api/locations")
 def list_locations(x_init_data: Optional[str] = Header(None)):
     get_user(x_init_data)
-    conn = get_conn(x_init_data); rows = conn.execute("SELECT id, name, type FROM locations ORDER BY id").fetchall(); conn.close(); return [dict(r) for r in rows]
+    with contextmanager_session() as conn:
+        rows = conn.execute("SELECT id, name, type FROM locations ORDER BY id")
+        return [dict(row) for row in rows if row['type'] != 'vessel' or not is_excluded_vessel(row['name'])]
 
 @app.get("/api/locations_view")
 def locations_view(x_init_data: Optional[str] = Header(None)):
@@ -1295,26 +1319,63 @@ def checkout_recipients(x_init_data: Optional[str] = Header(None)):
     return sorted(results, key=lambda row: recipient_key(row["name"]))
 
 
+class BookingCheckoutWarning(Exception):
+    def __init__(self, scope, attempt):
+        self.scope = scope
+        self.attempt = attempt
+        self.message = f"Сегодня техника забронирована другим сотрудником. Попытка {attempt}/3. Повторите выдачу, если техника действительно нужна."
+
+
+def _checkout_attempt(conn, user, code, taken_for, recipient_id):
+    """Persist only the warning counter; failed checkout side effects are rolled back."""
+    conn.execute("SAVEPOINT booking_checkout")
+    try:
+        _checkout_one(conn,user,code,taken_for,recipient_id,booking_attempt=True)
+    except BookingCheckoutWarning as warning:
+        conn.execute("ROLLBACK TO booking_checkout")
+        conn.execute("RELEASE booking_checkout")
+        now = int(time.time())
+        conn.execute("DELETE FROM booking_checkout_attempts WHERE expires<=?", (now,))
+        conn.execute("""
+            INSERT INTO booking_checkout_attempts(actor_id,item_code,scope,attempts,expires)
+            VALUES(?,?,?,?,?)
+            ON CONFLICT(actor_id,item_code,scope) DO UPDATE SET attempts=excluded.attempts,expires=excluded.expires
+        """, (user["tg_id"],code,warning.scope,warning.attempt,now+300))
+        return warning.message
+    except BaseException:
+        conn.execute("ROLLBACK TO booking_checkout")
+        conn.execute("RELEASE booking_checkout")
+        raise
+    else:
+        conn.execute("RELEASE booking_checkout")
+        return None
+
+
 @app.post("/api/checkout_batch")
 async def checkout_batch(req: BatchCheckoutRequest, x_init_data: Optional[str] = Header(None)):
-    user=get_user(x_init_data); success=[]; errors=[]
+    user=get_user(x_init_data); success=[]; errors=[]; failed=[]
     with transaction() as conn:
         for code in dict.fromkeys(req.codes):
-            conn.execute("SAVEPOINT batch_checkout")
             try:
-                _checkout_one(conn,user,code,req.taken_for,req.recipient_id)
-                success.append(code)
+                warning = _checkout_attempt(conn,user,code,req.taken_for,req.recipient_id)
+                if warning:
+                    errors.append(f"{code}: {warning}")
+                    failed.append(code)
+                else:
+                    success.append(code)
             except HTTPException as exc:
-                conn.execute("ROLLBACK TO batch_checkout")
                 errors.append(f"{code}: {exc.detail}")
-            finally:
-                conn.execute("RELEASE batch_checkout")
-    return {"status":"ok","success_count":len(success),"errors":errors}
+                failed.append(code)
+    return {"status":"ok","success_count":len(success),"errors":errors,"failed_codes":failed}
+
 
 @app.post("/api/checkout")
 async def checkout(req: CheckoutRequest, x_init_data: Optional[str] = Header(None)):
     user=get_user(x_init_data)
-    with transaction() as conn: _checkout_one(conn,user,req.code,req.taken_for,req.recipient_id)
+    with transaction() as conn:
+        warning = _checkout_attempt(conn,user,req.code,req.taken_for,req.recipient_id)
+    if warning:
+        raise HTTPException(409,warning)
     return {"status":"ok"}
 
 
@@ -1326,7 +1387,7 @@ def checkout_stock(item, stocks):
                  and (family != "laptop" or normalize_office(stock["location_name"]) == "техника")), None)
 
 
-def _checkout_one(conn,user,code,taken_for,recipient_id=None):
+def _checkout_one(conn,user,code,taken_for,recipient_id=None,*,booking_attempt=False):
     item=active_item(conn,code)
     if item["kind"]!="equipment": raise HTTPException(400,"Это расходник")
     if equipment_family(item) == "printer":
@@ -1345,8 +1406,19 @@ def _checkout_one(conn,user,code,taken_for,recipient_id=None):
         target, taken_for = resolve_recipient(conn, taken_for, recipient_id)
         if target == user["tg_id"]:
             taken_for = ""
-    booking=conn.execute("SELECT user_id FROM bookings WHERE item_code=? AND date('now') BETWEEN date_from AND date_to",(code,)).fetchall()
-    if booking and not all(b['user_id']==target for b in booking): raise HTTPException(409,"Сегодня оборудование забронировано другим сотрудником")
+    booking=conn.execute("SELECT id,user_id FROM bookings WHERE item_code=? AND date('now') BETWEEN date_from AND date_to ORDER BY id",(code,)).fetchall()
+    if booking and not all(b['user_id']==target for b in booking):
+        if not booking_attempt:
+            raise HTTPException(409,"Сегодня оборудование забронировано другим сотрудником")
+        recipient_scope = str(target) if target > 0 else "guest:"+recipient_key(taken_for)
+        scope = json.dumps([recipient_scope,[b["id"] for b in booking]],ensure_ascii=False)
+        now = int(time.time())
+        row = conn.execute("SELECT attempts FROM booking_checkout_attempts WHERE actor_id=? AND item_code=? AND scope=? AND expires>?",(user["tg_id"],code,scope,now)).fetchone()
+        attempts = row["attempts"] if row else 0
+        if attempts < 2:
+            raise BookingCheckoutWarning(scope,attempts+1)
+        audit(conn,user,"Выдача поверх брони",f"{code}; получатель {target}; брони "+",".join(str(b["id"]) for b in booking))
+    conn.execute("DELETE FROM booking_checkout_attempts WHERE item_code=?", (code,))
     record = conn.execute("""
         INSERT INTO checkouts(item_code,user_id,giver_id,location_id,taken_for)
         VALUES(?,?,?,?,?) RETURNING id,taken_at
@@ -2027,6 +2099,8 @@ def cancel_booking(booking_id:int,x_init_data:Optional[str]=Header(None)):
         if not row: raise HTTPException(404,'Бронь не найдена')
         if row['user_id']!=user['tg_id'] and user['role']!='admin': raise HTTPException(403,'Нет доступа')
         conn.execute('DELETE FROM bookings WHERE id=?',(booking_id,))
+        conn.execute('DELETE FROM booking_checkout_attempts WHERE item_code=?',(row['item_code'],))
+        audit(conn,user,'Бронь снята',f"{row['item_code']}; {row['date_from']} — {row['date_to']}")
     return {'status':'ok'}
 
 @app.get('/api/booking_calendar')
@@ -2218,6 +2292,11 @@ def delivery_schedule_script():
         _PWA_DIR / "delivery_schedule.js", media_type="text/javascript",
         headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"},
     )
+
+@app.get("/delivery_schedule_image.js", include_in_schema=False)
+def delivery_schedule_image_script():
+    return FileResponse(_PWA_DIR / "delivery_schedule_image.js", media_type="text/javascript",
+                        headers={"Cache-Control":"no-cache","X-Content-Type-Options":"nosniff"})
 
 @app.get("/delivery_schedule.css", include_in_schema=False)
 def delivery_schedule_styles():

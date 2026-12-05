@@ -691,3 +691,7 @@
 .camera-publication-details .camera-schedule-table th:nth-child(2) { width: 34%; }
 .camera-publication-status { margin: 6px 0 0; color: var(--text-muted); font-size: 13px; overflow-wrap: anywhere; }
 .camera-publication-status:empty { display: none; }
+
+.camera-exclusion-list{display:grid;gap:6px}
+.camera-exclusion-row{display:flex;align-items:center;justify-content:space-between;gap:8px;overflow-wrap:anywhere}
+.camera-exclusion-row button{width:auto;min-height:44px;margin:0}

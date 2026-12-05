@@ -1407,3 +1407,115 @@ body .modal-overlay .beta-app-sheet > .beta-app-sheet-header:first-child .beta-s
  .beta-supply-sheet :is(.beta-supply-action,.beta-supply-disclosure > summary){transition:background-color 150ms ease-out}
  .beta-supply-sheet .beta-supply-disclosure > summary::after{transition:transform 180ms ease-out}
 }
+
+/* Beta light theme: same layout, clearer layers and controls. */
+:root[data-theme="light"] {
+  --r191-page: #e9eef5;
+  --r191-card: #fff;
+  --r191-card-soft: #edf2f8;
+  --r191-stroke: #c1ccda;
+  --r191-muted: #4a5d74;
+}
+:root[data-theme="light"] body {
+    --beta-page: #e9eef5;
+    --beta-wash: #f3f6fa;
+    --beta-panel: #fff;
+    --beta-panel-raised: #eef3f9;
+    --beta-edge: #c5d0df;
+    --beta-panel-shadow: 0 2px 6px #21375012;
+    --beta-light-control: #e2eaf5;
+    --beta-light-control-edge: #7d8fa8;
+    --beta-light-selected: #15559f;
+    --beta-light-ink: #223b59;
+}
+:root[data-theme="light"] #screen-main :is(.r182-featured-card, .r182-disclosure, .beta-activity-bar),
+:root[data-theme="light"] :is(#screen-main,#screen-take,.screen) .beta-list-controls {
+    border-color: var(--beta-edge);
+}
+:root[data-theme="light"] #screen-main :is(.v18-quick > button.qr-btn-main, button.beta-history-shortcut, .camera-publication-open),
+:root[data-theme="light"] :is(#screen-main,#screen-take,.screen) .beta-list-controls :is(.r186-family,.r186-filter,.r186-sort-select,.r191-history-chip,.r182-event-tab,.r182-sync):not(.active,[aria-expanded=true]),
+:root[data-theme="light"] :is(#screen-main,#screen-take,.screen) .beta-list-controls .search-wrapper input {
+    background: var(--beta-light-control);
+    border-color: var(--beta-light-control-edge);
+    color: var(--beta-light-ink);
+}
+:root[data-theme="light"] :is(#screen-main,#screen-take,.screen) .beta-list-controls :is(.r186-family,.r186-filter,.r191-history-chip,.r182-event-tab):is(.active,[aria-expanded=true]),
+:root[data-theme="light"] #screen-main .camera-publication-action:not(:disabled) {
+    background: var(--beta-light-selected);
+    border-color: var(--beta-light-selected);
+    color: #fff;
+}
+:root[data-theme="light"] #screen-main .camera-publication-card {
+    --schedule-surface: #fff;
+    --schedule-paper: #edf2f8;
+    --schedule-edge: #c5d0df;
+    border: 1px solid var(--schedule-edge);
+    background: var(--schedule-surface);
+    box-shadow: var(--beta-panel-shadow);
+}
+:root[data-theme="light"] #screen-main .camera-schedule-stat.camera-schedule-delivery { background: #e4eefb; color: #154e8a;
+}
+:root[data-theme="light"] #screen-main .camera-schedule-stat.camera-schedule-held { background: #edf2f8; color: #314760;
+}
+:root[data-theme="light"] #screen-main .camera-schedule-stat.camera-schedule-shortage { background: #fbe7e9; color: #982c3c;
+}
+:root[data-theme="light"] .screen :is(button, select, summary, input):focus-visible {
+    outline: 2px solid #15559f;
+    outline-offset: 2px;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --r191-page: #e9eef5;
+    --r191-card: #fff;
+    --r191-card-soft: #edf2f8;
+    --r191-stroke: #c1ccda;
+    --r191-muted: #4a5d74;
+  }
+  :root:not([data-theme="dark"]) body {
+      --beta-page: #e9eef5;
+      --beta-wash: #f3f6fa;
+      --beta-panel: #fff;
+      --beta-panel-raised: #eef3f9;
+      --beta-edge: #c5d0df;
+      --beta-panel-shadow: 0 2px 6px #21375012;
+      --beta-light-control: #e2eaf5;
+      --beta-light-control-edge: #7d8fa8;
+      --beta-light-selected: #15559f;
+      --beta-light-ink: #223b59;
+  }
+  :root:not([data-theme="dark"]) #screen-main :is(.r182-featured-card, .r182-disclosure, .beta-activity-bar),
+  :root:not([data-theme="dark"]) :is(#screen-main,#screen-take,.screen) .beta-list-controls {
+      border-color: var(--beta-edge);
+  }
+  :root:not([data-theme="dark"]) #screen-main :is(.v18-quick > button.qr-btn-main, button.beta-history-shortcut, .camera-publication-open),
+  :root:not([data-theme="dark"]) :is(#screen-main,#screen-take,.screen) .beta-list-controls :is(.r186-family,.r186-filter,.r186-sort-select,.r191-history-chip,.r182-event-tab,.r182-sync):not(.active,[aria-expanded=true]),
+  :root:not([data-theme="dark"]) :is(#screen-main,#screen-take,.screen) .beta-list-controls .search-wrapper input {
+      background: var(--beta-light-control);
+      border-color: var(--beta-light-control-edge);
+      color: var(--beta-light-ink);
+  }
+  :root:not([data-theme="dark"]) :is(#screen-main,#screen-take,.screen) .beta-list-controls :is(.r186-family,.r186-filter,.r191-history-chip,.r182-event-tab):is(.active,[aria-expanded=true]),
+  :root:not([data-theme="dark"]) #screen-main .camera-publication-action:not(:disabled) {
+      background: var(--beta-light-selected);
+      border-color: var(--beta-light-selected);
+      color: #fff;
+  }
+  :root:not([data-theme="dark"]) #screen-main .camera-publication-card {
+      --schedule-surface: #fff;
+      --schedule-paper: #edf2f8;
+      --schedule-edge: #c5d0df;
+      border: 1px solid var(--schedule-edge);
+      background: var(--schedule-surface);
+      box-shadow: var(--beta-panel-shadow);
+  }
+  :root:not([data-theme="dark"]) #screen-main .camera-schedule-stat.camera-schedule-delivery { background: #e4eefb; color: #154e8a;
+  }
+  :root:not([data-theme="dark"]) #screen-main .camera-schedule-stat.camera-schedule-held { background: #edf2f8; color: #314760;
+  }
+  :root:not([data-theme="dark"]) #screen-main .camera-schedule-stat.camera-schedule-shortage { background: #fbe7e9; color: #982c3c;
+  }
+  :root:not([data-theme="dark"]) .screen :is(button, select, summary, input):focus-visible {
+      outline: 2px solid #15559f;
+      outline-offset: 2px;
+  }
+}

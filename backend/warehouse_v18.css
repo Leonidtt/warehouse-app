@@ -294,6 +294,13 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
 .beta-item-overview #actions:empty { display: none; }
 .beta-item-overview #actions :is(button, .status-badge) { margin: 0; }
 .beta-item-overview #actions > * + * { margin-top: var(--beta-control-gap); }
+.beta-item-return-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.beta-item-overview #actions .beta-item-return-actions > button {
+  width: 100%;
+  min-height: 44px;
+  border-radius: var(--beta-control-radius);
+  overflow-wrap: anywhere;
+}
 .beta-item-overview #actions .beta-checkout-actions,
 .beta-item-overview #actions .beta-consumable-actions { margin: 0; gap: var(--beta-control-gap); }
 .beta-item-overview #actions .beta-consumable-actions {
@@ -656,3 +663,21 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
   gap:8px;
 }
 .warehouse-buyout-fields .input-group { min-width:0; }
+.user-history-sheet .beta-app-sheet-header{align-items:center}
+.user-history-sheet .beta-app-sheet-header h2{min-width:0;overflow-wrap:anywhere}
+.user-history-role,.user-history-status{
+ margin:0 0 10px;color:var(--text-muted);font-size:13px;line-height:1.45;
+}
+.user-history-sheet h3{margin:12px 0 8px;font-size:15px;line-height:1.3}
+.user-history-holdings,.user-history-feed{
+ border:1px solid var(--beta-edge);border-radius:var(--beta-control-radius);
+ background:var(--beta-panel);min-width:0;
+}
+.user-history-holdings summary{
+ min-height:44px;padding:12px;cursor:pointer;font-size:14px;font-weight:650;
+}
+.user-history-holding-items{display:grid;gap:6px;padding:0 8px 8px}
+.user-history-holding-items button{margin:0;min-height:44px;overflow-wrap:anywhere}
+.user-history-feed .beta-history-entry{border-color:var(--beta-edge)}
+.user-history-sheet .user-history-more{margin:8px 0 0;min-height:44px}
+.user-history-feed:empty,.user-history-status:empty,.user-history-more[hidden]{display:none}

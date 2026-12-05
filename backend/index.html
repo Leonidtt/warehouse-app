@@ -192,18 +192,19 @@
 .calendar-grid17{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0;text-align:center}.calendar-grid17 button{font-size:12px;padding:8px 2px;margin:0;box-shadow:none}.calendar-grid17 span{font-size:12px;color:var(--text-muted)}
 #app-update-notice{position:fixed;bottom:calc(92px + env(safe-area-inset-bottom));left:50%;z-index:880;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);min-height:44px;margin:0}
 </style>
-    <link rel="stylesheet" href="/warehouse-v18.css?v=20261205-employee-item">
+    <link rel="stylesheet" href="/warehouse-v18.css?v=20261205-parity">
     <script src="/warehouse-v18.js?v=20261130-beta-shift"></script>
     <link rel="stylesheet" href="/release-v182.css?v=1875">
-    <script src="/release-v182.js?v=20261205-employee-home"></script>
+    <script src="/release-v182.js?v=20261205-parity"></script>
     <link rel="stylesheet" href="/release-v183.css">
     <script src="/release-v183.js?v=20261204-destinations"></script>
     <link rel="stylesheet" href="/release-v184.css?v=20261126-apple">
-    <script src="/release-v184.js?v=20261204-destinations"></script>
+    <script src="/release-v184.js?v=20261205-parity"></script>
     <link rel="stylesheet" href="/release-v185.css?v=1873">
     <script src="/release-v185.js?v=20261128-room-controls"></script>
-    <link rel="stylesheet" href="/delivery_schedule.css?v=20261205-employee-home">
-    <script src="/delivery_schedule.js?v=20261205-employee-home"></script>
+    <link rel="stylesheet" href="/delivery_schedule.css?v=20261205-parity">
+    <script src="/delivery_schedule_image.js?v=20261205-parity"></script>
+    <script src="/delivery_schedule.js?v=20261205-parity"></script>
     <link rel="stylesheet" href="/catalog_refinements.css?v=20261128-sort-menu">
     <script src="/catalog_refinements.js?v=20261128-sort-menu"></script>
 <script src="/beta_reference_design.js?v=20261204-destinations"></script>
@@ -338,7 +339,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
 </style>
     <link rel="stylesheet" href="/beta_appearance.css?v=20261205-employee-home">
     <link rel="stylesheet" href="/beta_refined_ui.css?v=20261128-rx1hs">
-<link rel="stylesheet" href="/beta_reference_design.css?v=20261205-employee-home">
+<link rel="stylesheet" href="/beta_reference_design.css?v=20261205-light-contrast">
 <script src="/frame-stock.js?v=5" defer></script>
 </head>
 <body>
@@ -1198,7 +1199,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 if (!rows.length) {$("my-bookings-section").classList.add("hidden");return true;}
                 document.getElementById("my-bookings-section").classList.remove("hidden"); 
                 const formatBack = (str) => { if(!str) return ""; const parts = str.split('-'); if (parts.length === 3) return `${parts[2]}.${parts[1]}.${parts[0]}`; return str; };
-                document.getElementById("my-bookings-list").innerHTML = rows.map(r => `<div class="booking-item"><b>${escapeOwnerText(r.name)}</b><div style="font-size:12px; color:var(--text-muted);">${formatBack(r.date_from)} — ${formatBack(r.date_to)}</div></div>`).join(""); 
+                document.getElementById("my-bookings-list").innerHTML = rows.map(r => `<div class="booking-item"><b>${escapeOwnerText(r.name)}</b><div style="font-size:12px; color:var(--text-muted);">${escapeOwnerText(formatBack(r.date_from))} — ${escapeOwnerText(formatBack(r.date_to))}</div><button type="button" class="secondary compact" style="margin-top:8px" onclick="cancelOwnBooking(${Number(r.id)},this)">Снять бронь</button></div>`).join("");
                 return true;
             } catch (error) {
                 console.log(error);
@@ -1314,11 +1315,12 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     const info = document.createElement('button');
                     info.type='button';
                     info.className='r185-user-info';
+                    info.setAttribute('aria-haspopup','dialog');
                     info.addEventListener('click',()=>userCard17(u));
                     const name = document.createElement('b'); name.textContent = u.full_name || '—'; info.appendChild(name);
                     const label = document.createElement('span');
                     label.className='r185-user-role';
-                    label.textContent = currentUser.is_owner ? (isOwner?' (Главный администратор)':isGuest?' (Гость)':isAdmin?' (Администратор)':isBoss?' (Босс)':' (Сотрудник)') : ''; if(!u.role) {card.append(info,telegramNick185(u));list.appendChild(card);continue;}
+                    label.textContent = currentUser.is_owner ? (isOwner?' (Главный администратор)':isGuest?' (Гость)':isAdmin?' (Администратор)':isBoss?' (Босс)':' (Сотрудник)') : ''; if(!u.role) {info.disabled=true;card.append(info,telegramNick185(u));list.appendChild(card);continue;}
                     info.appendChild(label);
                     if(u.blocked){const blocked=document.createElement('span');blocked.className='r185-blocked';blocked.textContent='Заблокирован';info.append(blocked);}
                     if (u.held_items && u.held_items.length) {
@@ -1694,11 +1696,11 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 });
                 if (res.success_count > 0) {
                     showToast(`Взято: ${res.success_count} шт.`);
-                    selectedTakeItems = [];
+                    selectedTakeItems = Array.isArray(res.failed_codes)?res.failed_codes:[];
                 }
-                if (res.errors?.length) alert("Ошибки:\n" + res.errors.join("\n"));
+                if (res.errors?.length) alert(res.errors.join("\n"));
                 await Promise.all([loadItems(), loadDashboard17()]);
-                if (res.success_count > 0 && currentScreen === "screen-take") backToMain();
+                if (res.success_count > 0 && !res.errors?.length && currentScreen === "screen-take") backToMain();
             } catch (error) {
                 notify(error.message);
             } finally {
@@ -1752,6 +1754,11 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             showScreen("screen-th");
         }
 
+        function isExcludedVessel(name) {
+            const key = String(name ?? '').toLocaleLowerCase('ru').replace(/[^\p{L}\p{N}]+/gu, '');
+            return key === 'возвратдолга' || key === 'теплоходвозвратдолга';
+        }
+
         function renderTHList() {
             const list = document.getElementById("th-list");
             const query = document.getElementById("th-search").value.toLowerCase();
@@ -1759,7 +1766,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
 
             let filtered = cachedTH.filter(row => {
                 const name = row["Название"] || Object.values(row)[0] || "";
-                return String(name).toLowerCase().includes(query);
+                return !isExcludedVessel(name) && String(name).toLowerCase().includes(query);
             });
 
             filtered.sort((a, b) => {
@@ -2329,7 +2336,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             title.className='beta-history-title';
             const operation=log.type==='checkout'?(log.taken_for?'Выдал':'Взял')
               :({return:'Вернул',move:'Переместил',writeoff:'Списал'}[log.type]||log.type);
-            title.textContent=operation+': '+(log.user_name||'—');
+            title.textContent=log.operation||operation+': '+(log.user_name||'—');
             const time=document.createElement('time');
             time.className='beta-history-time';
             time.textContent=String(log.date||'').replace('T',' ').slice(0,19);
@@ -2348,10 +2355,10 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 amount.textContent=String(log.quantity)+' шт.';
                 content.append(amount);
             }
-            if(log.taken_for){
+            if(log.detail||log.taken_for){
                 const recipient=document.createElement('div');
                 recipient.className='beta-history-target';
-                recipient.textContent='Кому: '+log.taken_for;
+                recipient.textContent=log.detail||'Кому: '+log.taken_for;
                 content.append(recipient);
             }
             entry.append(icon,content);
@@ -2393,12 +2400,13 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 if (myCheckout) {
                     html += `<button class="ok" onclick="doReturn()">✅ Вернуть</button>`; 
                 } else if (otherCheckout) {
+                    html += '<div class="beta-item-return-actions">';
                     if (otherCheckout.giver_id === myId && otherCheckout.taken_for && !otherCheckout.handed_at) {
                         const id = Number(otherCheckout.id);
                         const surname = escapeOwnerText(recipientSurname(otherCheckout.taken_for));
                         html += `<button type="button" class="warehouse-handoff" onclick="confirmHandoff(${id},this)">Отдал · ${surname}</button>`;
                     }
-                    html += `<button type="button" class="ok" onclick="doReturn()">Вернуть за сотрудника</button>`;
+                    html += `<button type="button" class="ok" onclick="doReturn()">Вернуть за сотрудника</button></div>`;
                 } else { 
                     if (currentItem.can_checkout) {
                         html += `<div class="beta-checkout-actions">
@@ -2672,10 +2680,26 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             try { 
                 const rows = await api(`/api/bookings/${encodeURIComponent(code)}`); if(currentItem?.code!==code)return;
                 const formatBack = (str) => { if(!str) return ""; const parts = str.split('-'); if (parts.length === 3) return `${parts[2]}.${parts[1]}.${parts[0]}`; return str; };
-                list.innerHTML = rows.length ? rows.map(r => `<div class="booking-item"><b>${escapeOwnerText(r.full_name)}</b>: ${formatBack(r.date_from)} — ${formatBack(r.date_to)}</div>`).join("") : ""; 
+                list.innerHTML = rows.length ? rows.map(r => `<div class="booking-item"><b>${escapeOwnerText(r.full_name)}</b>: ${escapeOwnerText(formatBack(r.date_from))} — ${escapeOwnerText(formatBack(r.date_to))}${Number(r.user_id)===Number(currentUser?.tg_id)||currentUser?.role==='admin'?`<button type="button" class="secondary compact" style="margin-top:8px" onclick="cancelOwnBooking(${Number(r.id)},this)">Снять бронь</button>`:''} </div>`).join("") : "";
             } catch (e) { list.innerHTML = ""; } 
         }
         
+        async function cancelOwnBooking(id,button) {
+            if(!Number.isSafeInteger(id)||id<=0||button?.disabled)return;
+            if(!confirm("Снять эту бронь?"))return;
+            if(button)button.disabled=true;
+            try {
+                await api('/api/bookings/id/'+id,{method:'DELETE'});
+                showToast('Бронь снята');
+                await Promise.all([loadMyBookings(),loadItems(),loadDashboard17()]);
+                if(currentScreen==='screen-item'&&currentItem?.code)await loadBookings(currentItem.code);
+            } catch(error) {
+                notify(error.message);
+            } finally {
+                if(button)button.disabled=false;
+            }
+        }
+
         async function doBook() { 
             const fromRaw = document.getElementById("book-from").value; const toRaw = document.getElementById("book-to").value; 
             if (!fromRaw || !toRaw) return; 
@@ -3347,7 +3371,73 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             box.append(list);
         }
         async function showExtra(section){const titles={categories:'Категории',finance:'Финансы',purchases:'Закупки',archive:'Архив',audit:'Журнал администратора',bookings:'Календарь бронирований',inventorylog:'История инвентаризации'};$('extra-title').textContent=titles[section];showScreen('screen-extra');const box=$('extra-content');box.className='data-list';box.textContent='Загрузка…';try{if(section==='categories'){await renderCategorySettings(box);}else if(section==='finance'){const [r,items]=await Promise.all([api('/api/dashboard'),api('/api/items')]);box.replaceChildren();const f=r.finance;if(!f)throw Error('Нет доступа');const costs=card17(box,'Стоимость');const costRows=document.createElement('div');costRows.className='beta-item-details';for(const [label,key]of [['Всего','total'],['На руках','on_hand'],['В ремонте','repair'],['Расходники','consumables'],['Учтённые закупки за 30 дней','receipt_cost_30_days']])costRows.append(itemDetailRow(label,money17(f[key]),true));costs.append(costRows);renderFinanceBars17(box,f.by_category);renderFinanceEquipment17(box,items);}else if(section==='purchases'){const rows=await api('/api/purchases');box.replaceChildren();if(!rows.length)box.textContent='Все запасы выше минимума';for(const r of rows){const c=card17(box,r.name,`Осталось: ${r.remaining} ${r.unit}\nМинимум: ${r.min_stock}\nРасход за 30 дней: ${r.used_30_days}\nДокупить: ${r.suggested_quantity}\nПоставщик: ${r.supplier||'—'}`);if(r.price!==undefined)c.append(adminPrice(r.suggested_quantity*r.price));btn17(c,'Открыть товар',()=>openItem(r.code));if(currentUser.role==='admin')btn17(c,'Принять закупку',()=>replenish17(r.code,r.suggested_quantity,r.price,()=>showExtra('purchases')))}}else if(section==='archive'){const rows=await api('/api/archive');box.replaceChildren();if(!rows.length)box.textContent='Архив пуст';for(const r of rows){const c=card17(box,r.name,r.code);btn17(c,'Восстановить',async()=>{await api('/api/archive/'+encodeURIComponent(r.code)+'/restore',{method:'POST'});showToast('Восстановлено');showExtra(section);loadItems()})}}else if(section==='audit'){const rows=await api('/api/audit');box.replaceChildren();if(!rows.length)box.textContent='Нет записей';for(const r of rows)card17(box,r.action,`${r.created_at} · ${r.full_name||'—'}\n${r.subject}`)}else if(section==='inventorylog'){const rows=await api('/api/inventory_runs');box.replaceChildren();if(!rows.length)box.textContent='Нет проверок';for(const record of rows) renderInventoryHistory(box,record)}else if(section==='bookings'){const rows=await api('/api/booking_calendar');box.replaceChildren();renderCalendar17(box,rows);if(!rows.length)card17(box,'Нет предстоящих броней');for(const r of rows){const c=card17(box,r.name,`${r.date_from} — ${r.date_to}\n${r.full_name||'—'}`);btn17(c,'Открыть товар',()=>openItem(r.item_code));if(r.user_id===currentUser.tg_id||currentUser.role==='admin')btn17(c,'Отменить бронь',async()=>{if(confirm('Отменить бронь?')){await api('/api/bookings/id/'+r.id,{method:'DELETE'});showExtra(section);loadMyBookings();loadDashboard17()}})}}}catch(e){box.textContent=e.message}}
-        function userCard17(u){const {b}=overlay17(u.full_name||'Пользователь');if(currentUser.is_owner&&u.role)card17(b,'Роль',u.is_owner?'Главный администратор':u.role==='admin'?'Администратор':u.role==='guest'?'Гость':u.role==='boss'?'Босс':'Сотрудник');for(const code of u.held_items||[]){const item=allItems.find(i=>i.code===code);btn17(b,item?.name||code,()=>{b.parentElement.remove();openItem(code)})}if(!u.held_items?.length)card17(b,'На руках','Нет оборудования')}
+        function userCard17(user) {
+            const {o,b} = overlay17(user.full_name || 'Пользователь');
+            b.classList.add('user-history-sheet');
+            const roleLabel = currentUser.is_owner ? (user.is_owner?'Главный администратор':({admin:'Администратор',guest:'Гость',boss:'Босс',employee:'Сотрудник'}[user.role]||'')) : '';
+            if (roleLabel) {
+                const role = document.createElement('p');
+                role.className='user-history-role';
+                role.textContent=roleLabel;
+                b.append(role);
+            }
+            const codes=user.held_items||[];
+            if(codes.length){
+                const holdings=document.createElement('details');
+                holdings.className='user-history-holdings';
+                const summary=document.createElement('summary');
+                summary.textContent='На руках · '+codes.length;
+                const items=document.createElement('div');
+                items.className='user-history-holding-items';
+                for(const code of codes){
+                    const item=allItems.find(i=>i.code===code);
+                    btn17(items,item?.name||code,()=>{o.remove();openItem(code);});
+                }
+                holdings.append(summary,items);
+                b.append(holdings);
+            }
+
+            const heading=document.createElement('h3');
+            heading.textContent='Личная история';
+            const status=document.createElement('p');
+            status.className='user-history-status';
+            status.setAttribute('role','status');
+            const feed=document.createElement('div');
+            feed.className='beta-history-feed user-history-feed';
+            const more=document.createElement('button');
+            more.type='button';
+            more.className='secondary user-history-more';
+            more.textContent='Показать ещё';
+            more.hidden=true;
+            b.append(heading,feed,status,more);
+
+            let offset=0;
+            async function loadPage(){
+                if(more.disabled||offset===null)return;
+                more.disabled=true;
+                status.textContent='Загружаем историю…';
+                try{
+                    const result=await api('/api/users/'+user.tg_id+'/history?offset='+offset);
+                    if(!o.isConnected)return;
+                    const fragment=document.createDocumentFragment();
+                    for(const log of result.rows)fragment.append(betaHistoryEntry(log));
+                    feed.append(fragment);
+                    status.textContent=feed.childElementCount?'':'Складских операций пока нет';
+                    offset=result.next_offset;
+                    more.textContent='Показать ещё';
+                    more.hidden=offset===null;
+                }catch(error){
+                    if(!o.isConnected)return;
+                    status.textContent=error.message||'Не удалось загрузить историю';
+                    more.textContent='Повторить';
+                    more.hidden=false;
+                }finally{
+                    more.disabled=false;
+                }
+            }
+            more.onclick=loadPage;
+            loadPage();
+        }
         let formFieldCount = 0;
         function field17(parent, label, value = '', type = 'text') {
             const group = document.createElement('div');

@@ -135,7 +135,7 @@ function compactData1857(i,booked){
     const {b}=overlay17('Сменить роль');
     const note=el('p','meta','Действия реальные и сохраняются в рабочей базе. Ваша роль в аккаунте не меняется.');
     b.append(note);
-    for(const role of ['admin','boss','employee']){
+    for(const role of ['admin','employee']){
       const label=roleNames1854[role]+((currentUser.preview_role||currentUser.role)===role?' · Сейчас':'');
       const btn=btn17(b,label,()=>changePreview1854(role),(currentUser.preview_role||currentUser.role)===role?'secondary':'primary');
       if((currentUser.preview_role||currentUser.role)===role)btn.disabled=true;

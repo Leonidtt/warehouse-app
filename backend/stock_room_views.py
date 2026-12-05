@@ -7,6 +7,11 @@ from fixed_office7 import normalize_office
 DESTINATION_LABELS = {"site": "Площадка", "vessel": "Теплоход"}
 
 
+def is_excluded_vessel(name):
+    key = re.sub(r'[\W_]+', '', str(name or '').casefold())
+    return key in ('возвратдолга', 'теплоходвозвратдолга')
+
+
 def destination_name(kind, name):
     return DESTINATION_LABELS[kind] + " · " + " ".join(str(name or "").split())
 
@@ -14,7 +19,7 @@ def destination_name(kind, name):
 def remember_destinations(conn, kind, names):
     existing = {row[0].casefold() for row in conn.execute("SELECT name FROM locations WHERE type=?", (kind,))}
     for name in names:
-        if not str(name or "").strip():
+        if not str(name or "").strip() or (kind == "vessel" and is_excluded_vessel(name)):
             continue
         title = destination_name(kind, name)
         if title.casefold() not in existing:
@@ -53,6 +58,8 @@ def list_stock_rooms(conn):
     equipment_count = sum(row["equipment_count"] for row in rows if row["type"] not in DESTINATION_LABELS)
     result = []
     for row in rows:
+        if row["type"] == "vessel" and is_excluded_vessel(row["name"]):
+            continue
         name = normalize_office(row["name"])
         if name == "техника":
             row.update(equipment_count=equipment_count, consumable_count=0, count=equipment_count)
@@ -67,7 +74,7 @@ def list_stock_rooms(conn):
 
 def stock_room_detail(conn, location_id):
     location = conn.execute("SELECT name,type FROM locations WHERE id=?", (location_id,)).fetchone()
-    if location is None:
+    if location is None or (location["type"] == "vessel" and is_excluded_vessel(location["name"])):
         return None
     name = location["name"]
     columns = """i.code, i.name, i.kind, i.category, i.serial_number,

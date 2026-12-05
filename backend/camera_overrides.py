@@ -14,6 +14,20 @@ def init_camera_overrides(conn):
         venue TEXT NOT NULL DEFAULT '', PRIMARY KEY(work_date,person_key))''')
 
 
+    conn.execute("CREATE TABLE IF NOT EXISTS camera_report_exclusions(person_key TEXT PRIMARY KEY, name TEXT NOT NULL)")
+
+
+def list_camera_exclusions(conn):
+    return [row['name'] for row in conn.execute('SELECT name FROM camera_report_exclusions ORDER BY person_key')]
+
+
+def set_camera_exclusion(conn, name, remove=False):
+    key = person_key(name)
+    if remove:
+        return bool(conn.execute('DELETE FROM camera_report_exclusions WHERE person_key=?', (key,)).rowcount)
+    return bool(conn.execute('INSERT OR IGNORE INTO camera_report_exclusions VALUES (?,?)', (key,name)).rowcount)
+
+
 def save_camera_override(conn, day, name, action, venue=''):
     key = person_key(name)
     if action == 'reset':
@@ -33,12 +47,26 @@ def save_camera_override(conn, day, name, action, venue=''):
 def apply_camera_overrides(conn, report):
     changes = {r['person_key']: dict(r) for r in conn.execute(
         'SELECT * FROM camera_report_overrides WHERE work_date=?',(report['date'],))}
+    permanent = {person_key(name) for name in list_camera_exclusions(conn)}
+    by_surname = defaultdict(set)
+    if permanent:
+        names = [p['name'] for p in report['unmatched']]
+        names += [p['name'] for venue in report['venues'] for state in ('deliver','held') for p in venue[state]]
+        for name in names:
+            key = person_key(name)
+            by_surname[key.partition(' ')[0]].add(key)
     groups = defaultdict(lambda: {'deliver': [], 'held': []})
     excluded, corrections, unmatched = [], [], []
 
     def place(person, venue, state, reason=None):
         person = dict(person)
-        change = changes.get(person_key(person['name']))
+        key = person_key(person['name'])
+        surname, _, given_names = key.partition(' ')
+        if ((given_names and key in permanent) or
+                (surname in permanent and len(by_surname[surname]) == 1)):
+            excluded.append({'name':person['name'],'venue':venue,'permanent':True})
+            return
+        change = changes.get(key)
         if change:
             if change['excluded']:
                 excluded.append({'name':person['name'],'venue':venue})

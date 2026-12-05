@@ -167,6 +167,72 @@ class ShiftWorkflowTest(unittest.TestCase):
         self.assertEqual(correction.status_code, 200, correction.text)
         self.assertEqual(correction.json()['deliver'], 4)
 
+    def test_permanent_camera_exclusions_and_google_schedule_are_read_only(self):
+        path = '/api/delivery-schedule/camera-exclusions'
+        self.assertEqual(self.client.post(path, headers=self.employee, json={'name':'Орлова'}).status_code, 403)
+        response = self.client.post(path, headers=self.headers, json={'name':'Орлова'})
+        self.assertEqual(response.json(), {'names':['Орлова']})
+        with patch('delivery_schedule.read_google_workbook', return_value=self.xlsx), patch.dict(
+                os.environ, {'BETA_SCHEDULE_SPREADSHEET_ID':'fake-test-spreadsheet-ID'}):
+            self.assertTrue(self.client.get('/api/me', headers=self.headers).json()['has_google_schedule'])
+            request = {'day':TODAY.isoformat(), 'source':'google'}
+            self.assertEqual(self.client.post('/api/delivery-schedule/camera-preview', data=request,
+                                              headers=self.employee).status_code, 403)
+            report = self.client.post('/api/delivery-schedule/camera-preview', data=request,
+                                      headers=self.headers).raise_for_status().json()
+            self.assertTrue(any(row['name']=='Орлова' and row['permanent'] for row in report['excluded']))
+            self.assertFalse(any(person['name']=='Орлова' for venue in report['venues']
+                                 for status in ('deliver','held') for person in venue[status]))
+            week = self.client.post('/api/delivery-schedule/week-preview', data=request,
+                                    headers=self.headers).raise_for_status().json()
+            self.assertTrue(any(row['person']=='Орлова' for row in week['rows']))
+        self.assertEqual(self.client.request('DELETE', path, headers=self.headers,
+                                             json={'name':'Орлова'}).json(), {'names':[]})
+
+    def test_personal_history_in_beta_requires_admin(self):
+        path = '/api/users/2/history'
+        self.assertEqual(self.client.get(path, headers=self.employee).status_code, 403)
+        data = self.client.get(path, headers=self.headers).raise_for_status().json()
+        self.assertTrue(any(row['item_code']=='CAM-HELD' and row['operation']=='Получил' for row in data['rows']))
+
+    def test_booking_override_requires_three_attempts_and_keeps_booking(self):
+        path = '/api/checkout'
+        payload = {'code':'CAM-BOOKED', 'taken_for':'Проверка Гостя'}
+        with self.module.contextmanager_session() as conn:
+            users_before = conn.execute('SELECT COUNT(*) FROM users').fetchone()[0]
+        for attempt in (1, 2):
+            warning = self.client.post(path, headers=self.headers, json=payload)
+            self.assertEqual(warning.status_code, 409, warning.text)
+            self.assertIn(f'{attempt}/3', warning.json()['detail'])
+            with self.module.contextmanager_session() as conn:
+                self.assertEqual(conn.execute('SELECT COUNT(*) FROM users').fetchone()[0], users_before)
+                self.assertFalse(conn.execute("SELECT 1 FROM checkouts WHERE item_code='CAM-BOOKED'").fetchone())
+        foreign = self.client.post(path, headers=self.employee, json=payload)
+        self.assertIn('1/3', foreign.json()['detail'])
+        self.client.post(path, headers=self.headers, json=payload).raise_for_status()
+        with self.module.contextmanager_session() as conn:
+            self.assertTrue(conn.execute("SELECT 1 FROM bookings WHERE item_code='CAM-BOOKED'").fetchone())
+            self.assertEqual(conn.execute("SELECT user_id FROM audit_log WHERE action='Выдача поверх брони'").fetchone()[0], 1)
+            self.assertFalse(conn.execute("SELECT 1 FROM booking_checkout_attempts WHERE item_code='CAM-BOOKED'").fetchone())
+
+    def test_partial_batch_keeps_failed_items_and_owner_can_cancel(self):
+        batch = self.client.post('/api/checkout_batch', headers=self.headers,
+                                 json={'codes':['CAM-FREE','CAM-BOOKED']}).raise_for_status().json()
+        self.assertEqual(batch['success_count'], 1)
+        self.assertEqual(batch['failed_codes'], ['CAM-BOOKED'])
+        self.assertIn('1/3', batch['errors'][0])
+        with self.module.transaction() as conn:
+            booking_id = conn.execute("SELECT id FROM bookings WHERE item_code='CAM-BOOKED'").fetchone()[0]
+            conn.execute('INSERT INTO web_sessions VALUES (?,4,?)',
+                         (self.module.web_digest('booking-owner'), int(time.time()) + 600))
+        cancel = f'/api/bookings/id/{booking_id}'
+        self.assertEqual(self.client.delete(cancel, headers=self.employee).status_code, 403)
+        owner = {**self.headers, 'Cookie': f'{self.module.WEB_COOKIE}=booking-owner'}
+        self.client.delete(cancel, headers=owner).raise_for_status()
+        with self.module.contextmanager_session() as conn:
+            self.assertFalse(conn.execute("SELECT 1 FROM booking_checkout_attempts WHERE item_code='CAM-BOOKED'").fetchone())
+            self.assertEqual(conn.execute("SELECT user_id FROM audit_log WHERE action='Бронь снята'").fetchone()[0], 4)
+
     def test_owner_publishes_the_reviewed_camera_snapshot(self):
         publication = '/api/delivery-schedule/camera-publication'
         day = date(2026, 12, 5)
@@ -304,7 +370,7 @@ class ShiftWorkflowTest(unittest.TestCase):
             self.assertEqual(page.status_code, 200)
             self.assertIn(f'name="warehouse-app-version" content="{version}"', page.text)
             self.assertIn('id="app-update-notice"', page.text)
-            self.assertIn('delivery_schedule.js?v=20261205-employee-home', page.text)
+            self.assertIn('delivery_schedule.js?v=20261205-parity', page.text)
 
     def test_existing_database_is_backed_up_before_new_table(self):
         with closing(self.module.get_conn()) as conn, conn:
