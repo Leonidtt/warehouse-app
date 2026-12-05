@@ -122,7 +122,12 @@ function installV18(openRoleMenu){
   const cleanButtons=root=>root.querySelectorAll('button').forEach(b=>{if(b.children.length||b.classList.contains('v18-icon-btn'))return;const old=b.textContent,txt=old.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu,'').trim();if(txt&&txt!==old.trim())b.textContent=txt});cleanButtons(document);
   const oldLoadLocations=loadLocations;loadLocations=async()=>{await oldLoadLocations();$('locations-list').querySelectorAll('.card').forEach(c=>{c.classList.add('v18-place-row');const b=c.querySelector('button');if(b){b.innerHTML=ico('edit');b.title='Переименовать';b.setAttribute('aria-label',b.title)}})};
   const oldShowRooms=showRooms;showRooms=async()=>{await oldShowRooms();$('rooms-list').querySelectorAll('.room-arrow-circle').forEach(e=>e.innerHTML=ico('right'))};
-  const oldScreen=showScreen;showScreen=id=>{oldScreen(id);updateTheme();cleanButtons($(id)||document);if(id==='screen-main'&&currentUser)filterItems()};
+  const oldScreen=showScreen;showScreen=id=>{
+    const restoredList=oldScreen(id);
+    updateTheme();
+    cleanButtons($(id)||document);
+    if(id==='screen-main'&&currentUser&&!restoredList)filterItems();
+  };
   let profile={favorites:[],recent:[],kits:{},templates:{}},profileReady=false,profileQueue=Promise.resolve();
   async function loadProfile(){try{profile=await api('/api/v18/profile');cacheSet17('v18_profile',JSON.stringify(profile));profileReady=true}catch(e){try{profile=JSON.parse(cacheGet17('v18_profile')||'null')||profile}catch(_){}profileReady=false;showToast('Настройки профиля недоступны','error')}}
   function saveProfile(){const snapshot=JSON.stringify(profile);cacheSet17('v18_profile',snapshot);if(!profileReady)return;profileQueue=profileQueue.catch(()=>{}).then(()=>api('/api/v18/profile',{method:'PUT',body:snapshot})).catch(e=>notify('Не сохранено на сервере: '+e.message))}

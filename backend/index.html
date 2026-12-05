@@ -187,7 +187,7 @@
 .calendar-grid17{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0;text-align:center}.calendar-grid17 button{font-size:12px;padding:8px 2px;margin:0;box-shadow:none}.calendar-grid17 span{font-size:12px;color:var(--text-muted)}
 </style>
     <link rel="stylesheet" href="/warehouse-v18.css?v=20261205-compact-item-label">
-    <script src="/warehouse-v18.js?v=20261205-compact-item-label"></script>
+    <script src="/warehouse-v18.js?v=20261205-item-sheet"></script>
     <link rel="stylesheet" href="/release-v182.css?v=20261128-main-promotion">
     <script src="/release-v182.js?v=20261205-planning-panel"></script>
     <link rel="stylesheet" href="/release-v183.css">
@@ -225,7 +225,9 @@
 #take-items-list .take-row.selected{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 5%,var(--card-bg))}
 #take-items-list .take-row.unavailable{opacity:.63}
 #take-items-list .take-checkbox{width:19px;height:19px;margin:0;accent-color:var(--primary);cursor:pointer;justify-self:center}
-#take-items-list .take-row-main{min-width:0;cursor:pointer}
+#take-items-list button.take-row-main{width:100%;min-width:0;margin:0;padding:4px 0;min-height:44px;background:transparent;border:0;box-shadow:none;color:inherit;text-align:left}
+#take-items-list button.take-row-main:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+#take-items-list .take-row-main > span{display:block}
 #take-items-list .take-row-name{font-size:13px;line-height:1.25;font-weight:650;overflow-wrap:anywhere}
 #take-items-list .take-row-meta{font-size:11px;line-height:1.35;color:var(--text-muted);margin-top:3px;overflow-wrap:anywhere}
 #take-items-list .take-row-side{display:flex;align-items:flex-end;flex-direction:column;gap:4px;min-width:66px}
@@ -320,6 +322,95 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
     <link rel="stylesheet" href="/beta_refined_ui.css?v=20261205-control-spacing">
 <link rel="stylesheet" href="/beta_reference_design.css?v=20261205-status-order">
 <script src="/frame-stock.js?v=20261128-admin-markers" defer></script>
+<style>
+    #item-sheet { display: contents; }
+    #item-sheet:not(.modal-overlay) :is(.item-sheet-scrim, .item-sheet-header),
+    #item-sheet.modal-overlay #screen-item > .sticky-header:not(.item-sheet-header) { display: none; }
+    html.item-sheet-open { overflow: hidden; overscroll-behavior: none; }
+    #item-sheet.modal-overlay {
+        display: flex;
+        align-items: flex-end;
+        z-index: 1950;
+        background: none;
+        backdrop-filter: none;
+        animation: none;
+        overscroll-behavior: contain;
+    }
+    .item-sheet-scrim {
+        position: absolute;
+        inset: 0;
+        background: #000;
+        opacity: .4;
+        touch-action: none;
+    }
+    #item-sheet.modal-overlay #screen-item {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        width: min(100%, 640px);
+        max-height: 92%;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        color: var(--text);
+        background: var(--beta-page, var(--bg));
+        border: 1px solid var(--beta-edge, var(--border));
+        border-bottom: 0;
+        border-radius: var(--beta-group-radius, 24px) var(--beta-group-radius, 24px) 0 0;
+    }
+    #item-sheet.modal-overlay .beta-item-card {
+        min-height: 0;
+        max-width: none;
+        margin: 0;
+        padding: 0 12px max(14px, env(safe-area-inset-bottom));
+        overflow: auto;
+        overscroll-behavior: contain;
+    }
+    #item-sheet .item-sheet-header {
+        position: static;
+        display: grid;
+        flex: none;
+        grid-template-columns: 44px minmax(0, 1fr) 44px;
+        align-items: center;
+        gap: 0 8px;
+        margin: 0;
+        padding: 0 12px 7px;
+        min-height: 0;
+        border: 0;
+        background: none;
+        box-shadow: none;
+        backdrop-filter: none;
+        touch-action: none;
+        user-select: none;
+    }
+    .item-sheet-grip {
+        grid-column: 1 / -1;
+        justify-self: center;
+        width: 32px;
+        height: 4px;
+        margin-top: 7px;
+        border-radius: 4px;
+        background: var(--text-muted);
+        opacity: .55;
+    }
+    .item-sheet-header h2 {
+        grid-column: 2;
+        margin: 0;
+        font-size: 17px;
+        text-align: center;
+        overflow-wrap: anywhere;
+    }
+    .item-sheet-header .item-sheet-close {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        min-height: 44px;
+        margin: 0;
+        padding: 0;
+        border-radius: 50%;
+    }
+</style>
 </head>
 <body>
 
@@ -639,10 +730,19 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         <div id="room-items" class="grid-container" style="padding:0;"></div>
     </div>
 
+    <div id="item-sheet">
+    <div class="item-sheet-scrim" aria-hidden="true"></div>
     <div id="screen-item" class="screen hidden">
         <div class="sticky-header">
             <button class="sticky-back" onclick="goBack()">← Назад</button>
             <div class="sticky-title">Карточка товара</div>
+        </div>
+        <div class="item-sheet-header sticky-header">
+            <span class="item-sheet-grip" aria-hidden="true"></span>
+            <h2 id="item-sheet-title">Карточка товара</h2>
+            <button type="button" class="secondary beta-sheet-close item-sheet-close" onclick="goBack()" aria-label="Закрыть карточку">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12m0-12L6 18"/></svg>
+            </button>
         </div>
 
         <article class="beta-item-card" aria-labelledby="item-title">
@@ -711,6 +811,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             </details>
             <div class="beta-item-alerts hidden" id="employee-item-alerts"></div>
         </article>
+    </div>
     </div>
 
     <dialog id="item-recipient-dialog" aria-labelledby="item-recipient-title">
@@ -1406,7 +1507,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 if (request === inventoryRequest) {
                     allItems = items;
                     filterItems();
-                    if (currentScreen === 'screen-take') renderTakeItems();
+                    if (currentScreen === 'screen-take' || itemCardSheet.origin === 'screen-take') renderTakeItems();
                 }
             } catch (error) {
                 if (request === inventoryRequest) {
@@ -1669,7 +1770,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 const price=currentUser.role==="admin"&&amount>0?'<span class="take-row-price beta-admin-price">'+money17(amount)+'</span>':"";
                 return '<div class="take-row card'+(disabled?' unavailable':'')+(selected?' selected':'')+'">'+
                     '<input type="checkbox" class="take-checkbox" aria-label="Выбрать '+escapeOwnerText(i.name)+'" '+(selected?'checked ':'')+((disabled||batchTakePending)?'disabled ':'')+'onchange="toggleTakeSelect('+jsArg17(i.code)+', this)">'+
-                    '<div class="take-row-main" onclick="openItem('+jsArg17(i.code)+')"><div class="take-row-name">'+escapeOwnerText(i.name)+'</div><div class="take-row-meta">'+metadata+'</div></div>'+
+                    '<button type="button" class="take-row-main" onclick="openItem('+jsArg17(i.code)+')"><span class="take-row-name">'+escapeOwnerText(i.name)+'</span><span class="take-row-meta">'+metadata+'</span></button>'+
                     '<div class="take-row-side"><span class="take-row-state'+(disabled?' busy':'')+'">'+state+'</span>'+price+'</div></div>';
             }).join("");
         }
@@ -1691,7 +1792,9 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
 
         function updateTakeBatchUI() {
             const bar = $("take-batch-actions");
-            const visible = currentScreen === "screen-take" && selectedTakeItems.length > 0;
+            const taking = currentScreen === 'screen-take' ||
+                (currentScreen === 'screen-item' && itemCardSheet.origin === 'screen-take');
+            const visible = taking && selectedTakeItems.length > 0;
             bar.style.display = visible ? "flex" : "none";
             $("screen-take").classList.toggle("take-has-selection", visible);
             const count = $("take-selected-count");
@@ -3094,6 +3197,9 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         
         function showScreen(id) { 
             if(currentScreen===id&&!$(id)?.classList.contains("hidden"))return;
+            const showItemSheet = id === 'screen-item' && itemCardSheet.prepare(currentScreen);
+            const restoreItemOrigin = id === itemCardSheet.origin;
+            if (!showItemSheet) itemCardSheet.hide();
             if(currentScreen==="screen-main")mainScroll184=window.scrollY;
             screenEpoch184++;
             $('item-open-status').textContent='';
@@ -3104,7 +3210,8 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             updateTakeBatchUI();
 
             ["screen-register", "screen-main", "screen-take", "screen-item", "screen-add", "screen-spot-qr", "screen-history", "screen-on-hand", "screen-rooms", "screen-room-view", "screen-users", "screen-buyout-sheet", "screen-settings", "screen-edit-item", "screen-batch-move", "screen-item-history", "screen-terminal", "screen-equipment", "screen-platforms", "screen-th", "screen-inventory", "screen-move-item", "screen-category-stats", "screen-category-detailed", "screen-extra", "screen-login"].forEach(s => {
-                const el = document.getElementById(s); if (el) el.classList.toggle("hidden", s !== id); 
+                const el = document.getElementById(s);
+                if (el) el.classList.toggle('hidden', s !== id && !(showItemSheet && s === itemCardSheet.origin));
             }); 
             if (id === "screen-main") updateNavActive("nav-main");
             if (id === "screen-equipment") updateNavActive("nav-equipment");
@@ -3114,10 +3221,15 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             if (id === "screen-history") updateNavActive("nav-history");
             if (id === "screen-buyout-sheet") updateNavActive("nav-buyout-sheet");
             if (id === "screen-settings") updateNavActive("nav-settings");
-            window.scrollTo(0, id==="screen-main"?mainScroll184:0);
+            if (showItemSheet || restoreItemOrigin) window.scrollTo({top: itemCardSheet.scroll, behavior: 'instant'});
+            else window.scrollTo(0, id === 'screen-main' ? mainScroll184 : 0);
+            if (showItemSheet) itemCardSheet.show();
+            else if (!navHistory.includes('screen-item')) itemCardSheet.clear();
+            return restoreItemOrigin;
         }
         
         function goBack() {
+            if (itemCardSheet.dismiss()) return;
             if (navHistory.length > 0) {
                 let prev = navHistory.pop(); while(prev===currentScreen&&navHistory.length)prev=navHistory.pop();
                 const remaining=[...navHistory];currentScreen=null; showScreen(prev);navHistory=remaining;
@@ -3355,14 +3467,13 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             }
             if(!top)return;
             for(const node of document.body.children){
-                if(node===top || node.inert || node.matches('script,style,#toast-container'))continue;
+                if(node===top || node.inert || node.matches('script,style,dialog,#toast-container'))continue;
                 node.inert=true;
                 inertSheetBackground.add(node);
             }
         }
-        function manageSheet(root,content,title,close) {
+        function manageSheet(root,content,title,close,opener=document.activeElement) {
             if(managedSheets.some(sheet=>sheet.root===root))return;
-            const opener=document.activeElement;
             if(!title.id)title.id='beta-sheet-title-'+(++sheetTitleId);
             content.setAttribute('role','dialog');
             content.setAttribute('aria-modal','true');
@@ -3401,6 +3512,161 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 ((event.shiftKey ? controls.at(-1) : controls[0]) || sheet.title).focus();
             }
         });
+        const itemCardSheet = (() => {
+            const root = $('item-sheet');
+            const card = $('screen-item');
+            const body = card.querySelector('.beta-item-card');
+            const header = card.querySelector('.item-sheet-header');
+            const scrim = root.querySelector('.item-sheet-scrim');
+            const title = $('item-sheet-title');
+            const viewport = window.visualViewport;
+            const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+            const lift = 'cubic-bezier(.16,.82,.22,1)';
+            const shade = .4;
+            let origin, animations = [], drag = null, closing = false;
+
+            function prepare(from) {
+                if (from === 'screen-main' || from === 'screen-take') {
+                    origin = {screen: from, scroll: window.scrollY, opener: document.activeElement, cardScroll: 0};
+                }
+                return Boolean(origin);
+            }
+
+            function active() {
+                return root.classList.contains('modal-overlay');
+            }
+
+            function fitViewport() {
+                if (!active() || !viewport) return;
+                const unzoomed = viewport.scale === 1;
+                root.style.top = unzoomed ? viewport.offsetTop + 'px' : '';
+                root.style.bottom = unzoomed ? Math.max(0, innerHeight - viewport.height - viewport.offsetTop) + 'px' : '';
+            }
+
+            function render(offset, opacity) {
+                card.style.transform = 'translateY(' + offset + 'px)';
+                scrim.style.opacity = opacity;
+            }
+
+            function freeze() {
+                const offset = new DOMMatrixReadOnly(getComputedStyle(card).transform).m42;
+                const opacity = Number(getComputedStyle(scrim).opacity);
+                stopAnimation();
+                render(offset, opacity);
+                return {offset, opacity};
+            }
+
+            function stopAnimation() {
+                for (const animation of animations) {
+                    animation.onfinish = null;
+                    animation.cancel();
+                }
+                animations = [];
+            }
+
+            function animateTo(offset, opacity, duration, easing, done) {
+                const start = freeze();
+                const from = card.style.transform;
+                render(offset, opacity);
+                if (reduced.matches || !card.animate) {
+                    done?.();
+                    return;
+                }
+                const slide = card.animate([{transform: from}, {transform: card.style.transform}], {duration, easing});
+                const fade = scrim.animate([{opacity: start.opacity}, {opacity}], {
+                    duration: Math.min(duration, 300), easing: 'ease-out',
+                });
+                animations = [slide, fade];
+                slide.onfinish = () => done?.();
+            }
+
+            function show() {
+                root.classList.add('modal-overlay');
+                document.documentElement.classList.add('item-sheet-open');
+                fitViewport();
+                body.scrollTop = origin.cardScroll;
+                render(card.offsetHeight, 0);
+                manageSheet(root, card, title, dismiss, origin.opener);
+                animateTo(0, shade, 400, lift);
+            }
+
+            function hide() {
+                if (!active()) return;
+                origin.cardScroll = body.scrollTop;
+                closing = false;
+                drag = null;
+                stopAnimation();
+                root.classList.remove('modal-overlay');
+                document.documentElement.classList.remove('item-sheet-open');
+                root.style.top = root.style.bottom = card.style.transform = scrim.style.opacity = '';
+                card.inert = false;
+                card.removeAttribute('role');
+                card.removeAttribute('aria-modal');
+                card.removeAttribute('aria-labelledby');
+                releaseSheet(root);
+            }
+
+            function dismiss(velocity = 0) {
+                if (!active()) return false;
+                if (closing) return true;
+                closing = true;
+                card.inert = true;
+                const height = card.offsetHeight;
+                const distance = Math.max(1, height - freeze().offset);
+                const duration = velocity > 0 ? Math.min(350, Math.max(175, distance / (1.35 * velocity))) : 250;
+                const slope = Math.min(.95, .28 * velocity * duration / distance);
+                const easing = velocity > 0 ? 'cubic-bezier(.28,' + slope + ',.42,1)' : 'ease-in-out';
+                animateTo(height, 0, duration, easing, () => {
+                    hide();
+                    goBack();
+                });
+                return true;
+            }
+
+            scrim.addEventListener('click', () => dismiss());
+            viewport?.addEventListener('resize', fitViewport);
+            viewport?.addEventListener('scroll', fitViewport);
+            // Cancel native touch handling on the grip so the next tap is accepted after a drag.
+            header.addEventListener('touchstart', event => {
+                if (!event.target.closest('button')) event.preventDefault();
+            }, {passive: false});
+            header.addEventListener('pointerdown', event => {
+                if (!active() || closing || !event.isPrimary || event.button !== 0 || event.target.closest('button')) return;
+                event.preventDefault();
+                drag = {
+                    id: event.pointerId, y: event.clientY, offset: freeze().offset,
+                    lastY: event.clientY, lastTime: event.timeStamp, velocity: 0,
+                };
+                header.setPointerCapture(event.pointerId);
+            });
+            header.addEventListener('pointermove', event => {
+                if (drag?.id !== event.pointerId || closing) return;
+                const height = card.offsetHeight;
+                const offset = Math.min(height, Math.max(0, drag.offset + event.clientY - drag.y));
+                drag.velocity = (event.clientY - drag.lastY) / Math.max(1, event.timeStamp - drag.lastTime);
+                drag.lastY = event.clientY;
+                drag.lastTime = event.timeStamp;
+                render(offset, shade * (1 - offset / height));
+            });
+            function endDrag(event) {
+                if (drag?.id !== event.pointerId || closing) return;
+                const distance = drag.lastY - drag.y;
+                const velocity = event.timeStamp - drag.lastTime < 80 ? Math.max(0, drag.velocity) : 0;
+                drag = null;
+                if (event.type === 'pointerup' && (distance > 104 || (distance > 16 && velocity > .55))) dismiss(velocity);
+                else animateTo(0, shade, 260, lift);
+            }
+            header.addEventListener('pointerup', endDrag);
+            header.addEventListener('pointercancel', endDrag);
+            header.addEventListener('lostpointercapture', endDrag);
+
+            return {
+                get origin() { return origin?.screen; },
+                get scroll() { return origin?.scroll; },
+                prepare, show, hide, dismiss,
+                clear() { origin = null; },
+            };
+        })();
         function overlay17(title) {
             const o=document.createElement('div');
             o.className='modal-overlay';
@@ -3968,7 +4234,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
     const from=tabOrder.findIndex(key=>!document.getElementById(key)?.classList.contains('hidden')&&!!document.getElementById(key));
     const to=tabOrder.indexOf(id);
     const result=oldShow.apply(this,arguments);
-    if(target&&wasHidden&&!target.classList.contains('hidden')&&!reduced()){
+    if(target&&wasHidden&&!target.classList.contains('hidden')&&!reduced()&&!(id==='screen-item'&&itemCardSheet.origin)){
       const tab=from>=0&&to>=0&&from!==to,cls=tab?'beta-tab-enter':'beta-screen-enter',animationName=tab?'beta-tab-in':'beta-screen-in';
       for(const screen of document.querySelectorAll('.beta-tab-enter,.beta-screen-enter')){
         const done=screenEnds.get(screen);if(done)done();
