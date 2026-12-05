@@ -2,16 +2,18 @@
 :root {
   --beta-section-gap: 12px;
   --beta-panel-radius: 16px;
-  --beta-page: #edf3fa;
-  --beta-wash: #dcecff;
+  --beta-page: #edf0f5;
+  --beta-wash: #e5ecf5;
   --beta-panel: #f9fbff;
   --beta-panel-raised: #edf4fd;
   --beta-edge: #20384f24;
   --beta-rim: #fff9;
   --beta-glass-top: #fffffff2;
-  --beta-glass-bottom: #edf4fce0;
-  --beta-glass-shadow: 0 4px 18px #1634511c;
+  --beta-glass-bottom: #ffffffe8;
+  --beta-glass-shadow: 0 2px 6px #20365110, 0 10px 24px -8px #20365129;
   --beta-panel-shadow: 0 1px 4px #1835530a;
+  --warehouse-light-surface: #fff;
+  --warehouse-light-surface-shadow: 0 1px 2px #2036510d, 0 6px 16px -4px #20365121;
   --beta-gear-art-fade: radial-gradient(ellipse, #000 25%, transparent 72%);
   --beta-accent-fill: linear-gradient(165deg, #156fd7, #0844a7);
 }
@@ -37,6 +39,8 @@
   --beta-glass-bottom: #172331e5;
   --beta-glass-shadow: 0 5px 20px #050b1452;
   --beta-panel-shadow: 0 1px 4px #03080e30;
+  --warehouse-light-surface: initial;
+  --warehouse-light-surface-shadow: initial;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -51,6 +55,8 @@
     --beta-glass-bottom: #172331e5;
     --beta-glass-shadow: 0 5px 20px #050b1452;
     --beta-panel-shadow: 0 1px 4px #03080e30;
+    --warehouse-light-surface: initial;
+    --warehouse-light-surface-shadow: initial;
   }
 }
 
