@@ -653,21 +653,20 @@
 .camera-schedule-table-frame{border-radius:14px}
 .camera-schedule-review{min-height:44px;box-sizing:border-box;border-radius:14px}
 
-.shift-attention-content,.camera-packing {
+.camera-packing {
   display: grid;
   gap: var(--beta-control-gap,8px);
   min-width: 0;
 }
-.shift-attention-group,.camera-packing-venue,.camera-packing-other {
+.camera-packing-venue,.camera-packing-other {
   background: var(--beta-panel,var(--card-bg));
   border: 1px solid var(--beta-edge,var(--border));
   border-radius: var(--beta-control-radius,12px);
   min-width: 0;
 }
-.shift-attention-group { padding: 10px 12px; }
-.shift-attention-group h4,.camera-packing h4 { margin: 0; font-size: 14px; }
-.shift-attention-group ul,.camera-packing-waiting { list-style: none; padding: 0; margin: 6px 0; }
-.shift-attention-group li,.camera-packing-waiting li {
+.camera-packing h4 { margin: 0; font-size: 14px; }
+.camera-packing-waiting { list-style: none; padding: 0; margin: 6px 0; }
+.camera-packing-waiting li {
   display: grid;
   gap: 3px;
   padding: 7px 0;
@@ -675,11 +674,11 @@
   overflow-wrap: anywhere;
   font-size: 13px;
 }
-.shift-attention-group li span,.camera-packing-row span,.camera-packing-venue summary span {
+.camera-packing-row span,.camera-packing-venue summary span {
   font-size: 12px;
   color: var(--text-muted);
 }
-.shift-attention-panel .delivery-control,.camera-packing .delivery-control {
+.camera-packing .delivery-control {
   min-height: 44px;
   margin: 0;
   padding-inline: 10px;
@@ -724,15 +723,6 @@
 .camera-packing-row .camera-packing-issue { color: var(--danger); }
 .camera-packing-other { padding-inline: 10px; }
 .camera-schedule-result[aria-busy=true] .camera-packing button { pointer-events: none; }
-.shift-attention-more > summary {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--primary);
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-}
 
 .camera-publication-card { margin: 0 0 12px; }
 .camera-publication-card .camera-schedule-body { padding-top: 12px; }
