@@ -202,8 +202,8 @@
     <script src="/release-v184.js?v=20261204-destinations"></script>
     <link rel="stylesheet" href="/release-v185.css?v=1873">
     <script src="/release-v185.js?v=20261128-room-controls"></script>
-    <link rel="stylesheet" href="/delivery_schedule.css?v=20261130-beta-shift">
-    <script src="/delivery_schedule.js?v=20261130-beta-shift"></script>
+    <link rel="stylesheet" href="/delivery_schedule.css?v=20261205-beta-camera-publication">
+    <script src="/delivery_schedule.js?v=20261205-beta-camera-publication"></script>
     <link rel="stylesheet" href="/catalog_refinements.css?v=20261128-sort-menu">
     <script src="/catalog_refinements.js?v=20261128-sort-menu"></script>
 <script src="/beta_reference_design.js?v=20261204-destinations"></script>
@@ -1059,6 +1059,13 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             try {
                 currentUser = await api("/api/me");
                 clearConnectionWait();
+                document.body.classList.toggle("beta-published-cameras-only",Boolean(currentUser.published_cameras_only));
+                if(currentUser.published_cameras_only){
+                    if(autoRefreshInterval)clearInterval(autoRefreshInterval);
+                    document.querySelector(".bottom-nav").classList.add("hidden");
+                    showScreen("screen-main");
+                    return;
+                }
                 document.querySelectorAll(".owner-only").forEach(el=>el.classList.toggle("hidden",!currentUser.is_owner));
                 document.getElementById("web-login-btn").classList.toggle("hidden",!tg.initData);
                 document.getElementById("owner-terminal-btn").classList.toggle("hidden", !currentUser.is_owner);

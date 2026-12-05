@@ -51,6 +51,9 @@ def synthetic_workbook(day=TODAY):
     sheet['A37'] = 'ВнеСмены'
     sheet['A37'].fill = colors[0]
     sheet['C37'] = 'ф'
+    sheet['A38'] = 'НоутбукТест'
+    sheet['C38'] = 'н'
+    sheet.cell(38, column, '14:00').fill = colors[0]
     stream = BytesIO()
     workbook.save(stream)
     return stream.getvalue()
@@ -143,6 +146,49 @@ class ShiftWorkflowTest(unittest.TestCase):
         correction = self.request('camera-correction', name='БезПрофиля', action='delivery')
         self.assertEqual(correction.status_code, 200, correction.text)
         self.assertEqual(correction.json()['deliver'], 4)
+
+    def test_owner_publishes_the_reviewed_camera_snapshot(self):
+        publication = '/api/delivery-schedule/camera-publication'
+        day = date(2026, 12, 5)
+        self.xlsx = synthetic_workbook(day)
+        with self.module.transaction() as conn:
+            conn.execute("UPDATE users SET role='admin' WHERE tg_id=4")
+            conn.execute("UPDATE items SET needs_repair=1 WHERE code IN ('TEST-CAM-01','TEST-CAM-02')")
+            conn.execute("INSERT INTO web_sessions VALUES (?,4,?)",
+                         (self.module.web_digest('other-admin'), int(time.time()) + 600))
+        admin = {**self.headers, 'Cookie': f'{self.module.WEB_COOKIE}=other-admin'}
+        self.assertEqual(self.client.get(publication).status_code, 401)
+        self.assertIsNone(self.client.get(publication, headers=self.employee).json()['report'])
+        self.assertEqual(self.request('camera-preview', admin, day=day.isoformat()).status_code, 403)
+        reviewed = self.request('camera-preview', day=day.isoformat()).json()
+        self.assertIsNone(self.client.get(publication, headers=self.employee).json()['report'])
+        self.assertEqual(self.client.post(publication, headers=admin, json={'review':reviewed['review']}).status_code, 403)
+        forged = reviewed['review'].replace(day.isoformat(), '2026-12-06')
+        self.assertEqual(self.client.post(publication, headers=self.headers, json={'review':forged}).status_code, 400)
+
+        updated = self.request('camera-correction', day=day.isoformat(), name='Орлова', action='held').json()
+        self.assertEqual((updated['deliver'],updated['held']), (2,2))
+        published = self.client.post(publication, headers=self.headers, json={'review':reviewed['review']})
+        self.assertEqual(published.status_code, 200, published.text)
+        original = self.client.get(publication, headers=self.employee).json()['report']
+        self.assertEqual(original['date'], day.isoformat())
+        self.assertEqual((original['deliver'],original['held'],original['shortage']), (3,1,1))
+        self.assertNotIn('НоутбукТест', str(original))
+        held = [person for venue in original['venues'] for person in venue['held']]
+        self.assertEqual(held, [{'name':'Смирнов'}])
+
+        reconciled = self.request('camera-preview', day=day.isoformat()).json()
+        self.assertEqual((reconciled['deliver'],reconciled['held']), (2,2))
+        self.assertEqual(self.client.get(publication, headers=self.employee).json()['report'], original)
+        self.client.post(publication, headers=self.headers, json={'review':reconciled['review']}).raise_for_status()
+        fresh = self.client.get(publication, headers=self.employee).json()['report']
+        self.assertEqual((fresh['date'],fresh['deliver'],fresh['held'],fresh['shortage']), (day.isoformat(),2,2,0))
+        with self.module.transaction() as conn:
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM camera_publications').fetchone()[0], 1)
+            conn.execute('INSERT INTO beta_snapshot_state VALUES (1)')
+        self.assertTrue(self.client.get('/api/me', headers=self.employee).json()['published_cameras_only'])
+        self.assertEqual(self.client.get('/api/items', headers=self.employee).status_code, 403)
+        self.assertEqual(self.client.get(publication, headers=self.employee).json()['report'], fresh)
 
     def test_packing_is_repeatable_and_does_not_change_warehouse(self):
         with closing(self.module.get_conn()) as conn:
@@ -238,19 +284,22 @@ class ShiftWorkflowTest(unittest.TestCase):
             self.assertEqual(page.status_code, 200)
             self.assertIn(f'name="warehouse-app-version" content="{version}"', page.text)
             self.assertIn('id="app-update-notice"', page.text)
-            self.assertIn('delivery_schedule.js?v=20261130-beta-shift', page.text)
+            self.assertIn('delivery_schedule.js?v=20261205-beta-camera-publication', page.text)
 
     def test_existing_database_is_backed_up_before_new_table(self):
         with closing(self.module.get_conn()) as conn, conn:
             count = conn.execute('SELECT COUNT(*) FROM checkouts').fetchone()[0]
-            conn.execute('DROP TABLE camera_packing')
+            conn.execute('DROP TABLE camera_publications')
             conn.execute('DELETE FROM warehouse_release_meta WHERE version=?', (self.module.BETA_VERSION,))
         with patch.dict(os.environ, {'WAREHOUSE_BETA_DB_PATH': str(self.db), 'BETA_ADMIN_ID': '1',
                                      'BOT_TOKEN': 'offline-beta-test', 'RAILWAY_SERVICE_ID': ''}):
             reload(self.module)
-        backups = list(self.db.parent.glob('warehouse_pre_v18_6_2_*.db'))
+        version = self.module.BETA_VERSION.replace('.', '_')
+        backups = list(self.db.parent.glob(f'warehouse_pre_v{version}_*.db'))
         self.assertEqual(len(backups), 1)
         with closing(sqlite3.connect(backups[0])) as backup:
             self.assertEqual(backup.execute('PRAGMA integrity_check').fetchone()[0], 'ok')
             self.assertEqual(backup.execute('SELECT COUNT(*) FROM checkouts').fetchone()[0], count)
-            self.assertIsNone(backup.execute("SELECT 1 FROM sqlite_master WHERE name='camera_packing'").fetchone())
+            self.assertIsNone(backup.execute("SELECT 1 FROM sqlite_master WHERE name='camera_publications'").fetchone())
+        with closing(self.module.get_conn()) as conn:
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM camera_publications').fetchone()[0], 0)

@@ -47,7 +47,7 @@ from telegram_beta import register_telegram_app_bot
 from snapshot_import import fetch_snapshot, import_snapshot, save_snapshot
 from return_reminders import PLANS, init_return_reminders, queue_return_reminder, register_return_reminders
 from pwa_assets import render_icon_png
-from delivery_schedule import can_view_delivery_schedule, init_delivery_schedule, register_delivery_schedule
+from delivery_schedule import can_review_cameras, can_view_delivery_schedule, init_delivery_schedule, register_delivery_schedule
 from camera_packing import init_camera_packing
 
 import urllib3
@@ -67,7 +67,7 @@ except ValueError:
 
 SPREADSHEET_ID = os.environ.get("SPREADSHEET_ID", "").strip()
 
-BETA_VERSION = "18.6.2"
+BETA_VERSION = "18.6.3"
 app = FastAPI(title="Склад Бета", version=BETA_VERSION + "-beta")
 
 async def notify_admin_about_error(error_text: str, user_info: str = "Неизвестно"):
@@ -402,11 +402,14 @@ def snapshot_recipient_limit(conn):
     return None
 
 
-def check_snapshot_access(conn, tg_id):
-    if tg_id != MAIN_ADMIN_ID and snapshot_recipient_limit(conn) is not None:
+def limited_camera_viewer(conn, tg_id, row, allow_published_report):
+    if tg_id == MAIN_ADMIN_ID or snapshot_recipient_limit(conn) is None:
+        return None
+    if not allow_published_report or not row or not row['is_registered'] or row['role'] == 'guest':
         raise HTTPException(403, "Бета с рабочими данными доступна только владельцу")
+    return {'tg_id':tg_id, 'role':'employee', 'is_owner':False, 'is_registered':1, 'published_cameras_only':True}
 
-def real_user(x_init_data: Optional[str]):
+def real_user(x_init_data: Optional[str], *, allow_published_report=False):
     if not x_init_data:
         raise HTTPException(status_code=401, detail="Нет авторизации")
     # ID берется только из данных, подписанных токеном Беты.
@@ -415,8 +418,10 @@ def real_user(x_init_data: Optional[str]):
             with contextmanager_session() as session_conn:
                 session = session_conn.execute("SELECT u.* FROM web_sessions s JOIN users u ON u.tg_id=s.user_id WHERE s.digest=? AND s.expires>?", (web_digest(x_init_data[4:]), int(time.time()))).fetchone()
                 if session:
-                    check_snapshot_access(session_conn, session["tg_id"])
                     deny_blocked(session_conn, session["tg_id"], MAIN_ADMIN_ID)
+                    limited = limited_camera_viewer(session_conn, session["tg_id"], session, allow_published_report)
+                    if limited:
+                        return limited
             if not session: raise HTTPException(401,"Войдите на сайт заново")
             user=dict(session); user["is_owner"]=user["tg_id"]==MAIN_ADMIN_ID
             if user["is_owner"]: user["role"]="admin"
@@ -433,9 +438,11 @@ def real_user(x_init_data: Optional[str]):
     is_owner = tg_id == MAIN_ADMIN_ID
     conn = get_conn(x_init_data)
     try:
-        check_snapshot_access(conn, tg_id)
         deny_blocked(conn, tg_id, MAIN_ADMIN_ID)
         row = conn.execute("SELECT * FROM users WHERE tg_id = ?", (tg_id,)).fetchone()
+        limited = limited_camera_viewer(conn, tg_id, row, allow_published_report)
+        if limited:
+            return limited
         if not row:
             full_name = f"{user.get('last_name', '')} {user.get('first_name', '')}".strip()
             conn.execute("INSERT OR IGNORE INTO users (tg_id, first_name, username, full_name, role, is_registered) VALUES (?, ?, ?, ?, ?, 0)", (tg_id, user.get("first_name", ""), user.get("username", ""), full_name, "admin" if is_owner else "employee"))
@@ -455,6 +462,9 @@ def real_user(x_init_data: Optional[str]):
 
 def get_user(x_init_data: Optional[str]):
     return effective_user(real_user(x_init_data), x_init_data, web_digest, contextmanager_session)
+
+def get_camera_publication_viewer(x_init_data: Optional[str]):
+    return real_user(x_init_data, allow_published_report=True)
 
 def check_admin(x_init_data: Optional[str]):
     user = get_user(x_init_data)
@@ -589,8 +599,9 @@ class LogErrorRequest(BaseModel):
 
 @app.get("/api/me")
 def get_me(x_init_data: Optional[str] = Header(None)):
-    user=get_user(x_init_data)
-    return {**user,'can_view_delivery_schedule':can_view_delivery_schedule(user)}
+    user=effective_user(get_camera_publication_viewer(x_init_data),x_init_data,web_digest,contextmanager_session)
+    return {**user,'can_view_delivery_schedule':can_view_delivery_schedule(user),
+            'can_review_cameras':can_review_cameras(user,MAIN_ADMIN_ID)}
 
 @app.post("/api/log_error")
 async def log_error(req: LogErrorRequest, x_init_data: Optional[str] = Header(None)):
@@ -1947,7 +1958,6 @@ def issue_web_login_code(conn, user_id, rate_limit=False):
 
 
 def authorize_telegram_app_user(conn, user_id):
-    check_snapshot_access(conn, user_id)
     deny_blocked(conn, user_id, MAIN_ADMIN_ID)
     if user_id == MAIN_ADMIN_ID:
         conn.execute("INSERT OR IGNORE INTO users(tg_id,role,is_registered) VALUES (?,'admin',0)", (user_id,))
@@ -1961,7 +1971,7 @@ def authorize_telegram_app_user(conn, user_id):
 def web_code(x_init_data: Optional[str] = Header(None)):
     if not x_init_data or x_init_data.startswith("web:"):
         raise HTTPException(403, "Код можно получить только внутри Telegram")
-    user = get_user(x_init_data)
+    user = get_camera_publication_viewer(x_init_data)
     if not user["is_registered"]:
         raise HTTPException(403, "Сначала завершите регистрацию")
     with transaction() as conn:
@@ -2160,7 +2170,9 @@ with transaction() as conn:
     init_camera_packing(conn)
     conn.execute("INSERT OR IGNORE INTO warehouse_release_meta(version) VALUES (?)", (BETA_VERSION,))
     conn.execute("INSERT OR IGNORE INTO warehouse_release_meta(version) VALUES (?)", (DELIVERY_ROSTER_RELEASE,))
-register_delivery_schedule(app, get_user, transaction, audit, contextmanager_session)
+register_delivery_schedule(app, get_user, transaction, audit, contextmanager_session,
+                           owner_id=MAIN_ADMIN_ID, signing_key=BOT_TOKEN,
+                           get_publication_viewer=get_camera_publication_viewer)
 with transaction() as conn:
     budget_migration = "beta-equipment-budgets-2026-11-20"
     if not conn.execute("SELECT 1 FROM warehouse_release_meta WHERE version=?", (budget_migration,)).fetchone():

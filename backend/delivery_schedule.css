@@ -679,3 +679,15 @@
   font-size: 13px;
   font-weight: 600;
 }
+.beta-published-cameras-only #screen-main > :not(#published-camera-summary) { display: none !important; }
+.beta-published-cameras-only #screen-main { padding-top: 12px; }
+.camera-publication-card { margin: 0 0 12px; }
+.camera-publication-card .camera-schedule-body { padding-top: 12px; }
+.camera-publication-card .camera-schedule-summary { margin-top: 0; }
+.camera-publication-card h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.35; }
+.camera-publication-open, .camera-publication-action { min-height: 44px; margin: 10px 0 0; }
+.camera-publication-details { margin-top: 10px; min-width: 0; }
+.camera-publication-details .camera-schedule-table th:first-child { width: 31%; }
+.camera-publication-details .camera-schedule-table th:nth-child(2) { width: 34%; }
+.camera-publication-status { margin: 6px 0 0; color: var(--text-muted); font-size: 13px; overflow-wrap: anywhere; }
+.camera-publication-status:empty { display: none; }
