@@ -131,10 +131,6 @@ function installV18(openRoleMenu){
     const f=$('v18-favorite');
     if(!f||!currentItem)return;
     const on=profile.favorites.includes(currentItem.code);
-    const compact=currentUser?.role==='employee'&&currentItem.kind==='equipment';
-    const target=compact?$('item-title-row'):$('beta-item-tools');
-    if(f.parentElement!==target)target[compact?'append':'prepend'](f);
-    f.classList.toggle('beta-item-title-favorite',compact);
     f.querySelector('.beta-item-label').textContent=on?'В избранном':'В избранное';
     f.classList.toggle('v18-star',on);
     f.setAttribute('aria-pressed',String(on));
@@ -142,9 +138,10 @@ function installV18(openRoleMenu){
   }
   const favorite=btn('В избранное',()=>{if(currentItem)toggleFavorite(currentItem.code)});
   favorite.id='v18-favorite';
+  favorite.classList.add('beta-item-title-action','beta-item-title-favorite');
   favorite.dataset.itemIcon='star';
   favorite.setAttribute('aria-pressed','false');
-  $('beta-item-tools').prepend(favorite);
+  $('item-qr-quick').before(favorite);
   paths.message='<path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H10l-5 2 1.5-4.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M9 12h6"/>';
   for(const row of $('screen-item').querySelectorAll('[data-item-icon]')){
     const key=row.dataset.itemIcon;
@@ -328,15 +325,14 @@ async function chooseLabels17(kind){
   }catch(error){list.textContent=error.message}
 }
 
-async function downloadLabelExport17(items,format,settings={}){
-  const excel=format==='xlsx';
+async function downloadNiimbotLabels(items,copies){
   const batch=items[0].kind==='equipment'?'equipment':'consumables';
   const basename=items.length===1?items[0].code:'qr-'+batch;
-  const response=await fetch('/api/export_labels'+(excel?'?format=xlsx':''),{
+  const response=await fetch('/api/export_labels?format=xlsx',{
     method:'POST',
     credentials:'same-origin',
     headers:{...authHeaders17(),'Content-Type':'application/json'},
-    body:JSON.stringify({codes:items.map(item=>item.code),...settings}),
+    body:JSON.stringify({codes:items.map(item=>item.code),copies}),
   });
   if(!response.ok){
     const error=await response.json().catch(()=>({}));
@@ -345,7 +341,7 @@ async function downloadLabelExport17(items,format,settings={}){
   const href=URL.createObjectURL(await response.blob());
   const link=document.createElement('a');
   link.href=href;
-  link.download=excel?'NIIMBOT-'+basename+'.xlsx':basename+'.pdf';
+  link.download='NIIMBOT-'+basename+'.xlsx';
   document.body.append(link);
   link.click();
   link.remove();
@@ -443,63 +439,7 @@ function showLabelPrint17(items){
     remove();
   };
 
-  btn17(b,'Excel для NIIMBOT',()=>downloadLabelExport17(items,'xlsx',{copies:copyCount()}),'primary r184-admin-dot');
-  const actions=document.createElement('div');
-  actions.className='warehouse-print-actions';
-  b.append(actions);
-  btn17(actions,'Печать',async()=>{
-    const p=parameters();
-    const host=document.createElement('div');
-    host.className='warehouse-print-labels';
-    const rules=document.createElement('style');
-    rules.textContent='@page{size:'+p.width_mm+'mm '+p.height_mm+'mm;margin:0}';
-    const images=[];
-    const cleanup=()=>{
-      host.remove();
-      rules.remove();
-      document.body.classList.remove('warehouse-printing');
-      images.forEach(url=>URL.revokeObjectURL(url));
-      window.removeEventListener('afterprint',cleanup);
-    };
-    try{
-      for(const item of items){
-        const url=URL.createObjectURL(await blob17(previewPath(item.code,p)));
-        images.push(url);
-        const label=new Image();
-        label.src=url;
-        await label.decode();
-        label.style.width=p.width_mm+'mm';
-        label.style.height=p.height_mm+'mm';
-        label.alt=item.name;
-        for(let n=0;n<p.copies;n++)host.append(label.cloneNode());
-      }
-      if(!o.isConnected){cleanup();return}
-      document.head.append(rules);
-      document.body.append(host);
-      document.body.classList.add('warehouse-printing');
-      window.addEventListener('afterprint',cleanup,{once:true});
-      window.print();
-    }catch(error){cleanup();throw error}
-  },'secondary r184-admin-dot');
-  btn17(actions,'Скачать PDF',()=>downloadLabelExport17(items,'pdf',parameters()),'secondary r184-admin-dot');
-  if(items.length===1)btn17(actions,'Скачать PNG',()=>{
-    const path=previewPath(items[0].code,parameters());
-    return downloadFile(path,items[0].code+'.png');
-  });
-  if(items.length===1){
-    const clipboard=document.createElement('div');
-    clipboard.className='warehouse-print-actions warehouse-label-copy';
-    btn17(clipboard,'Копировать код',()=>copyText(items[0].code));
-    btn17(clipboard,'Копировать название',()=>copyText(items[0].name));
-    b.append(clipboard);
-  }
-  const help=document.createElement('details');
-  const summary=document.createElement('summary');summary.textContent='Как печатать в NIIMBOT';help.append(summary);
-  const tip=document.createElement('p');tip.className='meta';
-  tip.textContent=equipment
-    ? 'В шаблоне 30 × 50 мм подключите Excel через «Источник данных». Для крупного QR слева выберите колонку «QR». Для вертикальной надписи справа выберите «Код» и поверните её на 90°. Готовый PNG можно вставить на всю этикетку.'
-    : 'PNG: вставьте готовую этикетку как изображение. Excel: подключите файл как источник данных, привяжите текстовые элементы к «Название» и «Код», элемент QR-кода к «QR».';
-  help.append(tip);b.append(help);
+  btn17(b,'Excel для NIIMBOT',()=>downloadNiimbotLabels(items,copyCount()),'primary r184-admin-dot');
   preview();
 }
 

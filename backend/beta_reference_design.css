@@ -805,6 +805,9 @@ body #r191-stock-catalog .r191-stock-item .r1857-state{min-width:0;max-width:65%
  display:flex;flex:0 1 auto;flex-wrap:wrap;justify-content:flex-end;gap:2px 8px;
  min-width:0;max-width:65%;margin-inline-start:auto;
 }
+.r1857-states:has(>.buyout+.free:last-child){
+ display:grid;grid-template-columns:minmax(0,auto) max-content;align-items:start;
+}
 body :is(#items-list,#room-items,#take-items-list,#my-items-list,#cat-stats-items,#cat-detailed-list,#r191-stock-catalog) .r1857-states>.r1857-state{
  max-width:100%;margin-left:0;
 }

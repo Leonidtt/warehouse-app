@@ -85,7 +85,7 @@ function compactData1857(i,booked){
     if(placement) states.push([placement.location_name,'held']);
     if(booked)states.push(['Бронь','booked']);
     if(!states.length)states.push(Number(i.total)>0?[i.can_checkout?'Свободен':'На складе','free']:['Нет в наличии','empty']);
-    if(meaningful(i.buyout_status))states.push(['Выкуп: '+clean(i.buyout_status),'buyout']);
+    if(meaningful(i.buyout_status))states.unshift(['Выкуп: '+clean(i.buyout_status),'buyout']);
   }else if(i.is_low)states.push(['Мало','repair']);
   return {summary,states};
 }

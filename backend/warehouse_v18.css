@@ -231,24 +231,30 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
 .beta-item-overview { padding: 12px; }
 .beta-item-hero {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: center;
   gap: var(--beta-control-gap);
   overflow-wrap: anywhere;
 }
-.beta-item-hero > div { min-width: 0; }
-.beta-item-heading {
+.beta-item-heading-text { flex: 1; min-width: 0; }
+#item-title-row {
   display: flex;
   align-items: center;
   gap: var(--beta-control-gap);
 }
-.beta-item-heading-text { min-width: 0; }
-.beta-item-hero h2 { margin: 0 0 4px; font-size: 21px; line-height: 1.2; font-weight: 680; }
-.beta-item-hero .status-badge {
-  flex: 0 0 auto;
-  max-width: 46%;
+.beta-item-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
   min-width: 0;
-  padding: 5px 9px;
+}
+.beta-item-hero h2 { margin: 0; font-size: clamp(17px, 5.25vw, 21px); line-height: 1.2; font-weight: 680; }
+.beta-item-code-status { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; }
+#item-card-code { color: var(--text-muted); font-size: 13px; font-weight: 650; }
+#item-card-category:empty { display: none; }
+.beta-item-hero .status-badge {
+  min-width: 0;
+  padding: 4px 7px;
   margin: 0;
   border-radius: 999px;
   font-size: 12px;
@@ -284,37 +290,7 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
 .beta-item-kit-inline { display: block; }
 .beta-item-kit-inline .beta-item-detail-label { margin-inline-end: 6px; }
 .beta-item-kit-inline .beta-item-detail-value { font-size: 13px; font-variant-numeric: normal; }
-:is(.beta-employee-item, .beta-camera-item) .beta-item-heading { align-items: flex-start; flex: 1; }
-:is(.beta-employee-item, .beta-camera-item) .beta-item-heading-text { flex: 1; }
-.beta-employee-item #item-title-row { display: flex; align-items: flex-start; gap: var(--beta-control-gap); }
-.beta-item-identity { flex: 1; min-width: 0; }
-.beta-camera-item .beta-item-identity {
-  display: grid;
-  grid-template-columns: minmax(0, max-content) fit-content(45%);
-  align-items: baseline;
-  gap: var(--beta-control-gap);
-}
-.beta-camera-item .beta-item-identity h2 { font-size: clamp(17px, 5.25vw, 21px); }
-#item-camera-code {
-  color: var(--text-muted);
-  font-size: 13px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-.warehouse-item-code {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--beta-control-gap);
-}
-.warehouse-item-code .meta:empty { display: none; }
-#screen-item #item-qr-quick { min-height: var(--beta-tap-size); margin: 0; }
-:is(.beta-employee-item, .beta-camera-item) .beta-item-hero .status-badge {
-  display: inline-block;
-  max-width: 100%;
-  margin-top: 5px;
-}
-#screen-item .beta-item-title-favorite {
+#screen-item .beta-item-title-action:not(.hidden) {
   display: grid;
   place-items: center;
   width: 44px;
@@ -600,11 +576,9 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
 .warehouse-label-sheet .label-img { width:min(100%,280px); }
 .warehouse-label-status:empty { display:none; }
 .warehouse-label-import { margin:4px 0 12px; }
-.warehouse-label-controls, .warehouse-print-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+.warehouse-label-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
 .warehouse-label-controls input, .warehouse-label-controls select { width:100%; min-width:0; height:48px; }
 .warehouse-label-controls label { font-size:12px; }
-.warehouse-print-actions button { margin:0; }
-.warehouse-print-actions button:nth-child(3) { grid-column:1 / -1; }
 .warehouse-label-picker { display:grid; gap:4px; max-height:45vh; overflow:auto; }
 .warehouse-label-row {
   display:grid;
@@ -637,16 +611,6 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
 .warehouse-label-select-all { margin-bottom:8px; font-weight:600; }
 .warehouse-label-info { display:grid; min-width:0; gap:2px; overflow-wrap:anywhere; }
 .warehouse-label-info small { color:var(--text-muted); font-size:11px; }
-.warehouse-print-labels { display:none; }
-@media print {
-  :root, body { background:#fff !important; padding:0 !important; margin:0 !important; }
-  body.warehouse-printing > :not(.warehouse-print-labels) { display:none !important; }
-  .warehouse-print-labels { display:block; }
-  .warehouse-print-labels img { display:block; break-after:page; max-width:none; }
-  .warehouse-print-labels img:last-child { break-after:auto; }
-}
-
-
 .warehouse-recipient-options {
   display:grid;
   gap:var(--beta-control-gap);
