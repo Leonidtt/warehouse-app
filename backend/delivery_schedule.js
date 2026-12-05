@@ -147,7 +147,7 @@ function installDeliverySchedule(){
     return '';
   }
   const options={el,localDate,offset,chooseDay,permitted,hasGoogle,workbookPicker,importWorkbook,readWorkbook,datePreference};
-  const camera=installCameraSchedule(options);
+  const camera=installCameraSchedule({...options,onRulesChanged:()=>attention.refresh()});
   const activity=main.querySelector('#main-activity');
   if(activity)activity.after(camera.panel);else main.querySelector('#items-list')?.before(camera.panel);
   const staff=installStaffSchedule(camera.panel,options);
@@ -337,7 +337,7 @@ function installShiftAttention(anchor,{el,localDate,permitted,hasGoogle,getWorkb
   };
 }
 
-function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogle,workbookPicker,importWorkbook,datePreference}){
+function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogle,workbookPicker,importWorkbook,datePreference,onRulesChanged}){
   const panel=el('details','delivery-panel camera-schedule-panel hidden');
   panel.id='camera-schedule-entry';
   const heading=el('summary','delivery-heading');
@@ -366,15 +366,80 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogl
   const status=el('p','camera-schedule-status');
   status.setAttribute('role','status');
   const result=el('div','camera-schedule-result');
+  const rules=el('details','camera-correction-box');
+  rules.append(el('summary','','Постоянные исключения'));
+  const rulesBody=el('div','camera-correction-body');
+  const rulesForm=el('form','camera-rules-form');
+  const rulesName=el('input');
+  rulesName.id='camera-always-held-name';
+  rulesName.required=true;
+  rulesName.maxLength=160;
+  rulesName.autocomplete='off';
+  const rulesLabel=el('label','','Фамилия или ФИО как в графике');
+  rulesLabel.htmlFor=rulesName.id;
+  const rulesAdd=el('button','secondary','Добавить');
+  rulesAdd.type='submit';
+  rulesForm.append(rulesLabel,rulesName,rulesAdd);
+  const rulesList=el('ul','camera-rules-list');
+  const rulesStatus=el('p','delivery-muted camera-rules-status');
+  rulesStatus.setAttribute('role','status');
+  rulesBody.append(el('p','delivery-muted','Если у сотрудника есть смена с фотоаппаратом, он попадёт в «На руках».'),
+    rulesForm,rulesList,rulesStatus);
+  rules.append(rulesBody);
   form.append(dayLabel,dateField,upload.control,submit);
-  body.append(form,upload.input,filename,uploadStatus,upload.browser,status,result);
+  body.append(form,upload.input,filename,uploadStatus,upload.browser,rules,status,result);
   panel.append(heading,body);
   let workbook=null,uploading=false,comparing=false,revision=0,imageOverlay=null;
+  let rulesBusy=false;
   const openVenues=new Set();
   const updateControls=()=>{
     upload.control.disabled=uploading;
     day.disabled=uploading;
     submit.disabled=(!workbook&&!hasGoogle())||comparing||uploading;
+  };
+
+  async function updateRules(method='GET',name){
+    if(rulesBusy||!permitted())return;
+    const owner=currentUser.tg_id;
+    rulesBusy=true;
+    rulesForm.inert=true;
+    rulesList.inert=true;
+    rulesStatus.textContent=method==='GET'?'Загружаем список…':'Сохраняем изменения…';
+    try{
+      const {names}=await api('/api/delivery-schedule/camera-always-held',{
+        method,cache:'no-store',body:method==='GET'?undefined:JSON.stringify({name})
+      });
+      if(!permitted()||owner!==currentUser.tg_id)return;
+      rulesList.replaceChildren(...names.map(name=>{
+        const row=el('li','camera-rules-row');
+        const remove=el('button','secondary','Убрать');
+        remove.type='button';
+        remove.setAttribute('aria-label','Убрать '+name+' из исключений');
+        remove.onclick=()=>updateRules('DELETE',name);
+        row.append(el('span','',name),remove);
+        return row;
+      }));
+      if(method==='POST')rulesName.value='';
+      rulesStatus.textContent=method==='POST'?'Исключение сохранено.':
+        method==='DELETE'?'Исключение убрано.':names.length?'':'Список пока пуст.';
+      if(method!=='GET'){
+        resetReport();
+        compare();
+        onRulesChanged();
+      }
+    }catch(error){
+      if(permitted()&&owner===currentUser.tg_id)rulesStatus.textContent=error.message;
+    }finally{
+      rulesBusy=false;
+      rulesForm.inert=false;
+      rulesList.inert=false;
+    }
+  }
+  rules.addEventListener('toggle',()=>{if(rules.open)updateRules();});
+  rulesForm.onsubmit=event=>{
+    event.preventDefault();
+    const name=rulesName.value.trim();
+    if(name)updateRules('POST',name);
   };
 
   function cameraScheduleDate(day){
@@ -757,7 +822,13 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogl
     },
     setAccess(show){
       panel.classList.toggle('hidden',!show);
-      if(!show)panel.open=false;
+      if(!show){
+        panel.open=false;
+        rules.open=false;
+        rulesName.value='';
+        rulesList.replaceChildren();
+        rulesStatus.textContent='';
+      }
     },
     setWorkbook(file,data){
       workbook=file;

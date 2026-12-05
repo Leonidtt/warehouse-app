@@ -50,6 +50,7 @@ from telegram_schedule import init_telegram_schedule
 from return_reminders import PLANS, init_return_reminders, queue_return_reminder, register_return_reminders
 from pwa_assets import render_icon_png
 from delivery_schedule import can_view_delivery_schedule, init_delivery_schedule, register_delivery_schedule
+from camera_overrides import seed_camera_always_held
 from google_schedule import schedule_spreadsheet_id
 from frame_stock import register_frames, register_materials
 from stock_room_views import (DESTINATION_LABELS, ensure_equipment_location, equipment_family,
@@ -74,7 +75,7 @@ except ValueError:
 
 SPREADSHEET_ID = os.environ.get("SPREADSHEET_ID", "").strip()
 
-APP_VERSION = "18.6.3"
+APP_VERSION = "18.6.4"
 app = FastAPI(title="Склад", version=APP_VERSION)
 
 async def notify_admin_about_error(error_text: str, user_info: str = "Неизвестно"):
@@ -2329,7 +2330,10 @@ with transaction() as conn:
         created_guests, transferred = backfill_legacy_guest_contacts(conn)
         conn.execute("INSERT INTO warehouse_release_meta(version) VALUES (?)", (migration,))
         print("Legacy guest contacts created:", created_guests, "checkouts reassigned:", transferred, flush=True)
+    seeded_camera_rules = seed_camera_always_held(conn, os.environ.get("CAMERA_ALWAYS_HELD_INITIAL", ""))
     conn.execute("INSERT OR IGNORE INTO warehouse_release_meta(version) VALUES ('18.5.4'), (?)", (APP_VERSION,))
+if seeded_camera_rules is not None:
+    print("Main camera rules initialized:", seeded_camera_rules, flush=True)
 
 
 
