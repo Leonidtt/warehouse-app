@@ -151,7 +151,7 @@ function installDeliverySchedule(){
   const activity=main.querySelector('#main-activity');
   const publication=installCameraPublication({el,main,activity});
   const camera=installCameraSchedule({...options,permitted:canReview,published:publication.show,
-    onRulesChanged:()=>attention.refresh()});
+    onScheduleChanged:()=>attention.refresh()});
   if(activity)activity.after(camera.panel);else main.querySelector('#items-list')?.before(camera.panel);
   const staff=installStaffSchedule(camera.panel,options);
   const panels=[camera,staff];
@@ -468,7 +468,7 @@ function installShiftAttention(anchor,{el,localDate,permitted,canReview,hasGoogl
   };
 }
 
-function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogle,workbookPicker,importWorkbook,datePreference,onRulesChanged,published}){
+function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogle,workbookPicker,importWorkbook,datePreference,onScheduleChanged,published}){
   const panel=el('details','delivery-panel camera-schedule-panel hidden');
   panel.id='camera-schedule-entry';
   const heading=el('summary','delivery-heading');
@@ -520,7 +520,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogl
   form.append(dayLabel,dateField,upload.control,submit);
   body.append(form,upload.input,filename,uploadStatus,upload.browser,rules,status,result);
   panel.append(heading,body);
-  let workbook=null,uploading=false,comparing=false,publishing=false,revision=0,shareOverlay=null;
+  let workbook=null,uploading=false,comparing=false,publishing=false,revision=0,shareOverlay=null,additionOverlay=null;
   let rulesBusy=false;
   const openVenues=new Set();
   const updateControls=()=>{
@@ -558,7 +558,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogl
       if(method!=='GET'){
         resetReport();
         compare();
-        onRulesChanged();
+        onScheduleChanged();
       }
     }catch(error){
       if(permitted()&&owner===currentUser.tg_id)rulesStatus.textContent=error.message;
@@ -581,7 +581,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogl
     return item ? name+' · '+item.code+' ('+item.model+') на складе' : name;
   }
 
-  async function shareSchedule(options,day){
+  async function shareSchedule(card,day){
     shareOverlay?.remove();
     const {o,b}=overlay17('Поделиться сводкой');
     shareOverlay=o;
@@ -594,7 +594,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogl
     notice.setAttribute('role','status');
     b.append(notice);
     try{
-      const blob=await createScheduleImage({...options,formatPerson:equipmentSchedulePerson});
+      const blob=await createScheduleImage(card);
       if(!o.isConnected)return;
       if(blob.type!=='image/jpeg')throw new Error('JPEG encoding unavailable');
       const filename='Склад — фотоаппараты по графику — '+day+'.jpg';
@@ -602,7 +602,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogl
       const shareData={files:[file]};
       const canShare=typeof navigator.share==='function'&&Boolean(navigator.canShare?.(shareData));
       const actions=el('div','camera-schedule-actions');
-      const contents=el('p','delivery-muted','JPEG за '+options.date+'. Ссылка действует 7 дней и открывается без входа.');
+      const contents=el('p','delivery-muted','JPEG за '+cameraScheduleDate(day)+'. Ссылка действует 7 дней и открывается без входа.');
       const sharedImage=el('a','camera-schedule-share-link','Открыть JPEG по ссылке');
       sharedImage.target='_blank';
       sharedImage.rel='noopener noreferrer';
@@ -674,6 +674,75 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogl
       b.append(sharedImage);
     }catch(error){
       if(o.isConnected)notice.textContent='Не удалось создать JPEG. Закройте окно и повторите.';
+    }
+  }
+
+  function showCameraAddition(report){
+    if(comparing||publishing||uploading||!permitted()||day.value!==report.date)return;
+    additionOverlay?.remove();
+    const {o,b}=overlay17('Добавить фамилию');
+    additionOverlay=o;
+    const removeOverlay=o.remove.bind(o);
+    o.remove=()=>{additionOverlay=null;removeOverlay();};
+    b.append(el('p','delivery-muted','Только на '+cameraScheduleDate(report.date)));
+    const form=el('form','camera-addition-form');
+    const name=field17(form,'Фамилия или ФИО','');
+    const venue=field17(form,'Площадка','');
+    const venues=el('datalist');
+    venues.id='camera-addition-venues';
+    for(const place of report.available_venues||[])venues.append(new Option(place,place));
+    venue.setAttribute('list',venues.id);
+    for(const input of [name,venue]){
+      input.required=true;
+      input.maxLength=160;
+      input.autocomplete='off';
+    }
+    const save=el('button','','Добавить в сводку');
+    save.type='submit';
+    const message=el('p','camera-schedule-status');
+    message.setAttribute('role','status');
+    form.append(venues,save,message);
+    b.append(form);
+
+    async function applyAddition(person,place,remove=false){
+      if(comparing||publishing||uploading||!permitted()||day.value!==report.date)return;
+      const request=++revision;
+      comparing=true;
+      updateControls();
+      form.inert=true;
+      message.textContent=remove?'Убираем из сводки…':'Добавляем в сводку…';
+      try{
+        const data=scheduleForm(workbook,{day:report.date,name:person,venue:place,remove});
+        const fresh=await api('/api/delivery-schedule/camera-addition',{method:'POST',body:data});
+        if(request!==revision||!permitted())return;
+        if(o.isConnected)o.remove();
+        renderCameraSchedule(result,fresh);
+        status.textContent=remove?'Фамилия убрана из сводки.':'Фамилия добавлена на выбранную дату.';
+        onScheduleChanged();
+      }catch(error){
+        if(request===revision&&o.isConnected)message.textContent=error.message;
+      }finally{
+        if(request===revision){
+          comparing=false;
+          updateControls();
+          form.inert=false;
+        }
+      }
+    }
+
+    form.onsubmit=event=>{event.preventDefault();applyAddition(name.value,venue.value);};
+    const additions=report.additions||[];
+    if(additions.length){
+      b.append(el('h4','','Разовые назначения'));
+      const list=el('ul','camera-rules-list');
+      for(const row of additions){
+        const item=el('li','camera-rules-row');
+        item.append(el('span','',row.name+' · '+row.venue));
+        const remove=btn17(item,'Убрать',()=>applyAddition(row.name,row.venue,true));
+        remove.setAttribute('aria-label','Убрать · '+row.name);
+        list.append(item);
+      }
+      b.append(list);
     }
   }
 
@@ -805,6 +874,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogl
 
   function renderCameraSchedule(result, report){
     shareOverlay?.remove();
+    additionOverlay?.remove();
     const date=cameraScheduleDate(report.date);
     const exclusions=report.excluded||[];
     const manualCorrections=report.corrections||[];
@@ -825,7 +895,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogl
     card.append(reportBody);
     const footer=el('footer','camera-schedule-body');
     footer.append(el('p','camera-schedule-freshness','Остатки и открытые выдачи на момент сверки'));
-    if(manualCorrections.length)footer.append(el('p','camera-schedule-freshness','* Ручная корректировка отчёта, без изменения выдачи'));
+    if(manualCorrections.length||report.additions?.length)footer.append(el('p','camera-schedule-freshness','* Ручная корректировка отчёта, без изменения выдачи'));
     if(report.review&&permitted()){
       const publish=el('button','camera-publication-action','Опубликовать на главной');
       publish.type='button';
@@ -854,10 +924,11 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogl
     }
     card.append(footer);
     const actions=el('div','camera-schedule-actions');
+    btn17(actions,'Добавить фамилию',()=>showCameraAddition(report),'secondary r184-admin-dot');
     const share=el('button','','Поделиться ссылкой');
     share.type='button';
     share.onclick=()=>{
-      if(permitted())shareSchedule({title,date,sections:[[report,title]],exclusions,corrections:manualCorrections},report.date);
+      if(permitted())shareSchedule(card,report.date);
     };
     actions.append(share);
     result.replaceChildren(actions,card);
@@ -930,6 +1001,7 @@ function installCameraSchedule({el,localDate,offset,chooseDay,permitted,hasGoogl
     ++revision;
     comparing=false;
     shareOverlay?.remove();
+    additionOverlay?.remove();
     result.replaceChildren();
     result.removeAttribute('aria-busy');
     openVenues.clear();

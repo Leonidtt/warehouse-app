@@ -322,6 +322,10 @@ def save_schedule(conn,data,source):
 def init_delivery_schedule(conn):
     init_camera_overrides(conn)
     init_camera_packing(conn)
+    conn.execute("""CREATE TABLE IF NOT EXISTS camera_report_additions(
+        work_date TEXT NOT NULL, person_key TEXT NOT NULL,
+        name TEXT NOT NULL, venue TEXT NOT NULL,
+        PRIMARY KEY(work_date,person_key))""")
     conn.execute("""CREATE TABLE IF NOT EXISTS camera_publications (
         id INTEGER PRIMARY KEY, work_date TEXT NOT NULL UNIQUE,
         report_json TEXT NOT NULL, published_at INTEGER NOT NULL)""")
@@ -422,7 +426,8 @@ def equipment_preview_data(conn, day, rows):
     for matches in by_person.values():
         active={row['venue']:row['person'] for row in matches if row['venue'] and row['status']!='excluded'}
         if len(active)==1:
-            assignments.append(next(iter(active.items())))
+            venue,name=next(iter(active.items()))
+            assignments.append((venue,name,any(row.get('manual_addition') for row in matches)))
             continue
         row=matches[0]
         if active:
@@ -436,7 +441,7 @@ def equipment_preview_data(conn, day, rows):
         unmatched.append({'name':row['person'],'reason':reason})
 
     codes={}
-    availability=camera_availability(conn,{name for _,name in assignments},preview=True,codes=codes)
+    availability=camera_availability(conn,{name for _,name,_ in assignments},preview=True,codes=codes)
     shelf=[row for row in conn.execute("""SELECT i.code,i.name,i.category,i.kit_body,i.kit_flash,i.buyout_status
         FROM items i WHERE i.kind='equipment' AND i.is_archived=0 AND i.needs_repair=0
           AND EXISTS (SELECT 1 FROM stock s JOIN locations l ON l.id=s.location_id
@@ -444,12 +449,14 @@ def equipment_preview_data(conn, day, rows):
           AND NOT EXISTS (SELECT 1 FROM checkouts c WHERE c.item_code=i.code AND c.returned_at IS NULL)
         """) if held_camera_count(row)]
     groups=defaultdict(lambda:{'deliver':[],'held':[]})
-    for venue,name in assignments:
+    for venue,name,manual in assignments:
         count=availability[name]
         if count is None:
             unmatched.append({'name':name,'venue':venue,'reason':venue+' · несколько сотрудников с этой фамилией'})
             continue
         person={'name':name}
+        if manual:
+            person['manual']=True
         if count:
             person['camera_codes']=codes[name]
             groups[venue]['held'].append(person)
@@ -470,10 +477,41 @@ def equipment_preview_data(conn, day, rows):
         'delivery_venues':sum(bool(venue['deliver']) for venue in venues)}
 
 
+def camera_additions(conn, day):
+    return [dict(row) for row in conn.execute(
+        'SELECT name,venue FROM camera_report_additions WHERE work_date=? ORDER BY person_key', (day,))]
+
+
+def has_camera_name(name, keys):
+    key = camera_name_key(name)
+    surname, _, given_names = key.partition(' ')
+    return key in keys or surname in keys or (not given_names and any(
+        other.startswith(surname+' ') for other in keys
+    ))
+
+
+def active_camera_names(rows):
+    return {camera_name_key(row['person']) for row in rows
+            if row['needs_camera'] and row['venue'] and row['status'] != 'excluded'}
+
+
+def camera_rows_for_report(rows, additions):
+    active_names = active_camera_names(rows)
+    extra = [{'person': row['name'], 'venue': row['venue'], 'status': 'delivery',
+              'assignment': '', 'needs_camera': True, 'manual_addition': True}
+             for row in additions if not has_camera_name(row['name'], active_names)]
+    extra_names = {camera_name_key(row['person']) for row in extra}
+    cameras = [row for row in rows
+               if row['needs_camera'] and not has_camera_name(row['person'], extra_names)]
+    return cameras + extra
+
+
 def camera_preview_data(conn,day,rows):
-    cameras=[row for row in rows if row['needs_camera']]
+    additions=camera_additions(conn,day)
+    cameras=camera_rows_for_report(rows,additions)
     report=apply_camera_overrides(conn,equipment_preview_data(conn,day,cameras))
-    report['available_venues']=sorted({row['venue'] for row in rows if row['venue']},key=str.casefold)
+    report['available_venues']=sorted({row['venue'] for row in rows+cameras if row['venue']},key=str.casefold)
+    report['additions']=additions
     return add_packing_to_report(conn,report)
 
 
@@ -707,19 +745,55 @@ def register_delivery_schedule(app,get_user,transaction,audit,session,*,owner_id
         work_date=day.isoformat()
         upload=read_upload(file,source=source,preview=True,camera_day=work_date)
         rows=upload['rows']
-        camera_rows=[row for row in rows if row['needs_camera']]
-        name=plain(name)
-        if not name or not any(person_key(r['person'])==person_key(name) for r in camera_rows):
-            raise HTTPException(404,'Сотрудник не найден в графике на эту дату')
-        venue=plain(venue)
-        if action=='venue' and venue not in {r['venue'] for r in camera_rows if r['venue']}:
-            raise HTTPException(400,'Выберите площадку из графика на эту дату')
         with transaction() as conn:
+            camera_rows=camera_rows_for_report(rows,camera_additions(conn,work_date))
+            name=plain(name)
+            if not name or not any(person_key(r['person'])==person_key(name) for r in camera_rows):
+                raise HTTPException(404,'Сотрудник не найден в графике на эту дату')
+            venue=plain(venue)
+            if action=='venue' and venue not in {r['venue'] for r in rows+camera_rows if r['venue']}:
+                raise HTTPException(400,'Выберите площадку на эту дату')
             try:
                 save_camera_override(conn,work_date,name,action,venue)
             except ValueError as exc:
                 raise HTTPException(400,str(exc)) from None
             audit(conn,user,'Ручная корректировка сводки камер',work_date+' · '+name+' · '+action+(' · '+venue if action=='venue' else ''))
+            return reviewed_report(conn,work_date,rows)
+
+    @app.post('/api/delivery-schedule/camera-addition')
+    def camera_addition(day:date=Form(...),name:str=Form(...,max_length=160),
+                        venue:str=Form('',max_length=160),remove:bool=Form(False),
+                        file:UploadFile|None=File(None),source:str=Form(''),x_init_data:str=Header(None)):
+        user=require_camera_owner(x_init_data)
+        name,venue=plain(name),plain(venue)
+        if not any(char.isalpha() for char in name) or (not venue and not remove):
+            raise HTTPException(400,'Введите фамилию и площадку')
+        work_date=day.isoformat()
+        rows=read_upload(file,source=source,preview=True,camera_day=work_date)['rows']
+        key=camera_name_key(name)
+        active_names=active_camera_names(rows)
+        with transaction() as conn:
+            additions=camera_additions(conn,work_date)
+            existing=next((row for row in additions if camera_name_key(row['name'])==key),None)
+            if remove:
+                if existing:
+                    conn.execute('DELETE FROM camera_report_additions WHERE work_date=? AND person_key=?',
+                                 (work_date,key))
+                    if not has_camera_name(name,active_names):
+                        save_camera_override(conn,work_date,existing['name'],'reset')
+                    audit(conn,user,'Убрали разовое назначение камеры',f'{work_date} · {existing["venue"]} · {existing["name"]}')
+            else:
+                if has_camera_name(name,active_names):
+                    raise HTTPException(409,'Фамилия уже есть в сводке на эту дату. Площадку можно поменять в корректировках.')
+                if existing and person_key(existing['venue'])==person_key(venue):
+                    return reviewed_report(conn,work_date,rows)
+                if has_camera_name(name,{camera_name_key(row['name']) for row in additions}):
+                    raise HTTPException(409,'Фамилия уже добавлена на эту дату. Укажите полное имя или уберите прежнюю запись.')
+                venues={person_key(row['venue']):row['venue'] for row in rows+additions if row['venue']}
+                venue=venues.get(person_key(venue),venue)
+                conn.execute('INSERT INTO camera_report_additions(work_date,person_key,name,venue) VALUES (?,?,?,?)',
+                             (work_date,key,name,venue))
+                audit(conn,user,'Добавили разовое назначение камеры',f'{work_date} · {venue} · {name}')
             return reviewed_report(conn,work_date,rows)
 
     @app.get('/api/delivery-schedule/camera-always-held')

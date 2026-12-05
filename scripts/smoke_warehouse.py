@@ -434,6 +434,48 @@ class WarehouseSmokeTest(unittest.TestCase):
         with self.main['contextmanager_session']() as conn:
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM camera_publications').fetchone()[0], 1)
 
+        addition = '/api/delivery-schedule/camera-addition'
+        extra = {**data, 'name': ' Дежурная ', 'venue': ' Новая площадка '}
+        for headers in (employee, other_admin):
+            self.assertEqual(self.client.post(addition, headers=headers, data=extra, files=upload).status_code, 403)
+        duplicate = self.client.post(addition, headers=admin, data={**extra, 'name': 'орлова'}, files=upload)
+        self.assertEqual(duplicate.status_code, 409)
+        with self.main['transaction']() as conn:
+            conn.execute("INSERT INTO items(code,name,category) VALUES('EXTRA-CAM','Sony','Фотоаппараты')")
+            conn.execute("INSERT INTO checkouts(item_code,user_id,giver_id,location_id) VALUES('EXTRA-CAM',4,1,1)")
+        added = self.client.post(addition, headers=admin, data=extra, files=upload)
+        self.assertEqual(added.status_code, 200, added.text)
+        place = next(row for row in added.json()['venues'] if row['name'] == 'Новая площадка')
+        self.assertEqual(place['deliver'], [{'name': 'Дежурная', 'manual': True}])
+        retry = self.client.post(addition, headers=admin, data=extra, files=upload).json()
+        self.assertEqual(retry['deliver'], added.json()['deliver'])
+        held_addition = self.client.post(addition, headers=admin, files=upload,
+                                         data={**data, 'name': 'Котова', 'venue': 'площадка'})
+        self.assertEqual(held_addition.status_code, 200, held_addition.text)
+        original_place = next(row for row in held_addition.json()['venues'] if row['name'] == 'Площадка')
+        self.assertIn({'name':'Котова','manual':True,'camera_codes':['EXTRA-CAM']}, original_place['held'])
+        expected_additions = [
+            {'name':'Дежурная','venue':'Новая площадка'},
+            {'name':'Котова','venue':'Площадка'},
+        ]
+        self.assertEqual(self.client.post(path, headers=admin, data=data, files=upload).json()['additions'],
+                         expected_additions)
+        with patch('delivery_schedule.read_google_workbook', return_value=raw.getvalue()):
+            google_report = self.client.post(path, headers=admin, data={**data, 'source':'google'})
+            self.assertEqual(google_report.status_code, 200, google_report.text)
+            self.assertEqual(google_report.json()['additions'], expected_additions)
+        another_day = self.client.post(path, headers=admin, files=upload,
+                                       data={'day':(day+timedelta(days=1)).isoformat()}).json()
+        self.assertEqual(another_day['additions'], [])
+        self.assertEqual(self.client.get(publication, headers=employee).json()['report'], refreshed)
+        published_extra = self.client.post(publication, headers=admin, json={'review':held_addition.json()['review']})
+        self.assertEqual(published_extra.status_code, 200, published_extra.text)
+        self.assertIn('Новая площадка', [row['name'] for row in published_extra.json()['report']['venues']])
+        cleared = self.client.post(addition, headers=admin, data={**extra, 'remove': True}, files=upload)
+        self.assertEqual(cleared.status_code, 200, cleared.text)
+        self.assertNotIn('Новая площадка', [row['name'] for row in cleared.json()['venues']])
+        self.assertEqual(self.client.get(rules, headers=admin).json()['names'], [])
+
     def test_missing_equipment_notifies_only_owner_and_admin_can_delete_comment(self):
         with self.main['transaction']() as conn:
             conn.executemany('INSERT INTO users(tg_id,full_name,role,is_registered) VALUES(?,?,?,1)', [
