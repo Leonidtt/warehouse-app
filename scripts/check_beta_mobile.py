@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import closing
+from datetime import date
 from pathlib import Path
 import socket
 import sys
@@ -206,6 +207,66 @@ def check_beta(browser, origin, module, screenshots):
         expect(restricted.locator('#staff-schedule-panel')).to_be_hidden()
 
 
+def check_camera_publication(browser, origin, module, screenshots):
+    day = date(2026, 12, 5)
+    with module.transaction() as conn:
+        conn.execute('INSERT INTO beta_snapshot_state VALUES (1)')
+        conn.execute("UPDATE items SET needs_repair=1 WHERE code IN ('TEST-CAM-01','TEST-CAM-02')")
+    mobile = {'viewport': {'width': 320, 'height': 820}, 'is_mobile': True, 'has_touch': True}
+    with closing(browser.new_context(**mobile)) as owner, closing(browser.new_context(**mobile)) as employee:
+        for context, session in ((owner, ADMIN_SESSION), (employee, EMPLOYEE_SESSION)):
+            context.add_cookies([{'name': module.WEB_COOKIE, 'value': session, 'url': origin}])
+            context.route('https://**/*', lambda route: route.abort())
+        editor, viewer = owner.new_page(), employee.new_page()
+        for page in (editor, viewer):
+            page.goto(origin+'/pwa/', wait_until='domcontentloaded')
+            expect(page.locator('#screen-main')).to_be_visible()
+        camera = editor.locator('#camera-schedule-entry')
+        camera.locator(':scope > summary').tap()
+        with editor.expect_file_chooser() as chooser:
+            camera.get_by_role('button', name='Загрузить Excel').tap()
+        chooser.value.set_files({'name':'schedule.xlsx', 'mimeType':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                                 'buffer':synthetic_workbook(day)})
+        camera.locator('input[type=date]').fill(day.isoformat())
+        camera.get_by_role('button', name='Сверить с выдачами').tap()
+        publish = camera.get_by_role('button', name='Опубликовать на главной')
+        expect(publish).to_be_enabled()
+        card = viewer.locator('.camera-publication-card')
+        expect(viewer.get_by_text('Опубликованной сводки пока нет.')).to_be_visible()
+        expect(card).to_have_count(0)
+        expect(viewer.locator('#camera-schedule-entry')).to_be_hidden()
+
+        publish.tap()
+        expect(camera.get_by_text('Сводка на 5 декабря 2026 г. опубликована.')).to_be_visible()
+        viewer.reload(wait_until='domcontentloaded')
+        expect(card.get_by_role('heading', name='Сводка по камерам на 5 декабря 2026 г.')).to_be_visible()
+        for meaning, count in [('delivery', '3'), ('held', '1'), ('shortage', '1')]:
+            expect(card.locator(f'.camera-schedule-stat.camera-schedule-{meaning} strong')).to_have_text(count)
+        card.get_by_role('button', name='Открыть сводку').tap()
+        table = card.get_by_role('table', name='Распределение по площадкам')
+        expect(table.get_by_role('rowheader', name=FIRST_SITE)).to_be_visible()
+        expect(table.get_by_text('Орлова', exact=True)).to_be_visible()
+        expect(table.get_by_text('НоутбукТест', exact=True)).to_have_count(0)
+        assert card.evaluate('(card) => card.scrollWidth <= card.clientWidth + 1')
+        if screenshots:
+            card.screenshot(path=screenshots/'published-cameras.png', animations='disabled')
+
+        corrections = camera.locator('.camera-correction-box')
+        corrections.locator('summary').tap()
+        corrections.get_by_label('Сотрудник').select_option('Орлова')
+        corrections.get_by_label('Корректировка').select_option('held')
+        corrections.get_by_role('button', name='Применить').tap()
+        expect(camera.locator('.camera-schedule-stat.camera-schedule-delivery strong')).to_have_text('2')
+        camera.get_by_role('button', name='Сверить с выдачами').tap()
+        expect(publish).to_be_enabled()
+        viewer.reload(wait_until='domcontentloaded')
+        expect(card.locator('.camera-schedule-stat.camera-schedule-delivery strong')).to_have_text('3')
+        publish.tap()
+        expect(camera.get_by_text('Сводка на 5 декабря 2026 г. опубликована.')).to_be_visible()
+        viewer.reload(wait_until='domcontentloaded')
+        expect(card.locator('.camera-schedule-stat.camera-schedule-delivery strong')).to_have_text('2')
+
+
 def check_placements_and_inventory(page, screenshots):
     page.locator('#nav-rooms').click()
     stock = page.locator('#r191-stock-catalog')
@@ -312,10 +373,11 @@ def main():
             browser = getattr(pw, args.browser).launch(executable_path=args.executable)
             with closing(browser):
                 check_beta(browser, origin, module, args.screenshots)
+                check_camera_publication(browser, origin, module, args.screenshots)
         finally:
             server.should_exit = True
             worker.join(timeout=8)
-    print(f'{args.browser}: catalog, shift, QR preparation, roles and PWA update passed')
+    print(f'{args.browser}: catalog, shift, QR preparation, roles, PWA update and camera publication passed')
 
 
 if __name__ == '__main__':

@@ -2,6 +2,7 @@
 import base64
 import bz2
 import hashlib
+import hmac
 from collections import defaultdict
 from colorsys import hls_to_rgb, rgb_to_hls
 import io
@@ -36,6 +37,11 @@ class VenueDeliveryNotes(BaseModel):
     venue: str = Field(min_length=1, max_length=160)
     equipment: str = Field(default='', max_length=3000)
     supplies: str = Field(default='', max_length=3000)
+
+
+class CameraPublication(BaseModel):
+    review: str = Field(min_length=66)
+
 
 def plain(value):
     return ' '.join(str(value or '').split()).strip()
@@ -287,6 +293,9 @@ def save_schedule(conn,data,source):
 
 def init_delivery_schedule(conn):
     init_camera_overrides(conn)
+    conn.execute("""CREATE TABLE IF NOT EXISTS camera_publications (
+        id INTEGER PRIMARY KEY, work_date TEXT NOT NULL UNIQUE,
+        report_json TEXT NOT NULL)""")
     conn.execute("""CREATE TABLE IF NOT EXISTS delivery_schedule(
         id INTEGER PRIMARY KEY AUTOINCREMENT,work_date TEXT NOT NULL,
         person TEXT NOT NULL,department TEXT NOT NULL,assignment TEXT NOT NULL,
@@ -511,8 +520,8 @@ def camera_preview_data(conn, day, rows):
                                      preview=True,reasons=reasons,codes=codes)
     shelf=[row for row in conn.execute("""SELECT i.code,i.name,i.category,i.kit_body,i.buyout_status
         FROM items i WHERE i.kind='equipment' AND i.is_archived=0 AND i.needs_repair=0
-          AND trim(coalesce(i.buyout_status,''))<>'' AND EXISTS (
-            SELECT 1 FROM stock s WHERE s.item_code=i.code AND s.quantity>0)
+          AND EXISTS (SELECT 1 FROM stock s JOIN locations l ON l.id=s.location_id
+            WHERE s.item_code=i.code AND s.quantity>0 AND l.type NOT IN ('site','vessel'))
           AND NOT EXISTS (SELECT 1 FROM checkouts c WHERE c.item_code=i.code AND c.returned_at IS NULL)
         """) if held_camera_count(row)]
     groups=defaultdict(lambda:{'deliver':[],'held':[]})
@@ -538,6 +547,7 @@ def camera_preview_data(conn, day, rows):
     return {'date':day, 'venues':venues, 'unmatched':unmatched,
         'deliver':sum(len(venue['deliver']) for venue in venues),
         'held':sum(len(venue['held']) for venue in venues),
+        'stock':len(shelf),
         'delivery_venues':sum(bool(venue['deliver']) for venue in venues)}
 
 
@@ -584,11 +594,23 @@ def can_view_delivery_schedule(user):
     return bool(user.get('is_registered') and user.get('role') == 'admin' and not user.get('preview_role'))
 
 
-def register_delivery_schedule(app,get_user,transaction,audit,session):
+def can_review_cameras(user, owner_id):
+    return bool(user.get('tg_id') == owner_id and user.get('is_owner') and can_view_delivery_schedule(user))
+
+
+def register_delivery_schedule(app,get_user,transaction,audit,session,*,owner_id,signing_key,get_publication_viewer):
+    review_key = hmac.digest(signing_key.encode(), b'warehouse-beta-camera-review-v1', 'sha256')
+
     def require_admin(init_data):
         user=get_user(init_data)
         if not can_view_delivery_schedule(user):
             raise HTTPException(403,'Недоступно для этой роли')
+        return user
+
+    def require_camera_owner(init_data):
+        user = get_user(init_data)
+        if not can_review_cameras(user, owner_id):
+            raise HTTPException(403, 'Сверка и публикация доступны владельцу Беты')
         return user
 
     def require_editor(init_data):
@@ -660,7 +682,39 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
     def camera_report(conn, day, rows):
         report = apply_camera_overrides(conn, camera_preview_data(conn, day, rows))
         report['available_venues'] = sorted({row['venue'] for row in rows if row['venue']}, key=str.casefold)
+        report['shortage'] = max(0, report['deliver'] - report['stock'])
+        snapshot = {key: report[key] for key in ('date','deliver','held','stock','shortage')}
+        snapshot['venues'] = [{
+            'name': venue['name'],
+            **{status: [{'name': person['name']} for person in venue[status]] for status in ('deliver','held')},
+        } for venue in report['venues']]
+        payload = json.dumps(snapshot, ensure_ascii=False, separators=(',', ':'))
+        signature = hmac.digest(review_key, payload.encode(), 'sha256').hex()
+        report['review'] = payload + '.' + signature
         return add_packing_to_report(conn, report)
+
+    @app.get('/api/delivery-schedule/camera-publication')
+    def published_camera_report(x_init_data:str=Header(None)):
+        user = get_publication_viewer(x_init_data)
+        if not user.get('is_registered'):
+            raise HTTPException(403, 'Сначала завершите регистрацию')
+        with session() as conn:
+            row = conn.execute('SELECT report_json FROM camera_publications ORDER BY id DESC LIMIT 1').fetchone()
+        return {'report': json.loads(row['report_json']) if row else None}
+
+    @app.post('/api/delivery-schedule/camera-publication')
+    def publish_camera_report(data:CameraPublication,x_init_data:str=Header(None)):
+        user = require_camera_owner(x_init_data)
+        payload, _, signature = data.review.rpartition('.')
+        expected = hmac.digest(review_key, payload.encode(), 'sha256').hex()
+        if not hmac.compare_digest(signature.encode(), expected.encode()):
+            raise HTTPException(400, 'Повторите сверку перед публикацией')
+        snapshot = json.loads(payload)
+        with transaction() as conn:
+            conn.execute('INSERT OR REPLACE INTO camera_publications(work_date,report_json) VALUES (?,?)',
+                         (snapshot['date'], payload))
+            audit(conn, user, 'Опубликовали сводку по камерам', snapshot['date'])
+        return {'report': snapshot}
 
     @app.get('/api/delivery-schedule/shift-attention')
     def shift_attention(day:date=Query(...),x_init_data:str=Header(None)):
@@ -674,7 +728,7 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
     def camera_packing(day:date=Form(...), venue:str=Form(...,max_length=160),
                        name:str=Form(...,max_length=160), code:str=Form(...,max_length=160),
                        remove:bool=Form(False), file:UploadFile=File(...), x_init_data:str=Header(None)):
-        user = require_admin(x_init_data)
+        user = require_camera_owner(x_init_data)
         work_date = day.isoformat()
         upload = read_upload(file, preview=True, camera_day=work_date)
         with transaction() as conn:
@@ -687,7 +741,7 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
 
     @app.post('/api/delivery-schedule/camera-preview')
     def camera_preview(day:date=Form(...),file:UploadFile=File(...),x_init_data:str=Header(None)):
-        require_admin(x_init_data)
+        require_camera_owner(x_init_data)
         work_date=day.isoformat()
         upload=read_upload(file,preview=True,camera_day=work_date)
         with session() as conn:
@@ -698,7 +752,7 @@ def register_delivery_schedule(app,get_user,transaction,audit,session):
     def camera_correction(day:date=Form(...),name:str=Form(...,max_length=160),
                           action:str=Form(...,max_length=16),venue:str=Form('',max_length=160),
                           file:UploadFile=File(...),x_init_data:str=Header(None)):
-        user=require_admin(x_init_data)
+        user=require_camera_owner(x_init_data)
         work_date=day.isoformat()
         upload=read_upload(file,preview=True,camera_day=work_date)
         rows=upload['rows']
