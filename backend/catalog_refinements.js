@@ -3,7 +3,7 @@
   function normal(text){return String(text??'').trim().toLowerCase().replace(/ё/g,'е')}
   const hasPart=value=>!['','-','—','нет','none','0','n/a','без','не указан','не указана'].includes(normal(value));
   const view={
-    selected:'camera',
+    selected:new Set(),
     takeSelected:'',
     takeSort:'available',
     groupFor(item){
@@ -94,7 +94,8 @@
     for(const [key,label,caption]of options){
       const b=categoryButton(key,label,caption);
       b.onclick=()=>{
-        view.selected=view.selected===key?'':key;
+        if(view.selected.has(key))view.selected.delete(key);
+        else view.selected.add(key);
         const kind=document.getElementById('filter-kind');
         const category=document.getElementById('filter-category');
         if(kind)kind.value='';
@@ -183,20 +184,21 @@
       sortCaption.classList.toggle('r184-admin-dot',sortSelect.value.startsWith('price'));
       sortCaption.classList.toggle('r184-admin-inline',sortSelect.value.startsWith('price'));
       for(const [key,b]of buttons){
-        const selected=view.selected===key;
+        const selected=view.selected.has(key);
         b.classList.toggle('active',selected);
         b.setAttribute('aria-pressed',String(selected));
       }
     }
     view.refresh=refresh;
     window.addEventListener('warehouse-kind-selected',event=>{
-      view.selected=event.detail?.kind==='consumable'?'consumable':'';
+      view.selected.clear();
+      if(event.detail?.kind==='consumable')view.selected.add('consumable');
       refresh();
     });
     const category=document.getElementById('filter-category');
     category?.addEventListener('change',()=>{
       if(category.value){
-        view.selected='';
+        view.selected.clear();
         document.getElementById('filter-kind').value='';
       }
     },true);

@@ -193,14 +193,14 @@
     <link rel="stylesheet" href="/release-v183.css">
     <script src="/release-v183.js?v=18.6.3"></script>
     <link rel="stylesheet" href="/release-v184.css?v=20261128-main-promotion">
-    <script src="/release-v184.js?v=20261205-free-first"></script>
+    <script src="/release-v184.js?v=20261206-catalog-selection"></script>
     <link rel="stylesheet" href="/release-v185.css?v=20261128-main-promotion">
     <script src="/release-v185.js?v=20261128-staff-warehouse"></script>
     <link rel="stylesheet" href="/delivery_schedule.css?v=20261205-planning-panel">
     <script src="/delivery_schedule_image.js?v=20261205-summary-additions"></script>
     <script src="/delivery_schedule.js?v=20261205-planning-panel"></script>
     <link rel="stylesheet" href="/catalog_refinements.css?v=20261128-main-promotion">
-    <script src="/catalog_refinements.js?v=20261128-admin-markers"></script>
+    <script src="/catalog_refinements.js?v=20261206-catalog-selection"></script>
 <script src="/beta_reference_design.js?v=20261205-planning-panel"></script>
 <style>
 .screen .card{padding:10px;border-radius:12px;margin-bottom:6px;box-shadow:none}
@@ -323,11 +323,11 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
 <link rel="stylesheet" href="/beta_reference_design.css?v=20261205-status-order">
 <script src="/frame-stock.js?v=20261128-admin-markers" defer></script>
 <style>
-    #item-sheet { display: contents; }
-    #item-sheet:not(.modal-overlay) :is(.item-sheet-scrim, .item-sheet-header),
-    #item-sheet.modal-overlay #screen-item > .sticky-header:not(.item-sheet-header) { display: none; }
-    html.item-sheet-open { overflow: hidden; overscroll-behavior: none; }
-    #item-sheet.modal-overlay {
+    .screen-sheet-wrapper { display: contents; }
+    :is(#item-sheet, #vessel-room-sheet):not(.modal-overlay) :is(.screen-sheet-scrim, .screen-sheet-header),
+    :is(#item-sheet, #vessel-room-sheet).modal-overlay > .screen > .sticky-header:not(.screen-sheet-header) { display: none; }
+    html.screen-sheet-open { overflow: hidden; overscroll-behavior: none; }
+    body .screen-sheet-wrapper.modal-overlay {
         display: flex;
         align-items: flex-end;
         z-index: 1950;
@@ -336,19 +336,20 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         animation: none;
         overscroll-behavior: contain;
     }
-    .item-sheet-scrim {
+    .screen-sheet-scrim {
         position: absolute;
         inset: 0;
         background: #000;
         opacity: .4;
         touch-action: none;
     }
-    #item-sheet.modal-overlay #screen-item {
+    :is(#item-sheet, #vessel-room-sheet).modal-overlay > .screen {
         position: relative;
         display: flex;
         flex-direction: column;
         width: min(100%, 640px);
         max-height: 92%;
+        max-width: 640px;
         margin: 0;
         padding: 0;
         overflow: hidden;
@@ -358,7 +359,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         border-bottom: 0;
         border-radius: var(--beta-group-radius, 24px) var(--beta-group-radius, 24px) 0 0;
     }
-    #item-sheet.modal-overlay .beta-item-card {
+    .screen-sheet-wrapper.modal-overlay .screen-sheet-body {
         min-height: 0;
         max-width: none;
         margin: 0;
@@ -366,7 +367,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         overflow: auto;
         overscroll-behavior: contain;
     }
-    #item-sheet .item-sheet-header {
+    :is(#item-sheet, #vessel-room-sheet) .screen-sheet-header {
         position: static;
         display: grid;
         flex: none;
@@ -383,7 +384,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         touch-action: none;
         user-select: none;
     }
-    .item-sheet-grip {
+    .screen-sheet-grip {
         grid-column: 1 / -1;
         justify-self: center;
         width: 32px;
@@ -393,14 +394,14 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         background: var(--text-muted);
         opacity: .55;
     }
-    .item-sheet-header h2 {
+    .screen-sheet-header h2 {
         grid-column: 2;
         margin: 0;
         font-size: 17px;
         text-align: center;
         overflow-wrap: anywhere;
     }
-    .item-sheet-header .item-sheet-close {
+    .screen-sheet-header .screen-sheet-close {
         display: grid;
         place-items: center;
         width: 44px;
@@ -409,6 +410,73 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         margin: 0;
         padding: 0;
         border-radius: 50%;
+    }
+    #vessel-room-sheet.modal-overlay #batch-actions {
+        position: static;
+        flex: none;
+        margin: 0 12px max(12px, env(safe-area-inset-bottom));
+    }
+    #vessel-room-sheet:not(.modal-overlay) .screen-sheet-body { display: contents; }
+    #vessel-room-sheet.modal-overlay > .screen { height: min(680px, 88%); }
+    #vessel-room-sheet.modal-overlay .screen-sheet-body { flex: 1 1 auto; }
+    #room-sheet-footer { flex: none; }
+    #take-items-list .take-selection { position: relative; }
+    #take-items-list .take-selection .take-checkbox {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        opacity: 0;
+    }
+    .take-choice-mark {
+        display: grid;
+        place-items: center;
+        width: 26px;
+        height: 26px;
+        border: 2px solid var(--text-muted);
+        border-radius: 50%;
+        pointer-events: none;
+    }
+    .take-checkbox:checked + .take-choice-mark {
+        border-color: var(--primary);
+        background: var(--primary);
+    }
+    .take-choice-mark::after {
+        content: "";
+        width: 5px;
+        height: 10px;
+        margin-top: -2px;
+        border: solid white;
+        border-width: 0 2px 2px 0;
+        opacity: 0;
+        transform: rotate(45deg) scale(.7);
+    }
+    .take-checkbox:checked + .take-choice-mark::after {
+        opacity: 1;
+        transform: rotate(45deg);
+    }
+    #take-batch-actions {
+        display: flex;
+        visibility: hidden;
+        pointer-events: none;
+        opacity: 0;
+        transform: translateY(14px);
+    }
+    #take-batch-actions.is-visible {
+        visibility: visible;
+        pointer-events: auto;
+        opacity: 1;
+        transform: translateY(0);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+        .take-choice-mark { transition: background-color 160ms ease, border-color 160ms ease; }
+        .take-choice-mark::after { transition: transform 180ms ease-out, opacity 120ms ease-out; }
+        #take-batch-actions {
+            transition: transform 220ms cubic-bezier(.4, 0, .35, 1), opacity 180ms ease, visibility 0s linear 220ms;
+        }
+        #take-batch-actions.is-visible {
+            transition: transform 300ms cubic-bezier(.16, .82, .22, 1), opacity 220ms ease-out, visibility 0s;
+        }
     }
 </style>
 </head>
@@ -488,7 +556,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         </div>
     </div>
 
-    <div id="take-batch-actions" class="floating-bar">
+    <div id="take-batch-actions" class="floating-bar" aria-hidden="true">
         <div class="take-batch-layout">
             <div class="take-batch-primary">
                 <button type="button" onclick="openBatchTakeFor()">Взять для</button>
@@ -710,12 +778,22 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         <div id="rooms-list" style="margin-top: 16px; padding: 0 16px;"></div>
     </div>
 
+    <div id="vessel-room-sheet" class="screen-sheet-wrapper">
+    <div class="screen-sheet-scrim" aria-hidden="true"></div>
     <div id="screen-room-view" class="screen hidden">
         <div class="sticky-header">
             <button class="sticky-back" onclick="goBack()">← Назад</button>
             <div class="sticky-title" id="room-title">Комната</div>
             <button id="room-select-all" type="button" class="secondary r184-admin-dot" onclick="selectAllInRoom()">Выбрать все</button>
         </div>
+        <div class="screen-sheet-header sticky-header">
+            <span class="screen-sheet-grip" aria-hidden="true"></span>
+            <h2 id="room-sheet-title">Помещение</h2>
+            <button type="button" class="secondary beta-sheet-close screen-sheet-close" onclick="goBack()" aria-label="Закрыть помещение">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12m0-12L6 18"/></svg>
+            </button>
+        </div>
+        <div class="screen-sheet-body">
         <div id="room-view-controls" class="beta-list-controls hidden" role="group" aria-label="Поиск и фильтры помещения">
             <button type="button" class="secondary r184-admin-dot hidden" id="room-equipment-inventory" onclick="showInventory(currentRoomId)">Инвентаризация техники</button>
             <div class="search-wrapper" id="room-search-wrapper">
@@ -728,24 +806,27 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             </div>
         </div>
         <div id="room-items" class="grid-container" style="padding:0;"></div>
+        </div>
+        <div id="room-sheet-footer"></div>
+    </div>
     </div>
 
-    <div id="item-sheet">
-    <div class="item-sheet-scrim" aria-hidden="true"></div>
+    <div id="item-sheet" class="screen-sheet-wrapper">
+    <div class="screen-sheet-scrim" aria-hidden="true"></div>
     <div id="screen-item" class="screen hidden">
         <div class="sticky-header">
             <button class="sticky-back" onclick="goBack()">← Назад</button>
             <div class="sticky-title">Карточка товара</div>
         </div>
-        <div class="item-sheet-header sticky-header">
-            <span class="item-sheet-grip" aria-hidden="true"></span>
+        <div class="screen-sheet-header sticky-header">
+            <span class="screen-sheet-grip" aria-hidden="true"></span>
             <h2 id="item-sheet-title">Карточка товара</h2>
-            <button type="button" class="secondary beta-sheet-close item-sheet-close" onclick="goBack()" aria-label="Закрыть карточку">
+            <button type="button" class="secondary beta-sheet-close screen-sheet-close" onclick="goBack()" aria-label="Закрыть карточку">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12m0-12L6 18"/></svg>
             </button>
         </div>
 
-        <article class="beta-item-card" aria-labelledby="item-title">
+        <article class="beta-item-card screen-sheet-body" aria-labelledby="item-title">
             <section class="beta-item-overview" aria-labelledby="item-title">
                 <div class="beta-item-hero">
                     <div id="item-title-photo"></div>
@@ -1748,8 +1829,11 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                     checkbox.setAttribute('aria-label','Выбрать '+item.name);
                     checkbox.onchange=()=>toggleTakeSelect(item.code,checkbox);
                     const selection = document.createElement('label');
-                    selection.className = 'beta-selection-target';
-                    selection.append(checkbox);
+                    selection.className = 'beta-selection-target take-selection';
+                    const mark = document.createElement('span');
+                    mark.className = 'take-choice-mark';
+                    mark.setAttribute('aria-hidden', 'true');
+                    selection.append(checkbox, mark);
                     row.append(selection, window.warehouseCompactItemCard(item));
                     fragment.append(row);
                 }
@@ -1769,7 +1853,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 const amount=components>0?components:Number(i.price)||0;
                 const price=currentUser.role==="admin"&&amount>0?'<span class="take-row-price beta-admin-price">'+money17(amount)+'</span>':"";
                 return '<div class="take-row card'+(disabled?' unavailable':'')+(selected?' selected':'')+'">'+
-                    '<input type="checkbox" class="take-checkbox" aria-label="Выбрать '+escapeOwnerText(i.name)+'" '+(selected?'checked ':'')+((disabled||batchTakePending)?'disabled ':'')+'onchange="toggleTakeSelect('+jsArg17(i.code)+', this)">'+
+                    '<label class="beta-selection-target take-selection"><input type="checkbox" class="take-checkbox" aria-label="Выбрать '+escapeOwnerText(i.name)+'" '+(selected?'checked ':'')+((disabled||batchTakePending)?'disabled ':'')+'onchange="toggleTakeSelect('+jsArg17(i.code)+', this)"><span class="take-choice-mark" aria-hidden="true"></span></label>'+
                     '<button type="button" class="take-row-main" onclick="openItem('+jsArg17(i.code)+')"><span class="take-row-name">'+escapeOwnerText(i.name)+'</span><span class="take-row-meta">'+metadata+'</span></button>'+
                     '<div class="take-row-side"><span class="take-row-state'+(disabled?' busy':'')+'">'+state+'</span>'+price+'</div></div>';
             }).join("");
@@ -1795,14 +1879,15 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             const taking = currentScreen === 'screen-take' ||
                 (currentScreen === 'screen-item' && itemCardSheet.origin === 'screen-take');
             const visible = taking && selectedTakeItems.length > 0;
-            bar.style.display = visible ? "flex" : "none";
+            bar.classList.toggle('is-visible', visible);
+            bar.setAttribute('aria-hidden', String(!visible));
             $("screen-take").classList.toggle("take-has-selection", visible);
             const count = $("take-selected-count");
             const total = String(selectedTakeItems.length);
             if (count.textContent !== total) count.textContent = total;
             const batchStatus=$('batch-take-status');
             if(batchStatus.textContent!==(batchTakePending?'Выдаём…':''))batchStatus.textContent=batchTakePending?'Выдаём…':'';
-            bar.querySelectorAll("button").forEach(button => { button.disabled = batchTakePending; });
+            bar.querySelectorAll("button").forEach(button => { button.disabled = batchTakePending || !visible; });
         }
 
         function deselectAllTakeItems() {
@@ -2057,9 +2142,8 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         async function openRoom(id, name) {
             if (!currentUser?.can_view_warehouse) return;
             const request = ++roomRequest;
-            showScreen("screen-room-view");
             currentRoomId = id;
-            $('room-title').textContent = name;
+            $('room-title').textContent = $('room-sheet-title').textContent = name;
             selectedItems = [];
             roomItems = [];
             updateBatchUI();
@@ -2069,6 +2153,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             selectAll.disabled = true;
             const list = $('room-items');
             list.textContent = 'Загрузка…';
+            showScreen('screen-room-view');
             try { 
                 const data = await api(`/api/room_detail/${id}`);
                 if (request !== roomRequest) return;
@@ -2077,7 +2162,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 else if (data.shelves) items = Object.values(data.shelves).flat().concat(data.no_shelf || []);
                 roomItems = items.concat(data.out_of_stock || []);
                 const equipment = data.kind === 'equipment' || (data.kind == null && items.some(item => item.kind === 'equipment'));
-                $('room-title').textContent = data.location_name || name;
+                $('room-title').textContent = $('room-sheet-title').textContent = data.location_name || name;
                 $('room-search-input').value = '';
                 const categories = [...new Set(roomItems.map(roomItemCategory))].sort((a,b)=>a.localeCompare(b,'ru'));
                 $('room-category-filter').replaceChildren(new Option('Все категории',''), ...categories.map(value=>new Option(value,value)));
@@ -3197,21 +3282,25 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         
         function showScreen(id) { 
             if(currentScreen===id&&!$(id)?.classList.contains("hidden"))return;
-            const showItemSheet = id === 'screen-item' && itemCardSheet.prepare(currentScreen);
-            const restoreItemOrigin = id === itemCardSheet.origin;
-            if (!showItemSheet) itemCardSheet.hide();
+            const sheet = screenSheets.get(id);
+            const showingSheet = sheet?.prepare(currentScreen);
+            const returningTo = [...screenSheets.values()].find(sheet => sheet.origin === id);
+            for (const other of screenSheets.values()) {
+                if (other !== sheet || !showingSheet) other.hide();
+            }
             if(currentScreen==="screen-main")mainScroll184=window.scrollY;
             screenEpoch184++;
             $('item-open-status').textContent='';
             if(currentScreen==="screen-edit-item"&&id==="screen-item"&&navHistory.at(-1)==="screen-item")navHistory.pop();
             else if (["screen-main","screen-platforms","screen-th","screen-rooms","screen-buyout-sheet","screen-settings"].includes(id)) navHistory=[]; else if (currentScreen && currentScreen !== id) navHistory.push(currentScreen);
             currentScreen = id;
-            if(id!=="screen-room-view")$("batch-actions").style.display="none";
+            if(id==="screen-room-view")updateBatchUI();
+            else $("batch-actions").style.display="none";
             updateTakeBatchUI();
 
             ["screen-register", "screen-main", "screen-take", "screen-item", "screen-add", "screen-spot-qr", "screen-history", "screen-on-hand", "screen-rooms", "screen-room-view", "screen-users", "screen-buyout-sheet", "screen-settings", "screen-edit-item", "screen-batch-move", "screen-item-history", "screen-terminal", "screen-equipment", "screen-platforms", "screen-th", "screen-inventory", "screen-move-item", "screen-category-stats", "screen-category-detailed", "screen-extra", "screen-login"].forEach(s => {
                 const el = document.getElementById(s);
-                if (el) el.classList.toggle('hidden', s !== id && !(showItemSheet && s === itemCardSheet.origin));
+                if (el) el.classList.toggle('hidden', s !== id && !(showingSheet && s === sheet.origin));
             }); 
             if (id === "screen-main") updateNavActive("nav-main");
             if (id === "screen-equipment") updateNavActive("nav-equipment");
@@ -3221,15 +3310,17 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             if (id === "screen-history") updateNavActive("nav-history");
             if (id === "screen-buyout-sheet") updateNavActive("nav-buyout-sheet");
             if (id === "screen-settings") updateNavActive("nav-settings");
-            if (showItemSheet || restoreItemOrigin) window.scrollTo({top: itemCardSheet.scroll, behavior: 'instant'});
+            if (showingSheet || returningTo) window.scrollTo({top: (showingSheet ? sheet : returningTo).scroll, behavior: 'instant'});
             else window.scrollTo(0, id === 'screen-main' ? mainScroll184 : 0);
-            if (showItemSheet) itemCardSheet.show();
-            else if (!navHistory.includes('screen-item')) itemCardSheet.clear();
-            return restoreItemOrigin;
+            if (showingSheet) sheet.show();
+            for (const [screen, other] of screenSheets) {
+                if (other !== sheet && !navHistory.includes(screen)) other.clear();
+            }
+            return Boolean(returningTo);
         }
         
         function goBack() {
-            if (itemCardSheet.dismiss()) return;
+            if (screenSheets.get(currentScreen)?.dismiss()) return;
             if (navHistory.length > 0) {
                 let prev = navHistory.pop(); while(prev===currentScreen&&navHistory.length)prev=navHistory.pop();
                 const remaining=[...navHistory];currentScreen=null; showScreen(prev);navHistory=remaining;
@@ -3512,13 +3603,15 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 ((event.shiftKey ? controls.at(-1) : controls[0]) || sheet.title).focus();
             }
         });
-        const itemCardSheet = (() => {
-            const root = $('item-sheet');
-            const card = $('screen-item');
-            const body = card.querySelector('.beta-item-card');
-            const header = card.querySelector('.item-sheet-header');
-            const scrim = root.querySelector('.item-sheet-scrim');
-            const title = $('item-sheet-title');
+        function createScreenSheet(root, origins, controls = []) {
+            const card = root.querySelector('.screen');
+            const body = card.querySelector('.screen-sheet-body');
+            const header = card.querySelector('.screen-sheet-header');
+            const scrim = root.querySelector('.screen-sheet-scrim');
+            const title = header.querySelector('h2');
+            const placements = controls.map(([node, target]) => ({
+                node, target, original: node.parentNode, next: node.nextSibling,
+            }));
             const viewport = window.visualViewport;
             const reduced = matchMedia('(prefers-reduced-motion: reduce)');
             const lift = 'cubic-bezier(.16,.82,.22,1)';
@@ -3526,7 +3619,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             let origin, animations = [], drag = null, closing = false;
 
             function prepare(from) {
-                if (from === 'screen-main' || from === 'screen-take') {
+                if (origins.includes(from)) {
                     origin = {screen: from, scroll: window.scrollY, opener: document.activeElement, cardScroll: 0};
                 }
                 return Boolean(origin);
@@ -3582,7 +3675,8 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
 
             function show() {
                 root.classList.add('modal-overlay');
-                document.documentElement.classList.add('item-sheet-open');
+                document.documentElement.classList.add('screen-sheet-open');
+                for (const {node, target} of placements) target.prepend(node);
                 fitViewport();
                 body.scrollTop = origin.cardScroll;
                 render(card.offsetHeight, 0);
@@ -3597,7 +3691,8 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 drag = null;
                 stopAnimation();
                 root.classList.remove('modal-overlay');
-                document.documentElement.classList.remove('item-sheet-open');
+                document.documentElement.classList.remove('screen-sheet-open');
+                for (const {node, original, next} of placements) original.insertBefore(node, next);
                 root.style.top = root.style.bottom = card.style.transform = scrim.style.opacity = '';
                 card.inert = false;
                 card.removeAttribute('role');
@@ -3666,7 +3761,15 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 prepare, show, hide, dismiss,
                 clear() { origin = null; },
             };
-        })();
+        }
+        const itemCardSheet = createScreenSheet($('item-sheet'), ['screen-main', 'screen-take']);
+        const vesselRoomSheet = createScreenSheet($('vessel-room-sheet'), ['screen-th'], [
+            [$('batch-actions'), $('room-sheet-footer')],
+        ]);
+        const screenSheets = new Map([
+            ['screen-item', itemCardSheet],
+            ['screen-room-view', vesselRoomSheet],
+        ]);
         function overlay17(title) {
             const o=document.createElement('div');
             o.className='modal-overlay';
@@ -4090,9 +4193,20 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         async function showLinked17(key,name){
             const label=key==='vessel'?'Теплоход':'Площадка';
             const title=(label+' · '+String(name).trim().replace(/\s+/g,' ')).toLocaleLowerCase('ru');
-            try { await loadLocations(); }
-            catch(error) { notify(error.message); return; }
-            const room=locations.find(location=>location.type===key && location.name.toLocaleLowerCase('ru')===title);
+            const findRoom=()=>locations.find(location=>location.type===key && location.name.toLocaleLowerCase('ru')===title);
+            const epoch=screenEpoch184;
+            let room=findRoom();
+            if(!room){
+                try { await loadLocations(); }
+                catch(error) { if(epoch===screenEpoch184)notify(error.message); return; }
+                if(epoch!==screenEpoch184)return;
+                room=findRoom();
+            }
+            if(key==='vessel' && currentUser?.can_view_warehouse){
+                if(room) return openRoom(room.id,room.name);
+                notify('Помещение теплохода не найдено');
+                return;
+            }
             const {o,b}=overlay17(name);
             if(room&&currentUser?.can_view_warehouse) btn17(b,'Открыть помещение',()=>{o.remove();openRoom(room.id,room.name);});
             const nameKey=String(name).trim().toLocaleLowerCase('ru');
@@ -4234,7 +4348,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
     const from=tabOrder.findIndex(key=>!document.getElementById(key)?.classList.contains('hidden')&&!!document.getElementById(key));
     const to=tabOrder.indexOf(id);
     const result=oldShow.apply(this,arguments);
-    if(target&&wasHidden&&!target.classList.contains('hidden')&&!reduced()&&!(id==='screen-item'&&itemCardSheet.origin)){
+    if(target&&wasHidden&&!target.classList.contains('hidden')&&!reduced()&&!screenSheets.get(id)?.origin){
       const tab=from>=0&&to>=0&&from!==to,cls=tab?'beta-tab-enter':'beta-screen-enter',animationName=tab?'beta-tab-in':'beta-screen-in';
       for(const screen of document.querySelectorAll('.beta-tab-enter,.beta-screen-enter')){
         const done=screenEnds.get(screen);if(done)done();
