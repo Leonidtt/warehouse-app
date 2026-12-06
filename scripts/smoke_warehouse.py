@@ -80,6 +80,9 @@ class WarehouseSmokeTest(unittest.TestCase):
         self.assertRegex(version, r"^[0-9a-f]{20}$")
         marker = f'<meta name="warehouse-app-version" content="{version}">'
         release_marker = f'<meta name="warehouse-release-version" content="{self.main["APP_VERSION"]}">'
+        document = (BACKEND / "index.html").read_text(encoding="utf-8")
+        warehouse_script = re.search(r'src="/warehouse-v18\.js\?v=[^"]+"', document)
+        self.assertIsNotNone(warehouse_script)
         for path in ("/", "/pwa/"):
             response = self.client.get(path)
             self.assertEqual(response.status_code, 200)
@@ -88,7 +91,7 @@ class WarehouseSmokeTest(unittest.TestCase):
             self.assertIn('id="app-update-notice"', response.text)
             self.assertIn('/stock_check.js?v=', response.text)
             self.assertIn('/stock_check.css?v=', response.text)
-            self.assertIn('/warehouse-v18.js?v=20261206-stock-check', response.text)
+            self.assertIn(warehouse_script.group(), response.text)
             self.assertEqual(response.headers["cache-control"], "no-store")
         self.assertIn("/pwa/manifest.webmanifest", response.text)
         assets = ("/pwa/manifest.webmanifest", "/pwa/sw.js", "/warehouse-v18.js", "/warehouse-v18.css",
