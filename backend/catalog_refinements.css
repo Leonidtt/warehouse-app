@@ -78,7 +78,8 @@
   gap: 6px;
   margin: 0 0 11px;
 }
-#screen-take.take-has-selection #take-items-list { margin-bottom: 120px; }
+/* Keep the same scroll range when the floating action bar appears or disappears. */
+#screen-take #take-items-list { margin-bottom: 120px; }
 #take-batch-actions .take-batch-layout { width: 100%; min-width: 0; }
 .take-batch-primary {
   display: grid;
