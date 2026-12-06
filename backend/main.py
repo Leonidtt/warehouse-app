@@ -2404,8 +2404,6 @@ for filename in ("catalog_refinements.css", "beta_appearance.css", "beta_refined
 
 
 def stock_check_assets(html):
-    html=html.replace('/warehouse-v18.js?v=20261205-compact-item-label',
-                      '/warehouse-v18.js?v=20261206-stock-check',1)
     html=html.replace('</head>','<link rel="stylesheet" href="/stock_check.css?v=20261206-2">\n</head>',1)
     return html.replace('</body>','<script src="/stock_check.js?v=20261206-2"></script>\n</body>',1)
 
