@@ -545,9 +545,17 @@ button{background:var(--primary);min-height:44px;padding:12px 15px;border-radius
 }
 
 #item-recipient-dialog {
+  position: fixed;
+  inset: var(--recipient-top, 0px) 0 var(--recipient-bottom, 0px);
+  max-height: calc(100% - var(--recipient-top, 0px) - var(--recipient-bottom, 0px) - 16px);
   width: min(360px, calc(100% - 32px));
   padding: 18px;
 }
+#item-recipient-dialog[open] { display: flex; flex-direction: column; }
+#item-recipient-dialog form { display: flex; flex-direction: column; min-height: 0; }
+#item-recipient-dialog form > :not(#item-recipients) { flex: none; }
+#item-recipients { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#item-recipients:empty { display: none; }
 #item-recipient-dialog::backdrop { background: var(--r185-dim); }
 #item-recipient-dialog h2 { margin: 0 0 12px; font-size: 18px; }
 #item-recipient-dialog .beta-checkout-actions { margin-bottom: 0; }

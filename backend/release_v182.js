@@ -265,7 +265,7 @@ function installRelease182(){
       card.append(el('p','r182-event-note',row.status));
     }
     if(key==='vessel' && currentUser?.role!=='employee'){
-      const equipment=button('',()=>showLinked17(key,row.name),'r182-event-link');
+      const equipment=button('',event=>openVesselEquipment(row.name,event.currentTarget),'r182-event-link');
       const mark=el('span','beta-row-icon');
       mark.append(icon('box'));
       equipment.append(mark,el('span','r182-event-link-label','Оборудование теплохода'),icon('right'));

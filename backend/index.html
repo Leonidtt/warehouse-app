@@ -186,10 +186,10 @@
         @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .calendar-grid17{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0;text-align:center}.calendar-grid17 button{font-size:12px;padding:8px 2px;margin:0;box-shadow:none}.calendar-grid17 span{font-size:12px;color:var(--text-muted)}
 </style>
-    <link rel="stylesheet" href="/warehouse-v18.css?v=20261205-compact-item-label">
+    <link rel="stylesheet" href="/warehouse-v18.css?v=20261206-mobile-polish">
     <script src="/warehouse-v18.js?v=20261206-item-sheet"></script>
     <link rel="stylesheet" href="/release-v182.css?v=20261128-main-promotion">
-    <script src="/release-v182.js?v=20261205-planning-panel"></script>
+    <script src="/release-v182.js?v=20261206-mobile-polish"></script>
     <link rel="stylesheet" href="/release-v183.css">
     <script src="/release-v183.js?v=18.6.3"></script>
     <link rel="stylesheet" href="/release-v184.css?v=20261128-main-promotion">
@@ -199,7 +199,7 @@
     <link rel="stylesheet" href="/delivery_schedule.css?v=20261205-planning-panel">
     <script src="/delivery_schedule_image.js?v=20261205-summary-additions"></script>
     <script src="/delivery_schedule.js?v=20261205-planning-panel"></script>
-    <link rel="stylesheet" href="/catalog_refinements.css?v=20261128-main-promotion">
+    <link rel="stylesheet" href="/catalog_refinements.css?v=20261206-mobile-polish">
     <script src="/catalog_refinements.js?v=20261206-catalog-selection"></script>
 <script src="/beta_reference_design.js?v=20261205-planning-panel"></script>
 <style>
@@ -900,8 +900,8 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             <div class="input-group">
                 <label for="item-recipient-name">Фамилия или имя</label>
                 <input type="text" id="item-recipient-name" placeholder="Например, Иванов" autocomplete="off" maxlength="150" required>
-                <div id="item-recipients" class="warehouse-recipient-options" aria-label="Получатели"></div>
             </div>
+            <div id="item-recipients" class="warehouse-recipient-options" role="group" aria-label="Получатели"></div>
             <div class="beta-checkout-actions">
                 <button type="button" class="secondary" value="cancel">Отмена</button>
                 <button type="submit" value="checkout">Выдать</button>
@@ -1880,7 +1880,6 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             const visible = taking && selectedTakeItems.length > 0;
             bar.classList.toggle('is-visible', visible);
             bar.setAttribute('aria-hidden', String(!visible));
-            $("screen-take").classList.toggle("take-has-selection", visible);
             const count = $("take-selected-count");
             const total = String(selectedTakeItems.length);
             if (count.textContent !== total) count.textContent = total;
@@ -2022,7 +2021,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 const isOk = String(ask).toUpperCase().includes("ХВАТАЕТ");
                 let statusHtml = ask ? `<div class="platform-status ${isOk ? 'status-ok' : 'status-bad'}">${isOk ? "✅ ВСЕГО ХВАТАЕТ" : `⚠️ ${escapeOwnerText(ask)}`}</div>` : `<div class="platform-status" style="background:var(--skeleton-bg); color:var(--text-muted);">⚪ Статус не указан</div>`;
                 
-                return `<div class="card platform-card"><div class="platform-title"><span>${escapeOwnerText(name)}</span><span class="platform-date">${escapeOwnerText(date)}</span></div><div class="platform-info">${infoHtml}</div>${statusHtml}<button class="secondary" onclick="showLinked17('vessel',${jsArg17(name)})">Оборудование теплохода</button></div>`;
+                return `<div class="card platform-card"><div class="platform-title"><span>${escapeOwnerText(name)}</span><span class="platform-date">${escapeOwnerText(date)}</span></div><div class="platform-info">${infoHtml}</div>${statusHtml}<button class="secondary" onclick="openVesselEquipment(${jsArg17(name)},this)">Оборудование теплохода</button></div>`;
             }).join("");
         }
 
@@ -2141,6 +2140,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         async function openRoom(id, name) {
             if (!currentUser?.can_view_warehouse) return;
             const request = ++roomRequest;
+            const openWhenReady = currentScreen === 'screen-th';
             currentRoomId = id;
             $('room-title').textContent = $('room-sheet-title').textContent = name;
             selectedItems = [];
@@ -2152,10 +2152,11 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             selectAll.disabled = true;
             const list = $('room-items');
             list.textContent = 'Загрузка…';
-            showScreen('screen-room-view');
+            if (!openWhenReady) showScreen('screen-room-view');
+            const epoch = screenEpoch184;
             try { 
                 const data = await api(`/api/room_detail/${id}`);
-                if (request !== roomRequest) return;
+                if (request !== roomRequest || epoch !== screenEpoch184) return;
                 let items = [];
                 if (Array.isArray(data.items)) items = data.items;
                 else if (data.shelves) items = Object.values(data.shelves).flat().concat(data.no_shelf || []);
@@ -2173,9 +2174,11 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
                 $('room-equipment-inventory').classList.toggle('hidden',currentUser.role!=='admin'||(!equipment&&data.kind!=='mixed'));
                 controls.classList.remove('hidden');
                 renderRoomItems();
+                if (openWhenReady) showScreen('screen-room-view');
             } catch (e) {
-                if (request !== roomRequest) return;
-                list.textContent = e.message;
+                if (request !== roomRequest || epoch !== screenEpoch184) return;
+                if (openWhenReady) notify('Не удалось загрузить помещение: ' + e.message);
+                else list.textContent = e.message;
             }
         }
 
@@ -2821,6 +2824,17 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         const recipientOptions = document.getElementById('item-recipients');
         let recipientRows = [], selectedRecipient = null, recipientRequest = 0, confirmRecipient = null;
 
+        function fitRecipientDialog() {
+            if (!recipientDialog.open || !window.visualViewport) return;
+            const {offsetTop, height, scale} = window.visualViewport;
+            const top = scale === 1 ? offsetTop : 0;
+            const bottom = scale === 1 ? Math.max(0, innerHeight - height - offsetTop) : 0;
+            recipientDialog.style.setProperty('--recipient-top', top + 'px');
+            recipientDialog.style.setProperty('--recipient-bottom', bottom + 'px');
+        }
+        window.visualViewport?.addEventListener('resize', fitRecipientDialog);
+        window.visualViewport?.addEventListener('scroll', fitRecipientDialog);
+
         function showRecipientOptions() {
             const normalize = name => name.trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU').replace(/ё/g,'е');
             const query = normalize(recipientName.value);
@@ -2861,6 +2875,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
             recipientName.setCustomValidity('');
             recipientOptions.textContent = 'Загрузка получателей…';
             recipientDialog.showModal();
+            fitRecipientDialog();
             recipientName.focus();
             try {
                 const rows = await api('/api/checkout/recipients');
@@ -4189,6 +4204,20 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         function renderCalendar17(box,rows){const c=card17(box,'Брони по дням');const month=document.createElement('input');month.type='month';month.value=localDay17().slice(0,7);const grid=document.createElement('div');grid.className='calendar-grid17';const detail=document.createElement('div');c.append(month,grid,detail);function draw(){grid.replaceChildren();detail.replaceChildren();const [y,m]=month.value.split('-').map(Number);if(!y||!m)return;for(const d of ['Пн','Вт','Ср','Чт','Пт','Сб','Вс']){const el=document.createElement('span');el.textContent=d;grid.append(el)}const offset=(new Date(y,m-1,1).getDay()+6)%7;for(let j=0;j<offset;j++)grid.append(document.createElement('span'));for(let d=1;d<=new Date(y,m,0).getDate();d++){const dt=localDay17(new Date(y,m-1,d));const active=rows.filter(r=>r.date_from<=dt&&r.date_to>=dt);const el=document.createElement('button');el.className='secondary';el.textContent=d+(active.length?' · '+active.length:'');if(active.length)el.style.borderColor='var(--primary)';el.onclick=()=>{detail.replaceChildren();card17(detail,dt);if(!active.length)card17(detail,'Нет броней');for(const r of active){const item=card17(detail,r.name,r.full_name||'—');btn17(item,'Открыть',()=>openItem(r.item_code))}};grid.append(el)}}month.onchange=draw;draw()}
         function replenish17(code,suggestion=1,price='',after,locationId,itemUnit){const {o,b}=overlay17('Приход на склад');const sel=document.createElement('select');if(locationId!==undefined)sel.add(new Option('Выберите помещение',''));for(const loc of locations.filter(l=>!isRemoteLocation(l)&&!isEquipmentRoom(l)))sel.add(new Option(loc.name,loc.id));if(locationId)sel.value=locationId;b.append(sel);const qty=field17(b,itemUnit?'Количество, '+itemUnit:'Количество',suggestion,'number');qty.min=1;const unit=field17(b,'Фактическая цена за единицу, ₽ (необязательно)',price,'number');unit.min=0;unit.step='0.01';btn17(b,'Принять',async()=>{if(!sel.value)throw Error('Выберите помещение');const n=Number(qty.value),p=unit.value===''?null:Number(unit.value);if(!Number.isInteger(n)||n<=0||p!==null&&(!Number.isFinite(p)||p<0))throw Error('Проверьте количество и цену');await api(itemPath17(code,'/replenish'),{method:'POST',body:JSON.stringify({location_id:Number(sel.value),quantity:n,unit_price:p})});o.remove();showToast('Пополнение сохранено');await loadItems();loadDashboard17();if(after)after();else if(currentItem?.code===code)openItem(code)},'ok')}
         function populateSuggestions17(b,field,key,values){const list=document.createElement('datalist');list.id='suggest-'+key+'-'+Date.now();for(const n of [...new Set(values.filter(Boolean))])list.append(new Option(n));b.append(list);field.setAttribute('list',list.id)}
+        async function openVesselEquipment(name, button) {
+            if (button.getAttribute('aria-busy') === 'true') return;
+            const label = button.querySelector('.r182-event-link-label') || button;
+            const text = label.textContent;
+            button.setAttribute('aria-busy', 'true');
+            label.textContent = 'Загружаем оборудование…';
+            try {
+                await showLinked17('vessel', name);
+            } finally {
+                label.textContent = text;
+                button.removeAttribute('aria-busy');
+            }
+        }
+
         async function showLinked17(key,name){
             const label=key==='vessel'?'Теплоход':'Площадка';
             const title=(label+' · '+String(name).trim().replace(/\s+/g,' ')).toLocaleLowerCase('ru');
