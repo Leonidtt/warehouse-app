@@ -31,7 +31,8 @@ function installRelease184(){
   let sort='default';
   const from=el('input'),to=el('input'),priceWrap=el('div','r184-price-range'),fav=el('input');from.type=to.type='number';from.min=to.min='0';from.placeholder='От';to.placeholder='До';from.setAttribute('aria-label','Цена от');to.setAttribute('aria-label','Цена до');priceWrap.append(el('span','r184-admin-dot r184-admin-inline','Стоимость, ₽'),from,to);panels.append(priceWrap);fav.type='checkbox';const favlabel=el('label','r184-favorite-filter');favlabel.append(fav,el('span','','Только избранное'));panels.append(favlabel);
   const sortSelect=el('select');for(const [v,t]of [['default','По статусу: свободные первыми'],['name-asc','По названию: А–Я'],['name-desc','По названию: Я–А'],['price-asc','Цена ↑'],['price-desc','Цена ↓'],['qty-asc','Количество ↑'],['qty-desc','Количество ↓'],['date-desc','Сначала новые'],['date-asc','Сначала старые']])sortSelect.add(new Option(t,v));sortPanel.append(sortSelect);
-  function refreshFilterButtons(){for(const b of segments.children)b.classList.toggle('active',b.dataset.value===$('filter-kind').value);filterBtn.classList.toggle('active',!!($('filter-location').value||$('filter-category').value||opts.value||fav.checked||(admin()&&(from.value||to.value))));sortBtn.classList.toggle('active',sort!=='default');priceWrap.classList.toggle('hidden',!admin());for(const o of sortSelect.options)if(o.value.startsWith('price'))o.disabled=o.hidden=!admin()}
+  const filtersActive=()=>Boolean($('filter-location').value||$('filter-category').value||opts.value||fav.checked||(admin()&&(from.value||to.value)));
+  function refreshFilterButtons(){for(const b of segments.children)b.classList.toggle('active',b.dataset.value===$('filter-kind').value);filterBtn.classList.toggle('active',filtersActive());sortBtn.classList.toggle('active',sort!=='default');priceWrap.classList.toggle('hidden',!admin());for(const o of sortSelect.options)if(o.value.startsWith('price'))o.disabled=o.hidden=!admin()}
   for(const [v,t]of [['','Все'],['equipment','Техника'],['consumable','Расходники']]){const b=button(t,()=>{$('filter-kind').value=v;filterItems()},'r184-segment');b.dataset.value=v;segments.append(b)}
   const filterBtn=button('',()=>{panels.classList.toggle('hidden');sortPanel.classList.add('hidden')},'r184-icon'),sortBtn=button('',()=>{sortPanel.classList.toggle('hidden');panels.classList.add('hidden')},'r184-icon');
   filterBtn.innerHTML='<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>';sortBtn.innerHTML='<svg viewBox="0 0 24 24"><path d="M7 4v16m-4-4 4 4 4-4M17 20V4m-4 4 4-4 4 4"/></svg>';filterBtn.title=filterBtn.ariaLabel='Фильтры';sortBtn.title=sortBtn.ariaLabel='Сортировка';toolbar.append(filterBtn,sortBtn);
@@ -39,12 +40,11 @@ function installRelease184(){
     for(const id of ['filter-location','filter-category','filter-status','filter-kind'])$(id).value='';
     from.value=to.value='';
     fav.checked=false;
-    if(window.warehouseCatalogView)window.warehouseCatalogView.selected='';
+    window.warehouseCatalogView?.selected.clear();
   }
   window.addEventListener('warehouse-reset-catalog-filters',resetFilters);
   function resetInventoryView(){
     resetFilters();
-    if(window.warehouseCatalogView)window.warehouseCatalogView.selected='camera';
     sort='default';
     sortSelect.value=sort;
     $('search-input').value='';
@@ -128,7 +128,44 @@ function compactData1857(i,booked){
       if(observer)target.querySelectorAll('img[data-code]').forEach(image=>observer.observe(image));
       return;
     }
-    if(id!=='items-list')return oldRender(rows,id);const catalogView=window.warehouseCatalogView;const familyFilter=$('filter-category').value?'':catalogView?.selected||'';const signature=JSON.stringify([rows,[...booked17],sort,from.value,to.value,fav.checked,fav.checked?cacheGet17('v18_profile'):'',currentUser?.tg_id,currentUser?.role,$('filter-kind').value,familyFilter]);if(signature===lastMainSignature&&root.querySelector('.r183-section')){refreshFilterButtons();return}lastMainSignature=signature;const fragment=document.createDocumentFragment();for(const [kind,title]of [['equipment','Оборудование'],['consumable','Расходники']]){let shown=rows.filter(i=>i.kind===kind&&(!familyFilter||catalogView?.groupFor(i)===familyFilter));if(admin()){const a=from.value===''?null:Number(from.value),b=to.value===''?null:Number(to.value);shown=shown.filter(i=>(a===null||price(i)>=a)&&(b===null||price(i)<=b))}if(fav.checked){let favorites=[];try{favorites=JSON.parse(cacheGet17('v18_profile')||'{}').favorites||[]}catch(e){}shown=shown.filter(i=>favorites.includes(i.code))}if(!shown.length)continue;const section=el('section','r183-section'),list=el('div','r183-items');section.append(el('h3','',title),list);shown.sort(compare).forEach(i=>list.append(card(i)));fragment.append(section)}if(observer)observer.disconnect();root.replaceChildren(fragment);if(observer)root.querySelectorAll('img[data-code]').forEach(img=>observer.observe(img));if(!root.children.length)root.append(el('p','meta','Ничего не найдено'));refreshFilterButtons()};
+    if(id!=='items-list')return oldRender(rows,id);
+    const catalog=window.warehouseCatalogView;
+    const families=$('filter-category').value ? [] : [...(catalog?.selected||[])].sort();
+    const kindFilter=$('filter-kind').value;
+    if(catalog&&!families.length&&!kindFilter&&!filtersActive()&&!$('search-input').value.trim()){
+      lastMainSignature=null;
+      observer?.disconnect();
+      root.replaceChildren();
+      refreshFilterButtons();
+      return;
+    }
+    const signature=JSON.stringify([rows,[...booked17],sort,from.value,to.value,fav.checked,fav.checked?cacheGet17('v18_profile'):'',currentUser?.tg_id,currentUser?.role,kindFilter,families]);
+    if(signature===lastMainSignature&&root.querySelector('.r183-section')){refreshFilterButtons();return}
+    lastMainSignature=signature;
+    const fragment=document.createDocumentFragment();
+    for(const [kind,title]of [['equipment','Оборудование'],['consumable','Расходники']]){
+      let shown=rows.filter(item=>item.kind===kind&&(!families.length||families.includes(catalog.groupFor(item))));
+      if(admin()){
+        const minimum=from.value===''?null:Number(from.value),maximum=to.value===''?null:Number(to.value);
+        shown=shown.filter(item=>(minimum===null||price(item)>=minimum)&&(maximum===null||price(item)<=maximum));
+      }
+      if(fav.checked){
+        let favorites=[];
+        try{favorites=JSON.parse(cacheGet17('v18_profile')||'{}').favorites||[]}catch(error){}
+        shown=shown.filter(item=>favorites.includes(item.code));
+      }
+      if(!shown.length)continue;
+      const section=el('section','r183-section'),list=el('div','r183-items');
+      section.append(el('h3','',title),list);
+      shown.sort(compare).forEach(item=>list.append(card(item)));
+      fragment.append(section);
+    }
+    observer?.disconnect();
+    root.replaceChildren(fragment);
+    if(observer)root.querySelectorAll('img[data-code]').forEach(img=>observer.observe(img));
+    if(!root.children.length)root.append(el('p','meta','Ничего не найдено'));
+    refreshFilterButtons();
+  };
   // Real permissions follow the selected role. Account role stays unchanged.
   const setting=$('beta-maintenance-settings');
   let switching1854=false;
