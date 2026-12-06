@@ -417,8 +417,7 @@ body.pwa-mode .sticky-header { top: env(safe-area-inset-top); }
         margin: 0 12px max(12px, env(safe-area-inset-bottom));
     }
     #vessel-room-sheet:not(.modal-overlay) .screen-sheet-body { display: contents; }
-    #vessel-room-sheet.modal-overlay > .screen { height: min(680px, 88%); }
-    #vessel-room-sheet.modal-overlay .screen-sheet-body { flex: 1 1 auto; }
+    #vessel-room-sheet.modal-overlay > .screen { max-height: min(680px, 88%); }
     #room-sheet-footer { flex: none; }
     #take-items-list .take-selection { position: relative; }
     #take-items-list .take-selection .take-checkbox {
