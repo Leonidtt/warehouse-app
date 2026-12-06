@@ -74,7 +74,7 @@ function installV18(openRoleMenu){
   group('Приложение','settings',[[site,'Сайт','web'],[btn('',()=>window.warehouseAppUpdate()),'Проверить обновление','refresh'],[btn('',showSessions),'Активные сеансы сайта','user'],[btn('',showAccent),'Акцентный цвет','sun'],[btn('',showChangelog),'Что нового','file']],{adminOnly:false});
   group('Управление','user',[action('showUsers()','Пользователи','user'),action("showExtra('categories')",'Категории','grid'),[btn('',showBulk),'Массовое редактирование','edit'],action("showExtra('archive')",'Архив и восстановление','archive'),[btn('',showTemplates),'Шаблоны товаров','file']]);
   const roomsInput=$('new-location-name').closest('.input-group');group('Помещения','box',[[roomsInput],[byAction('createLocation()'),'Добавить помещение','plus'],[$('locations-list')]]);
-  group('Учёт и аналитика','chart',[action("showExtra('finance')",'Финансы','chart'),action("showExtra('purchases')",'Закупки','take'),[btn('',showUsage),'Использование техники','chart'],action('showInventory()','Инвентаризация','scan'),action("showExtra('inventorylog')",'История инвентаризаций','clock')]);
+  group('Учёт и аналитика','chart',[action("showExtra('finance')",'Финансы','chart'),action("showExtra('purchases')",'Закупки','take'),[btn('',showUsage),'Использование техники','chart'],[btn('',()=>window.showStockCheck()),'Сверить склад','scan'],action('showInventory()','Инвентаризация','scan'),action("showExtra('inventorylog')",'История инвентаризаций','clock')]);
   const adminHistory=btn('',()=>showSettingsHistory('audit'));
   adminHistory.classList.add('owner-only','hidden');
   group('История','clock',[
