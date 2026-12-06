@@ -86,9 +86,12 @@ class WarehouseSmokeTest(unittest.TestCase):
             self.assertIn(marker, response.text)
             self.assertIn(release_marker, response.text)
             self.assertIn('id="app-update-notice"', response.text)
+            self.assertIn('/stock_check.js?v=', response.text)
+            self.assertIn('/warehouse-v18.js?v=20261206-stock-check', response.text)
             self.assertEqual(response.headers["cache-control"], "no-store")
         self.assertIn("/pwa/manifest.webmanifest", response.text)
-        assets = ("/pwa/manifest.webmanifest", "/pwa/sw.js", "/warehouse-v18.js", "/warehouse-v18.css")
+        assets = ("/pwa/manifest.webmanifest", "/pwa/sw.js", "/warehouse-v18.js", "/warehouse-v18.css",
+                  "/stock_check.js", "/pwa/jsqr.js")
         for path in assets:
             self.assertEqual(self.client.get(path).status_code, 200, path)
 

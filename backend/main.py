@@ -2396,11 +2396,17 @@ def register_main_asset(filename, media_type):
 
 
 for filename in ("catalog_refinements.js", "flash_lifecycle_ui.js", "delivery_schedule.js",
-                 "delivery_schedule_image.js", "beta_reference_design.js"):
+                 "delivery_schedule_image.js", "beta_reference_design.js", "stock_check.js"):
     register_main_asset(filename, "text/javascript")
 for filename in ("catalog_refinements.css", "beta_appearance.css", "beta_refined_ui.css",
                  "flash_lifecycle_ui.css", "delivery_schedule.css", "beta_reference_design.css"):
     register_main_asset(filename, "text/css")
+
+
+def stock_check_assets(html):
+    html=html.replace('/warehouse-v18.js?v=20261205-compact-item-label',
+                      '/warehouse-v18.js?v=20261206-stock-check',1)
+    return html.replace('</body>','<script src="/stock_check.js?v=20261206-1"></script>\n</body>',1)
 
 
 @app.get("/pwa/", include_in_schema=False)
@@ -2428,7 +2434,7 @@ def main_pwa_home():
     html=html.replace(login_marker,"JSON.stringify({code:$('web-code').value,pwa:true})",1)
     html=html.replace('</head>',styles+_WAREHOUSE_VERSION_META+'</head>',1)
     html=html.replace('</body>','<script src="/pwa/client.js?v=2"></script>\n</body>',1)
-    return HTMLResponse(html,headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"})
+    return HTMLResponse(stock_check_assets(html),headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"})
 
 @app.get("/pwa/manifest.webmanifest", include_in_schema=False)
 def main_pwa_manifest():
@@ -2460,4 +2466,4 @@ def main_pwa_icon(size:int):
 def serve_main():
     html=(_MAIN_PWA_DIR / "index.html").read_text(encoding="utf-8")
     html=html.replace("</head>",_WAREHOUSE_VERSION_META+'</head>',1)
-    return HTMLResponse(html,headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"})
+    return HTMLResponse(stock_check_assets(html),headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"})
